@@ -10,7 +10,8 @@ interface EmptyStateProps {
   action?: ReactNode
   /** Smaller variant with a border, for use inside lists. */
   compact?: boolean
-  headingLevel?: 'h2' | 'h3'
+  /** `h1` when the empty state is the whole page (e.g. a listing that doesn't exist). */
+  headingLevel?: 'h1' | 'h2' | 'h3'
   className?: string
 }
 

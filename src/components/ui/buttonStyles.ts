@@ -1,7 +1,8 @@
 import { cn } from '../../utils/cn'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'text'
-export type ButtonSize = 'sm' | 'md'
+/** `lg` is reserved for a page's single main action (e.g. "Kup teraz"). */
+export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonStyleOptions {
   variant?: ButtonVariant
@@ -28,6 +29,7 @@ const variants: Record<ButtonVariant, string> = {
 const sizes: Record<ButtonSize, string> = {
   sm: 'min-h-11 px-4 text-xs',
   md: 'min-h-12 px-6 text-sm',
+  lg: 'min-h-14 px-7 text-base',
 }
 
 /** Shared by `Button` and `ButtonLink` so links can look like buttons (e.g. CTAs). */

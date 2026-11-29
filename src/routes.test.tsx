@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { createMemoryRouter, data, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -120,6 +120,31 @@ describe('routes', () => {
     expect(within(nav).getByRole('link', { name: 'Wszystkie produkty' })).not.toHaveAttribute(
       'aria-current',
     )
+  })
+
+  it('renders PRODUCT DETAILS on /product/:id', async () => {
+    renderAt('/product/listing-1')
+
+    expect(
+      await within(screen.getByRole('main')).findByRole('heading', {
+        level: 1,
+        name: 'Wełniany płaszcz oversize',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('opens PRODUCT DETAILS from a MARKETPLACE card and goes back to the same results', async () => {
+    renderAt('/marketplace?category=electronics')
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Aparat analogowy 35 mm' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Aparat analogowy 35 mm' }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Wróć do wyników' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Elektronika' }),
+    ).toBeInTheDocument()
   })
 
   it('renders NotFound for unknown paths with a link back home', () => {
