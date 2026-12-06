@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     // Pure logic tests run in Node; component tests opt in with `// @vitest-environment jsdom`.
     environment: 'node',
+    // Playwright E2E files live in e2e/ – keep them out of Vitest (Issue #15).
+    exclude: ['e2e/**', 'node_modules/**'],
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     coverage: {
