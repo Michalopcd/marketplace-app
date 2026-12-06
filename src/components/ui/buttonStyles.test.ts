@@ -45,6 +45,15 @@ describe('buttonClassName', () => {
     expect(result).toContain('px-4')
   })
 
+  it('supports a large size for the main action of a page ("Kup teraz")', () => {
+    const result = buttonClassName({ size: 'lg' })
+
+    expect(result).toContain('min-h-14')
+    expect(result).toContain('px-7')
+    expect(result).toContain('text-base')
+    expect(result).not.toContain('min-h-12')
+  })
+
   it('supports full width', () => {
     const result = buttonClassName({ fullWidth: true })
 

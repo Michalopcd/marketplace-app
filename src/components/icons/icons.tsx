@@ -71,6 +71,57 @@ export function AlertIcon(props: IconProps) {
   )
 }
 
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m15 6-6 6 6 6" />
+    </IconBase>
+  )
+}
+
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m9 6 6 6-6 6" />
+    </IconBase>
+  )
+}
+
+export function ArrowLeftIcon(props: IconProps) {
+  return (
+    <IconBase size={18} {...props}>
+      <path d="M19 12H5m5-5-5 5 5 5" />
+    </IconBase>
+  )
+}
+
+export function CartIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M6 7h13l-1.5 8H7.5L6 7Zm0 0L5.3 4H3" />
+      <circle cx="9" cy="19" r="1.3" />
+      <circle cx="16" cy="19" r="1.3" />
+    </IconBase>
+  )
+}
+
+export function ChatIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M5 5h14v10H9l-4 4z" />
+    </IconBase>
+  )
+}
+
+export function PinIcon(props: IconProps) {
+  return (
+    <IconBase size={16} {...props}>
+      <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11Z" />
+      <circle cx="12" cy="10" r="2" />
+    </IconBase>
+  )
+}
+
 export function ArrowIcon(props: IconProps) {
   return (
     <IconBase {...props}>

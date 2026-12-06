@@ -1,9 +1,11 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit'
+import { favoritesReducer } from './slices/favoritesSlice'
 import { listingsReducer } from './slices/listingsSlice'
 
-/* Further slices (auth, user, favorites, search) are added in the sprints that need them. */
+/* Further slices (auth, user) are added in the sprints that need them. */
 const rootReducer = combineReducers({
   listings: listingsReducer,
+  favorites: favoritesReducer,
 })
 
 export type RootState = ReturnType<typeof rootReducer>

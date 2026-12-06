@@ -4,24 +4,32 @@ import type { Listing } from '../types/listing'
  * Local product photo for a sample listing: `public/images/listings/<id>.webp`,
  * 640×800 (4:5). Each file shows that exact product; sources and the Unsplash
  * licence are listed in `docs/image-credits.md`. Real uploads arrive in Sprint 4.
+ * `frame` ≥ 2 names an extra gallery photo: `<id>-<frame>.webp` (Issue #14).
  */
-export function listingImagePath(listingId: string): string {
-  return `/images/listings/${listingId}.webp`
+export function listingImagePath(listingId: string, frame = 1): string {
+  return frame === 1
+    ? `/images/listings/${listingId}.webp`
+    : `/images/listings/${listingId}-${frame}.webp`
 }
 
 type ListingSeed = Omit<Listing, 'images' | 'isSold' | 'updatedAt'> & {
   isSold?: boolean
   updatedAt?: string
+  /** Extra gallery frames cut from the main photo (`<id>-2.webp`, …); see image-credits.md. */
+  extraImages?: number
 }
 
 function createListing({
   isSold = false,
   updatedAt,
+  extraImages = 0,
   ...seed
 }: ListingSeed): Listing {
   return {
     ...seed,
-    images: [listingImagePath(seed.id)],
+    images: Array.from({ length: 1 + extraImages }, (_, index) =>
+      listingImagePath(seed.id, index + 1),
+    ),
     isSold,
     updatedAt: updatedAt ?? seed.createdAt,
   }
@@ -31,6 +39,7 @@ function createListing({
 export const mockListings: readonly Listing[] = [
   createListing({
     id: 'listing-1',
+    extraImages: 2,
     userId: 'user-1',
     title: 'Wełniany płaszcz oversize',
     description: 'Ciepły płaszcz z domieszką wełny, noszony jeden sezon. Bez zmechaceń.',
@@ -79,6 +88,7 @@ export const mockListings: readonly Listing[] = [
   }),
   createListing({
     id: 'listing-5',
+    extraImages: 2,
     userId: 'user-3',
     title: 'Kurtka jeansowa vintage',
     description: 'Oryginalna kurtka z lat 90., lekko sprana. Unikatowy egzemplarz.',
@@ -151,6 +161,7 @@ export const mockListings: readonly Listing[] = [
   }),
   createListing({
     id: 'listing-11',
+    extraImages: 2,
     userId: 'user-2',
     title: 'Słuchawki bezprzewodowe z ANC',
     description: 'Aktywna redukcja szumów, do 30 h pracy. Komplet z etui i kablem.',
@@ -171,6 +182,7 @@ export const mockListings: readonly Listing[] = [
   }),
   createListing({
     id: 'listing-13',
+    extraImages: 2,
     userId: 'user-2',
     title: 'Aparat analogowy 35 mm',
     description: 'Sprawny aparat małoobrazkowy z obiektywem 50 mm f/1.8. Przetestowany.',

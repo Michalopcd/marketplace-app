@@ -1,9 +1,11 @@
+
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../../data/mockListings'
 import type { Listing } from '../../types/listing'
+import { CONDITION_LABELS } from '../../utils/constants'
 import { ProductCard } from './ProductCard'
 
 function findFixture(predicate: (listing: Listing) => boolean): Listing {
@@ -33,7 +35,30 @@ function renderCard(
 /** Intl uses non-breaking spaces in prices. */
 const normalize = (text: string | null) => text?.replace(/\s/g, ' ')
 
+/** Shows the React Router state the card link passed (Issue #14 → "Wróć do wyników"). */
+function StateProbe() {
+  const { pathname, state } = useLocation()
+  return <output data-testid="state">{pathname + ' ' + JSON.stringify(state)}</output>
+}
+
 describe('ProductCard', () => {
+  it('passes the page it was opened from, filters and page included', () => {
+    render(
+      <MemoryRouter initialEntries={['/marketplace?category=fashion&page=2']}>
+        <Routes>
+          <Route path="/marketplace" element={<ProductCard listing={fashion} />} />
+          <Route path="/product/:id" element={<StateProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('link', { name: fashion.title }))
+
+    expect(screen.getByTestId('state')).toHaveTextContent(
+      `/product/${fashion.id} {"from":{"pathname":"/marketplace","search":"?category=fashion&page=2"}}`,
+    )
+  })
+
   it('links the title to the product details page', () => {
     renderCard({ listing: fashion })
 
@@ -56,10 +81,15 @@ describe('ProductCard', () => {
     renderCard({ listing: fashion })
 
     expect(screen.getByText('Moda · Kobiety')).toBeInTheDocument()
+
     const article = screen.getByRole('article')
+
     expect(normalize(article.textContent)).toContain(
       `Rozmiar: ${fashion.size}`,
     )
+
+    expect(article).toHaveTextContent(CONDITION_LABELS[fashion.condition])
+
     expect(normalize(article.textContent)).toMatch(/Cena: [\d ]+(,\d{2})? zł/)
   })
 
@@ -109,6 +139,7 @@ describe('ProductCard', () => {
       isFavorite: false,
       onToggleFavorite: () => {},
     })
+
     const name = `Ulubione: ${fashion.title}`
 
     expect(screen.getByRole('button', { name })).toHaveAttribute(

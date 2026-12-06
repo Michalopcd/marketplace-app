@@ -12,6 +12,11 @@ export const PATHS = {
   createListing: '/listing/create',
 } as const
 
+/** Product details URL (Issue #14). The id is encoded, so it is always one path segment. */
+export function productPath(listingId: string): string {
+  return `/product/${encodeURIComponent(listingId)}`
+}
+
 /**
  * A category filter that respects the data model: fashion always has a
  * subcategory, other categories never do (see CLAUDE.md → Model danych).

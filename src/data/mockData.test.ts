@@ -80,14 +80,29 @@ describe('mockListings', () => {
     expect([...used].sort()).toEqual([...FASHION_SUBCATEGORIES].sort())
   })
 
-  it('uses one unique local photo per listing, named after the listing', () => {
+  it('uses unique local photos named after the listing, main photo first', () => {
     const allImages = mockListings.flatMap((listing) => listing.images)
     expect(new Set(allImages).size).toBe(allImages.length)
 
     for (const listing of mockListings) {
-      expect(listing.images).toEqual([listingImagePath(listing.id)])
+      expect(listing.images[0]).toBe(listingImagePath(listing.id))
       expect(listing.images[0]).toBe(`/images/listings/${listing.id}.webp`)
+      // Extra gallery frames (Issue #14): `<id>-2.webp`, `<id>-3.webp`, …
+      listing.images.slice(1).forEach((src, index) => {
+        expect(src).toBe(listingImagePath(listing.id, index + 2))
+        expect(src).toBe(`/images/listings/${listing.id}-${index + 2}.webp`)
+      })
     }
+  })
+
+  it('has a few listings with a multi-photo gallery (Issue #14)', () => {
+    const withGallery = mockListings.filter((listing) => listing.images.length >= 3)
+    expect(withGallery.map((listing) => listing.id)).toEqual([
+      'listing-1',
+      'listing-5',
+      'listing-11',
+      'listing-13',
+    ])
   })
 
   it('ships every listing photo in public/ (no broken images)', () => {

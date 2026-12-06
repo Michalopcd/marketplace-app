@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { Listing } from '../../types/listing'
 import { cn } from '../../utils/cn'
 import {
@@ -7,6 +7,8 @@ import {
   FASHION_SUBCATEGORY_LABELS,
 } from '../../utils/constants'
 import { formatPrice } from '../../utils/formatting'
+import { productPath } from '../../utils/paths'
+import { returnState } from '../../utils/returnLocation'
 import { HeartIcon } from '../icons/HeartIcon'
 import { Badge } from '../ui/Badge'
 
@@ -32,7 +34,9 @@ export function ProductCard({
   headingLevel: Heading = 'h3',
 }: Props) {
   const { id, title, images, price, size, condition, isSold } = listing
-  const href = `/product/${id}`
+  // The page the card is on (filters, search, `?page=` included) rides along in
+  // router state, so "Wróć do wyników" on PRODUCT DETAILS returns right here (#14).
+  const from = returnState(useLocation())
 
   return (
     <article className="group relative min-w-0">
@@ -63,7 +67,8 @@ export function ProductCard({
         <Heading className="mt-1 font-display text-lg leading-tight">
           {/* Stretched link: the whole card is clickable, with one focus stop. */}
           <Link
-            to={href}
+            to={productPath(id)}
+            state={from}
             className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-focus"
           >
             {title}
