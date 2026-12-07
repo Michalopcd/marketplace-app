@@ -29,6 +29,35 @@ npm run dev
 
 See [Project Roadmap](docs/roadmap.md) for detailed setup instructions (coming soon).
 
+## 🔐 Firebase: konfiguracja lokalna i emulator
+
+Logowanie i rejestracja korzystają z **Firebase Authentication** (e-mail + hasło). Cały kontakt z Firebase odbywa się w `src/services/` (`firebase.ts`, `authService.ts`); reszta aplikacji dostaje tylko obiekt `AuthUser`.
+
+### Wariant A: lokalny emulator (bez konta Firebase, bez Javy)
+
+1. W pliku `.env.local` (nie trafia do repozytorium) ustaw:
+
+   ```bash
+   VITE_USE_AUTH_EMULATOR=true
+   ```
+
+2. W jednym terminalu uruchom emulator, w drugim aplikację:
+
+   ```bash
+   npm run emulators   # Firebase Auth Emulator na http://127.0.0.1:9099
+   npm run dev
+   ```
+
+Emulator działa wyłącznie dla Authentication (`--only auth`, Emulator UI wyłączone), więc **nie wymaga Javy**. Używa projektu `demo-now-marketplace`: prefiks `demo-` gwarantuje, że nic nie trafia do prawdziwego projektu Firebase. Konta z emulatora znikają po jego zatrzymaniu.
+
+### Wariant B: prawdziwy projekt Firebase
+
+1. W [Firebase Console](https://console.firebase.google.com/) utwórz projekt i aplikację webową.
+2. **Authentication → Sign-in method** → włącz dostawcę **Email/Password**.
+3. Skopiuj `.env.example` do `.env.local` i uzupełnij wartości `VITE_FIREBASE_*` z **Project settings → General → Your apps**; ustaw `VITE_USE_AUTH_EMULATOR=false`.
+
+Konfiguracja webowa Firebase nie jest sekretem, ale trzymamy ją wyłącznie w `.env.local` (`*.local` jest w `.gitignore`). Bez tej konfiguracji (i bez emulatora) serwis autoryzacji zgłasza błąd z listą brakujących zmiennych.
+
 ---
 
 # Template Info: React + TypeScript + Vite
