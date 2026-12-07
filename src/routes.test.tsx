@@ -5,6 +5,15 @@ import { createMemoryRouter, data, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupStore } from './redux/store'
 import { routes } from './routes'
+import { subscribeToAuthChanges } from './services/authService'
+
+// RootLayout listens to the Firebase session (Issue #23); keep these tests off Firebase.
+vi.mock('./services/authService', () => ({
+  register: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  subscribeToAuthChanges: vi.fn(() => () => {}),
+}))
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -65,6 +74,13 @@ describe('RouteError', () => {
 })
 
 describe('routes', () => {
+  it('starts the Firebase session listener in the layout', () => {
+    vi.mocked(subscribeToAuthChanges).mockClear()
+    renderAt('/')
+
+    expect(subscribeToAuthChanges).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the HOME page inside the main landmark', () => {
     renderAt('/')
 
