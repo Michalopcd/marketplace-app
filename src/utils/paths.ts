@@ -9,6 +9,9 @@ export const PATHS = {
   marketplace: '/marketplace',
   favorites: '/favorites',
   login: '/auth/login',
+  register: '/auth/register',
+  /** The account page arrives in Issue #25; until then it resolves to NotFound. */
+  profile: '/profile',
   createListing: '/listing/create',
 } as const
 

@@ -19,6 +19,12 @@ describe('getReturnTo', () => {
     expect(getReturnTo(state)).toBe('/marketplace?query=kurtka&category=fashion&sortBy=price-asc&page=2')
   })
 
+  it('uses the given fallback without valid state (login → home, Issue #24)', () => {
+    expect(getReturnTo(undefined, '/')).toBe('/')
+    expect(getReturnTo({ from: { pathname: '//evil.example', search: '' } }, '/')).toBe('/')
+    expect(getReturnTo(returnState({ pathname: '/favorites', search: '' }), '/')).toBe('/favorites')
+  })
+
   it('returns to HOME when the user came from there', () => {
     expect(getReturnTo(returnState({ pathname: '/', search: '' }))).toBe('/')
   })

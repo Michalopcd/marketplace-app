@@ -1,5 +1,7 @@
-import { Outlet } from 'react-router'
+import { Outlet, useNavigation } from 'react-router'
 import { useAuthListener } from '../../hooks/useAuthListener'
+import { useFillsViewport } from '../../hooks/useFillsViewport'
+import { cn } from '../../utils/cn'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
 
@@ -9,18 +11,43 @@ const MAIN_CONTENT_ID = 'main-content'
 export function RootLayout() {
   // One Firebase session listener for the whole app (Issue #23).
   useAuthListener()
+  // True while the router loads the next page's code (lazy LOGIN/REGISTER, Issue #24).
+  const isLoadingPage = useNavigation().state === 'loading'
+  const fillsViewport = useFillsViewport()
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    // Rows: header, main, footer. Every child is placed explicitly, so the optional
+    // spacer below can overlap the header and main rows.
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] *:col-start-1 [&>footer]:row-start-3 [&>header]:row-start-1">
       <a
         href={`#${MAIN_CONTENT_ID}`}
         className="sr-only rounded-xs bg-white px-4 py-2.5 text-sm font-semibold shadow-overlay focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
       >
         Przejdź do treści
       </a>
+      {isLoadingPage && (
+        <div
+          role="progressbar"
+          aria-label="Ładowanie strony"
+          className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-forest motion-reduce:animate-none"
+        />
+      )}
+      {fillsViewport && (
+        // Spans the header and main rows with a min height of the screen, so on small
+        // screens main is at least "screen minus header" tall, whatever the header's
+        // height, and the footer starts below the fold. The header stays sticky.
+        <div aria-hidden="true" className="row-span-2 row-start-1 min-h-dvh lg:hidden" />
+      )}
       <SiteHeader />
       {/* tabIndex lets the skip link move focus into <main> in every browser. */}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 focus:outline-none">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        aria-busy={isLoadingPage || undefined}
+        data-fill-viewport={fillsViewport || undefined}
+        // In fill mode main is a grid, so the page section stretches to its height.
+        className={cn('row-start-2 focus:outline-none', fillsViewport && 'max-lg:grid')}
+      >
         <Outlet />
       </main>
       <SiteFooter />

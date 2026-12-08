@@ -1,18 +1,23 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
-import { createMemoryRouter, data, RouterProvider } from 'react-router'
+import { createMemoryRouter, data, Link, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupStore } from './redux/store'
 import { routes } from './routes'
 import { subscribeToAuthChanges } from './services/authService'
+import type { AuthUser } from './types/auth'
 
 // RootLayout listens to the Firebase session (Issue #23); keep these tests off Firebase.
 vi.mock('./services/authService', () => ({
   register: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
-  subscribeToAuthChanges: vi.fn(() => () => {}),
+  // Reports "signed out" at once, so pages behind GuestOnly render (Issue #24).
+  subscribeToAuthChanges: vi.fn((callback: (user: AuthUser | null) => void) => {
+    callback(null)
+    return () => {}
+  }),
 }))
 
 function renderAt(path: string) {
@@ -172,5 +177,104 @@ describe('routes', () => {
     expect(
       screen.getByRole('link', { name: 'Wróć na stronę główną' }),
     ).toHaveAttribute('href', '/')
+  })
+})
+
+describe('auth routes (Issue #24)', () => {
+  it('loads LOGIN and REGISTER on demand, outside the main bundle', () => {
+    const children = routes[0].children ?? []
+    for (const path of ['auth/login', 'auth/register']) {
+      const route = children.find((child) => child.path === path)
+      expect(route?.lazy).toBeDefined()
+      expect(route?.element).toBeUndefined()
+    }
+  })
+
+  it('shows a loading state inside the layout while the page code loads', async () => {
+    renderAt('/auth/login')
+
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent('Ładowanie strony…')
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+    // First (cold) import of the LOGIN chunk in this file: allow for a busy test run.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+  })
+
+  it('renders LOGIN on /auth/login', async () => {
+    renderAt('/auth/login')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' })).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail')).toBeInTheDocument()
+  })
+
+  it('renders REGISTER on /auth/register and links back to LOGIN', async () => {
+    renderAt('/auth/register')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Załóż konto' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Zaloguj się' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/auth/login', 'Zaloguj się'],
+    ['/auth/register', 'Załóż konto'],
+  ])('lets the %s section fill the screen below the header on small screens', async (path, heading) => {
+    renderAt(path)
+
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveAttribute('data-fill-viewport')
+  })
+
+  it('keeps the natural page height on other pages', () => {
+    renderAt('/')
+
+    expect(screen.getByRole('main')).not.toHaveAttribute('data-fill-viewport')
+  })
+
+  it('sends a signed-in user from /auth/login to the home page', async () => {
+    const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
+    vi.mocked(subscribeToAuthChanges).mockImplementationOnce((callback) => {
+      callback(anna)
+      return () => {}
+    })
+    renderAt('/auth/login')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Daj rzeczom drugie życie' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
+  })
+})
+
+describe('page loading state', () => {
+  it('marks the page as busy while a lazy page loads after a link click', async () => {
+    const [{ path, element, errorElement }] = routes
+    const router = createMemoryRouter(
+      [
+        {
+          path,
+          element,
+          errorElement,
+          children: [
+            { index: true, element: <Link to="/slow">Wolna strona</Link> },
+            // Never resolves, so the loading state stays visible.
+            { path: 'slow', lazy: () => new Promise<never>(() => {}) },
+          ],
+        },
+      ],
+      { initialEntries: ['/'] },
+    )
+    render(
+      <Provider store={setupStore()}>
+        <RouterProvider router={router} />
+      </Provider>,
+    )
+
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Wolna strona' }))
+
+    expect(await screen.findByRole('progressbar', { name: 'Ładowanie strony' })).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
   })
 })

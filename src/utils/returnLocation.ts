@@ -45,11 +45,13 @@ function isReturnState(state: unknown): state is ReturnState {
   )
 }
 
-/** `location.state` is untyped (it may come from anywhere), so it is validated here. */
-export function getReturnTo(state: unknown): string {
-  return isReturnState(state)
-    ? state.from.pathname + state.from.search
-    : PATHS.marketplace
+/**
+ * `location.state` is untyped (it may come from anywhere), so it is validated here.
+ * `fallback` is used without valid state: the marketplace for "Wróć do wyników",
+ * the home page after login (Issue #24).
+ */
+export function getReturnTo(state: unknown, fallback: string = PATHS.marketplace): string {
+  return isReturnState(state) ? state.from.pathname + state.from.search : fallback
 }
 
 /** "Wróć do wyników" only makes sense when going back to the marketplace list. */

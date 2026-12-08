@@ -8,7 +8,7 @@ export const AUTH_ERROR_MESSAGES = {
   invalidCredentials: 'Nieprawidłowy e-mail lub hasło. Sprawdź dane i spróbuj ponownie.',
   emailInUse: 'Konto z tym adresem e-mail już istnieje. Zaloguj się albo użyj innego adresu.',
   invalidEmail: 'Podaj poprawny adres e-mail, np. imie@domena.pl.',
-  weakPassword: 'Hasło jest za słabe. Użyj co najmniej 6 znaków.',
+  weakPassword: 'Hasło jest za słabe. Użyj co najmniej 8 znaków, wielkiej litery i znaku specjalnego.',
   tooManyRequests: 'Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.',
   network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
   unknown: 'Coś poszło nie tak. Spróbuj ponownie za chwilę.',
