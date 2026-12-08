@@ -129,3 +129,31 @@ export function ArrowIcon(props: IconProps) {
     </IconBase>
   )
 }
+
+/* Auth forms (Issue #24). */
+
+export function EyeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </IconBase>
+  )
+}
+
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M9.9 5.7A9.9 9.9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.3 7.3C3.9 8.9 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1.1" />
+      <path d="M9.9 10a2.8 2.8 0 0 0 4 4M4 4l16 16" />
+    </IconBase>
+  )
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <IconBase size={16} {...props}>
+      <path d="m5 12.5 4.2 4.2L19 7" />
+    </IconBase>
+  )
+}

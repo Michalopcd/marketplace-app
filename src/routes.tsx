@@ -1,14 +1,29 @@
 import type { RouteObject } from 'react-router'
 import { RootLayout } from './components/layout/RootLayout'
+import { PageLoader } from './components/ui/PageLoader'
+import type { AppRouteHandle } from './hooks/useFillsViewport'
 import { NotFound } from './pages/NotFound'
 import { RouteError } from './pages/RouteError'
 import { Home } from './pages/Home'
 import { Marketplace } from './pages/Marketplace'
 import { ProductDetails } from './pages/ProductDetails'
 
+export const PAGE_LOADING_LABEL = 'Ładowanie strony…'
+
+/** Auth sections fill the screen below the header on phones and tablets. */
+const AUTH_ROUTE_HANDLE: AppRouteHandle = { fillViewport: true }
+
 /**
  * Route tree shared by the browser router and tests.
- * Remaining routes (/auth/*, …) are added with their pages.
+ * Remaining routes (/profile, …) are added with their pages.
+ *
+ * LOGIN and REGISTER are loaded on demand: their forms bring Zod and React Hook
+ * Form, which the rest of the app does not need. A first visit straight to such a
+ * URL shows `hydrateFallbackElement` inside the layout until the code arrives; a
+ * client-side visit keeps the current page and RootLayout marks it as loading.
+ * A chunk that fails to load is handled by RouteError. The function form of `lazy`
+ * is used because React Router mutates a `lazy` object in place once it has loaded,
+ * which would leak between routers sharing this tree (e.g. in tests).
  */
 export const routes: RouteObject[] = [
   {
@@ -19,6 +34,18 @@ export const routes: RouteObject[] = [
       { index: true, element: <Home /> },
       { path: 'marketplace', element: <Marketplace /> },
       { path: 'product/:id', element: <ProductDetails /> },
+      {
+        path: 'auth/login',
+        lazy: async () => ({ Component: (await import('./pages/Login')).Login }),
+        hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+        handle: AUTH_ROUTE_HANDLE,
+      },
+      {
+        path: 'auth/register',
+        lazy: async () => ({ Component: (await import('./pages/Register')).Register }),
+        hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+        handle: AUTH_ROUTE_HANDLE,
+      },
       { path: '*', element: <NotFound /> },
     ],
   },
