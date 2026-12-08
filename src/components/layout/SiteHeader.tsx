@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from '../../hooks/useAuth'
 import { cn } from '../../utils/cn'
 import { HeartIcon } from '../icons/HeartIcon'
 import { PlusIcon, UserIcon } from '../icons/icons'
 import { ButtonLink } from '../ui/ButtonLink'
 import { Container } from '../ui/Container'
+import { AccountMenu } from './AccountMenu'
 import { Logo } from './Logo'
 import { MobileMenu } from './MobileMenu'
 import { NavItemLink } from './NavItemLink'
@@ -37,6 +39,19 @@ function ActionLink({ item, icon, className }:Props) {
   )
 }
 
+/**
+ * Login for guests, the account menu for signed-in users (Issue #25). While Firebase
+ * restores the session an empty 44 px slot keeps the bar steady, so a signed-in user
+ * never sees "Zaloguj się" flash.
+ */
+function AccountAction() {
+  const { status } = useAuth()
+
+  if (status === 'authenticated') return <AccountMenu />
+  if (status === 'unauthenticated') return <ActionLink item={LOGIN_LINK} icon={<UserIcon />} />
+  return <span aria-hidden="true" className="size-11" />
+}
+
 export function SiteHeader() {
   return (
     // Phones: the bar (menu, logo, account) stays visible while scrolling. z-40 sits above
@@ -57,7 +72,7 @@ export function SiteHeader() {
             className="max-md:hidden"
           />
 
-          <ActionLink item={LOGIN_LINK} icon={<UserIcon />} />
+          <AccountAction />
 
           <ButtonLink to={SELL_LINK.to} size="sm" className="max-md:hidden">
             <PlusIcon />

@@ -1,6 +1,11 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useAuth } from "../../hooks/useAuth";
+import { useLogout } from "../../hooks/useLogout";
+import { accountName } from "../../utils/accountName";
 import { cn } from "../../utils/cn";
-import { CloseIcon, MenuIcon, PlusIcon } from "../icons/icons";
+import { ACCOUNT_CONTENT } from "../account/accountContent";
+import { LogoutError } from "../account/LogoutError";
+import { CloseIcon, LogoutIcon, MenuIcon, PlusIcon } from "../icons/icons";
 import { ButtonLink } from "../ui/ButtonLink";
 import { Logo } from "./Logo";
 import { NavItemLink } from "./NavItemLink";
@@ -8,13 +13,22 @@ import {
   FAVORITES_LINK,
   HOME_LINK,
   LOGIN_LINK,
+  PROFILE_LINK,
   SELL_LINK,
   SHOP_LINKS,
 } from "./navigationLinks";
 
 const DESKTOP_QUERY = "(min-width: 48rem)";
 
-const DRAWER_LINKS = [HOME_LINK, ...SHOP_LINKS, FAVORITES_LINK, LOGIN_LINK];
+const DRAWER_LINKS = [HOME_LINK, ...SHOP_LINKS, FAVORITES_LINK];
+
+const drawerItemClassName = (isActive: boolean) =>
+  cn(
+    "flex min-h-12 w-full items-center gap-2.5 border-b px-3 py-3 text-left text-base font-medium transition-colors duration-200",
+    isActive
+      ? "border-forest bg-mint text-forest"
+      : "border-forest/30 text-ink hover:border-forest hover:bg-mint hover:text-forest",
+  );
 
 const iconButtonClassName =
   "group grid size-11 place-items-center rounded-lg text-ink transition-all duration-200 hover:bg-mint hover:text-forest active:bg-mint active:scale-90 motion-reduce:transition-none";
@@ -23,14 +37,21 @@ export function MobileMenu() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const menuId = useId();
-
-  const open = () => {
-    dialogRef.current?.showModal();
-    setIsOpen(true);
-  };
+  const accountTitleId = useId();
+  const { status, user } = useAuth();
 
   const close = () => {
     dialogRef.current?.close();
+  };
+
+  // Logout goes home (Issue #25); the drawer closes once it succeeds, and stays
+  // open with the reason when it fails.
+  const { logOut, isLoggingOut, error, clearError } = useLogout({ onLoggedOut: close });
+
+  const open = () => {
+    clearError();
+    dialogRef.current?.showModal();
+    setIsOpen(true);
   };
 
   // Close the menu when switching to desktop layout.
@@ -113,21 +134,56 @@ export function MobileMenu() {
             <ul className="space-y-1">
               {DRAWER_LINKS.map((item) => (
                 <li key={item.to}>
-                  <NavItemLink
-                    item={item}
-                    className={(isActive) =>
-                      cn(
-                        "flex min-h-12 items-center border-b px-3 py-3 text-base font-medium transition-colors duration-200",
-                        isActive
-                          ? "border-forest bg-mint text-forest"
-                          : "border-forest/30 text-ink hover:border-forest hover:bg-mint hover:text-forest",
-                      )
-                    }
-                  />
+                  <NavItemLink item={item} className={drawerItemClassName} />
                 </li>
               ))}
+              {/* Hidden while the session is restored, like the header's login. */}
+              {status === "unauthenticated" && (
+                <li>
+                  <NavItemLink item={LOGIN_LINK} className={drawerItemClassName} />
+                </li>
+              )}
             </ul>
           </nav>
+
+          {/* Signed-in user: the account in place of "Zaloguj się" (Issue #25, Makiety B). */}
+          {status === "authenticated" && user && (
+            <section aria-labelledby={accountTitleId} className="mt-5">
+              <h2
+                id={accountTitleId}
+                className="flex items-center gap-2.5 text-[11px] font-bold tracking-[0.15em] text-moss uppercase"
+              >
+                <span aria-hidden="true" className="h-px w-[25px] bg-current opacity-80" />
+                {ACCOUNT_CONTENT.drawerTitle}
+              </h2>
+              <div className="mt-2.5 rounded-lg bg-cream p-3">
+                {accountName(user) && (
+                  <p className="truncate text-[15px] font-bold">{accountName(user)}</p>
+                )}
+                <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">
+                  {user.email ?? ACCOUNT_CONTENT.noEmail}
+                </p>
+              </div>
+              <ul className="mt-1.5 space-y-1">
+                <li>
+                  <NavItemLink item={PROFILE_LINK} className={drawerItemClassName} />
+                </li>
+                <li>
+                  {/* aria-disabled keeps focus on the button while signing out. */}
+                  <button
+                    type="button"
+                    aria-disabled={isLoggingOut || undefined}
+                    onClick={logOut}
+                    className={cn(drawerItemClassName(false), isLoggingOut && "cursor-progress opacity-70")}
+                  >
+                    <LogoutIcon />
+                    {isLoggingOut ? ACCOUNT_CONTENT.menu.loggingOut : ACCOUNT_CONTENT.menu.logout}
+                  </button>
+                </li>
+              </ul>
+              {error && <LogoutError message={error} className="mt-3" />}
+            </section>
+          )}
 
           {/* Sell button */}
           <ButtonLink to={SELL_LINK.to} fullWidth className="mt-7">

@@ -10,7 +10,7 @@ export const PATHS = {
   favorites: '/favorites',
   login: '/auth/login',
   register: '/auth/register',
-  /** The account page arrives in Issue #25; until then it resolves to NotFound. */
+  /** "Moje konto", behind ProtectedRoute (Issue #25). */
   profile: '/profile',
   createListing: '/listing/create',
 } as const

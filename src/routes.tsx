@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router'
+import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { RootLayout } from './components/layout/RootLayout'
 import { PageLoader } from './components/ui/PageLoader'
 import type { AppRouteHandle } from './hooks/useFillsViewport'
@@ -7,6 +8,7 @@ import { RouteError } from './pages/RouteError'
 import { Home } from './pages/Home'
 import { Marketplace } from './pages/Marketplace'
 import { ProductDetails } from './pages/ProductDetails'
+import { Profile } from './pages/Profile'
 
 export const PAGE_LOADING_LABEL = 'Ładowanie strony…'
 
@@ -15,7 +17,8 @@ const AUTH_ROUTE_HANDLE: AppRouteHandle = { fillViewport: true }
 
 /**
  * Route tree shared by the browser router and tests.
- * Remaining routes (/profile, …) are added with their pages.
+ * Pages that need a signed-in user are children of ProtectedRoute (Issue #25);
+ * /listing/create and /favorites join them in later sprints.
  *
  * LOGIN and REGISTER are loaded on demand: their forms bring Zod and React Hook
  * Form, which the rest of the app does not need. A first visit straight to such a
@@ -45,6 +48,10 @@ export const routes: RouteObject[] = [
         lazy: async () => ({ Component: (await import('./pages/Register')).Register }),
         hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
         handle: AUTH_ROUTE_HANDLE,
+      },
+      {
+        element: <ProtectedRoute />,
+        children: [{ path: 'profile', element: <Profile /> }],
       },
       { path: '*', element: <NotFound /> },
     ],
