@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { createMemoryRouter, data, Link, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupStore } from './redux/store'
 import { routes } from './routes'
-import { subscribeToAuthChanges } from './services/authService'
+import { login, logout, register, subscribeToAuthChanges } from './services/authService'
 import type { AuthUser } from './types/auth'
 
 // RootLayout listens to the Firebase session (Issue #23); keep these tests off Firebase.
@@ -27,6 +27,7 @@ function renderAt(path: string) {
       <RouterProvider router={router} />
     </Provider>,
   )
+  return router
 }
 
 afterEach(() => {
@@ -244,6 +245,86 @@ describe('auth routes (Issue #24)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Daj rzeczom drugie życie' }),
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
+  })
+})
+
+describe('account routes (Issue #25)', () => {
+  const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
+
+  /** Firebase reports a restored session as soon as the listener starts. */
+  function restoreSession(user: AuthUser) {
+    vi.mocked(subscribeToAuthChanges).mockImplementationOnce((callback) => {
+      callback(user)
+      return () => {}
+    })
+  }
+
+  async function submitForm() {
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('form'))
+    })
+  }
+
+  it('sends a guest from /profile to LOGIN and back to /profile after signing in', async () => {
+    vi.mocked(login).mockResolvedValue(anna)
+    const router = renderAt('/profile')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/auth/login')
+
+    fireEvent.input(screen.getByLabelText('E-mail'), { target: { value: 'anna@example.com' } })
+    fireEvent.input(screen.getByLabelText('Hasło'), { target: { value: 'Secret123!' } })
+    await submitForm()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
+  })
+
+  it('keeps a restored session on /profile without visiting LOGIN', async () => {
+    restoreSession(anna)
+    const router = renderAt('/profile')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
+    expect(router.state.historyAction).toBe('POP')
+  })
+
+  it('shows the name on /profile right after registration, without a reload', async () => {
+    vi.mocked(register).mockResolvedValue({ user: anna, profileError: null })
+    renderAt('/auth/register')
+
+    await screen.findByRole('heading', { level: 1, name: 'Załóż konto' })
+    fireEvent.input(screen.getByLabelText('Imię'), { target: { value: 'Anna' } })
+    fireEvent.input(screen.getByLabelText('E-mail'), { target: { value: 'anna@example.com' } })
+    fireEvent.input(screen.getByLabelText('Hasło'), { target: { value: 'Secret123!' } })
+    fireEvent.input(screen.getByLabelText('Powtórz hasło'), { target: { value: 'Secret123!' } })
+    await submitForm()
+
+    const data = await screen.findByRole('region', { name: 'Dane konta' })
+    expect(within(data).getByText('Imię').nextElementSibling).toHaveTextContent('Anna')
+  })
+
+  it('logs out from /profile to the home page, never through LOGIN', async () => {
+    restoreSession(anna)
+    vi.mocked(logout).mockResolvedValue()
+    const router = renderAt('/profile')
+    await screen.findByRole('heading', { level: 1, name: 'Moje konto' })
+    const visited: string[] = []
+    router.subscribe((state) => visited.push(state.location.pathname))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu konta: Anna' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Wyloguj się' }))
+    })
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Daj rzeczom drugie życie' }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(visited).not.toContain('/auth/login')
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Zaloguj się' })).toBeInTheDocument()
   })
 })
 

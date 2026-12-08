@@ -1,15 +1,38 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AuthState } from '../../redux/slices/authSlice'
+import { setupStore } from '../../redux/store'
+import * as authService from '../../services/authService'
+import { anna, signedIn, signedOut } from '../../test/authTestUtils'
+import { LocationProbe } from '../../test/LocationProbe'
+import { AUTH_ERROR_MESSAGES, AuthError } from '../../utils/authErrors'
 import { SiteHeader } from './SiteHeader'
 
-function renderHeader(path = '/') {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <SiteHeader />
-    </MemoryRouter>,
-  )
+vi.mock('../../services/authService', () => ({
+  register: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  subscribeToAuthChanges: vi.fn(),
+}))
+
+const checking: AuthState = { status: 'checking', user: null, error: null }
+
+function renderHeader(path = '/', auth: AuthState = signedOut) {
+  const store = setupStore({ auth })
+  return {
+    store,
+    ...render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={[path]}>
+          <SiteHeader />
+          <LocationProbe />
+        </MemoryRouter>
+      </Provider>,
+    ),
+  }
 }
 
 const getTrigger = () => screen.getByRole('button', { name: 'Otwórz menu' })
@@ -131,6 +154,31 @@ describe('SiteHeader', () => {
     expectSingleLink('Sprzedaj', '/listing/create')
   })
 
+  describe('account (Issue #25)', () => {
+    it('offers login to a guest', () => {
+      renderHeader('/', signedOut)
+
+      expectSingleLink('Zaloguj się', '/auth/login')
+      expect(screen.queryByRole('button', { name: /Menu konta/ })).not.toBeInTheDocument()
+    })
+
+    it('shows neither login nor the account menu while the session is being restored', () => {
+      renderHeader('/', checking)
+
+      const banner = within(screen.getByRole('banner'))
+      expect(banner.queryByRole('link', { name: 'Zaloguj się' })).not.toBeInTheDocument()
+      expect(banner.queryByRole('button', { name: /Menu konta/ })).not.toBeInTheDocument()
+    })
+
+    it('replaces login with the account menu for a signed-in user', () => {
+      renderHeader('/', signedIn)
+
+      const banner = within(screen.getByRole('banner'))
+      expect(banner.getByRole('button', { name: 'Menu konta: Anna' })).toHaveAttribute('aria-expanded', 'false')
+      expect(banner.queryByRole('link', { name: 'Zaloguj się' })).not.toBeInTheDocument()
+    })
+  })
+
   describe('mobile menu', () => {
     it('is closed initially and linked to its trigger', () => {
       renderHeader()
@@ -223,6 +271,65 @@ describe('SiteHeader', () => {
 
       expect(dialog).not.toHaveAttribute('open')
       expect(getTrigger()).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('ends with "Zaloguj się" for a guest', () => {
+      renderHeader('/', signedOut)
+      const dialog = openMenu()
+
+      expect(within(dialog).getByRole('link', { name: 'Zaloguj się' })).toHaveAttribute('href', '/auth/login')
+      expect(within(dialog).queryByRole('button', { name: 'Wyloguj się' })).not.toBeInTheDocument()
+    })
+
+    it('shows the account section with the profile and logout to a signed-in user', () => {
+      renderHeader('/', signedIn)
+      const dialog = openMenu()
+
+      const account = within(within(dialog).getByRole('region', { name: 'Twoje konto' }))
+      expect(account.getByText('Anna')).toBeInTheDocument()
+      expect(account.getByText(anna.email ?? '')).toBeInTheDocument()
+      expect(account.getByRole('link', { name: 'Moje konto' })).toHaveAttribute('href', '/profile')
+      expect(account.getByRole('button', { name: 'Wyloguj się' })).toBeInTheDocument()
+      expect(within(dialog).queryByRole('link', { name: 'Zaloguj się' })).not.toBeInTheDocument()
+    })
+
+    it('leaves out the name in the drawer when none was saved', () => {
+      renderHeader('/', { ...signedIn, user: { ...anna, displayName: null } })
+      const dialog = openMenu()
+
+      const account = within(within(dialog).getByRole('region', { name: 'Twoje konto' }))
+      expect(account.getByText(anna.email ?? '')).toBeInTheDocument()
+      expect(account.queryByText('Anna')).not.toBeInTheDocument()
+    })
+
+    it('logs out from the drawer, goes home and closes it', async () => {
+      vi.mocked(authService.logout).mockResolvedValue()
+      const { store } = renderHeader('/marketplace', signedIn)
+      const dialog = openMenu()
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Wyloguj się' }))
+      })
+
+      expect(screen.getByTestId('location').textContent).toBe('/')
+      expect(store.getState().auth.status).toBe('unauthenticated')
+      expect(dialog).not.toHaveAttribute('open')
+    })
+
+    it('keeps the drawer open with an alert when logout fails', async () => {
+      vi.mocked(authService.logout).mockRejectedValue(
+        new AuthError(AUTH_ERROR_MESSAGES.network, 'auth/network-request-failed'),
+      )
+      const { store } = renderHeader('/', signedIn)
+      const dialog = openMenu()
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Wyloguj się' }))
+      })
+
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(AUTH_ERROR_MESSAGES.network)
+      expect(dialog).toHaveAttribute('open')
+      expect(store.getState().auth.status).toBe('authenticated')
     })
 
     it('closes on a backdrop click but not on a click inside the panel', () => {

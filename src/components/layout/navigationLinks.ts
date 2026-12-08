@@ -32,6 +32,8 @@ export const SHOP_LINKS: readonly NavItem[] = [
 
 export const FAVORITES_LINK: NavItem = { label: 'Ulubione', to: PATHS.favorites }
 export const LOGIN_LINK: NavItem = { label: 'Zaloguj się', to: PATHS.login }
+/** Signed-in users reach their account page from the account menu and the drawer (Issue #25). */
+export const PROFILE_LINK: NavItem = { label: 'Moje konto', to: PATHS.profile }
 export const SELL_LINK: NavItem = { label: 'Sprzedaj', to: PATHS.createListing }
 
 export const FOOTER_GROUPS: readonly NavGroup[] = [
