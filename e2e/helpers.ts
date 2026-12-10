@@ -66,4 +66,57 @@ export const loc = {
 
   marketplaceLink: (page: Page) =>
     page.getByRole('link', { name: 'Przejdź do Marketplace' }),
+
+  // ── Auth forms (Issue #26) ───────────────────────────────────────────
+  nameInput: (page: Page) =>
+    page.getByLabel('Imię', { exact: true }),
+
+  emailInput: (page: Page) =>
+    page.getByLabel('E-mail', { exact: true }),
+
+  passwordInput: (page: Page) =>
+    page.getByLabel('Hasło', { exact: true }),
+
+  confirmPasswordInput: (page: Page) =>
+    page.getByLabel('Powtórz hasło', { exact: true }),
+
+  loginSubmit: (page: Page) =>
+    page.getByRole('main').getByRole('button', { name: 'Zaloguj się' }),
+
+  registerSubmit: (page: Page) =>
+    page.getByRole('main').getByRole('button', { name: 'Załóż konto' }),
+
+  /** Firebase error above the form. */
+  formAlert: (page: Page) =>
+    page.getByRole('main').getByRole('alert'),
+
+  // ── Account (Issue #25) ──────────────────────────────────────────────
+  /** Header button; its name is "Menu konta: <name or Moje konto>". */
+  accountButton: (page: Page) =>
+    page.getByRole('banner').getByRole('button', { name: /^Menu konta:/ }),
+
+  accountList: (page: Page) =>
+    page.getByRole('banner').getByRole('list', { name: 'Konto' }),
+
+  headerLoginLink: (page: Page) =>
+    page.getByRole('banner').getByRole('link', { name: 'Zaloguj się' }),
+
+  logoutButton: (page: Page) =>
+    page.getByRole('button', { name: 'Wyloguj się' }),
+
+  profileHeading: (page: Page) =>
+    page.getByRole('heading', { name: 'Moje konto', level: 1 }),
+
+  profileData: (page: Page) =>
+    page.getByRole('region', { name: 'Dane konta' }),
+
+  homeHeading: (page: Page) =>
+    page.getByRole('heading', { name: /Daj rzeczom/, level: 1 }),
+
+  // ── Mobile drawer ────────────────────────────────────────────────────
+  openMenu: (page: Page) =>
+    page.getByRole('button', { name: 'Otwórz menu' }),
+
+  drawer: (page: Page) =>
+    page.getByRole('dialog', { name: 'Menu' }),
 } as const
