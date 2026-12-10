@@ -1,8 +1,16 @@
 # NÓW Marketplace
 
-**A modern marketplace application** inspired by Vinted, built with React + TypeScript + Firebase.
+Aplikacja marketplace do kupowania i sprzedawania przedmiotów, inspirowana Vinted, z własną identyfikacją wizualną. Zbudowana w React + TypeScript; uwierzytelnianie korzysta z Firebase Authentication.
 
-Users can buy and sell items, search with filters, manage favorites, and upload product images. The MVP focuses on core functionality: authentication, listings CRUD, search, and favorites management.
+**Zaimplementowane (Sprinty 1–3):**
+
+- strona główna oraz Marketplace z wyszukiwaniem po nazwie, filtrami (kategoria, podkategoria Mody, cena, stan), sortowaniem i doładowywaniem kolejnych ogłoszeń;
+- szczegóły produktu z galerią zdjęć oraz przyciskiem „Dodaj do ulubionych” (stan w Redux, bez osobnej listy ulubionych);
+- rejestracja i logowanie (e-mail + hasło) z walidacją formularzy, sesja przywracana po odświeżeniu strony;
+- chroniona strona „Moje konto” (`/profile`), menu konta w nagłówku i szufladzie mobilnej, wylogowanie;
+- responsywny układ (mobile-first) i testy: Vitest + React Testing Library oraz Playwright E2E na Firebase Auth Emulator.
+
+Ogłoszenia pochodzą na razie z danych demonstracyjnych (`src/data/`). Firestore, dodawanie i edycja ogłoszeń, upload zdjęć, edycja profilu oraz lista ulubionych są zaplanowane na kolejne sprinty – zob. [Project Roadmap](docs/roadmap.md).
 
 ## 📚 Project Documentation
 
@@ -16,7 +24,7 @@ Users can buy and sell items, search with filters, manage favorites, and upload 
 - **State:** Redux Toolkit
 - **Styling:** Tailwind CSS
 - **Routing:** React Router v7
-- **Backend:** Firebase (Auth + Firestore + Cloud Storage)
+- **Backend:** Firebase Authentication (Firestore i Cloud Storage – planowane w kolejnych sprintach)
 - **Forms:** React Hook Form + Zod
 - **Testing:** Vitest + React Testing Library + Playwright
 
@@ -58,81 +66,40 @@ Emulator działa wyłącznie dla Authentication (`--only auth`, Emulator UI wył
 
 Konfiguracja webowa Firebase nie jest sekretem, ale trzymamy ją wyłącznie w `.env.local` (`*.local` jest w `.gitignore`). Bez tej konfiguracji (i bez emulatora) serwis autoryzacji zgłasza błąd z listą brakujących zmiennych.
 
----
+## 🧪 Testy
 
-# Template Info: React + TypeScript + Vite
-
-This project uses Vite with React Compiler enabled. For more information:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm test               # Vitest (testy jednostkowe i komponentów)
+npm run test:coverage  # Vitest z raportem pokrycia
+npm run test:e2e       # Playwright E2E na Firebase Auth Emulator
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+### Testy E2E (Playwright + Firebase Auth Emulator)
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+**Wymagania:** Node.js i przeglądarka Playwright (`npx playwright install chromium`, jednorazowo). Java i konto Firebase **nie są potrzebne**.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+`npm run test:e2e` sam uruchamia i zamyka dwa serwery (`playwright.config.ts` → `webServer`):
 
+| Serwer | Adres | Uwagi |
+|---|---|---|
+| Firebase Auth Emulator (`npm run emulators`) | `http://127.0.0.1:9099` | projekt `demo-now-marketplace`; lokalnie użyje już działającego emulatora |
+| Vite w trybie `e2e` | `http://127.0.0.1:5174` | czyta `.env.e2e`; zawsze osobny proces, nigdy Twój `npm run dev` z portu 5173 |
+
+- **Brak produkcyjnego Firebase.** `.env.e2e` (w repozytorium, bez sekretów) włącza emulator; Vite stawia go wyżej niż `.env.local`, więc prawdziwe klucze z `.env.local` są w testach pomijane.
+- **Izolacja danych.** Każdy test ma własne konto (`e2e/fixtures/auth.ts`): unikalny e-mail z numeru workera, skrótu id testu, powtórzenia, ponowienia i losowego sufiksu. Konta `registeredUser` są zakładane przez REST emulatora, a po teście fixture usuwa wyłącznie własne konto. Testy nigdy nie usuwają wszystkich kont, bo emulator może być współdzielony z innym przebiegiem; `e2e/global-setup.ts` tylko sprawdza połączenie. Każdy test ma osobny kontekst przeglądarki, więc sesja Firebase nie przechodzi między testami.
+- **Zabezpieczenie.** Helpery z `e2e/emulator.ts` działają tylko dla `http://127.0.0.1:9099` lub `http://localhost:9099` i projektu `demo-now-marketplace`.
+- **Projekty:** `desktop` (1440×900, wszystkie specy poza mobilnym; `auth-a11y.spec.ts` sprawdza dodatkowo 375, 768 i 1440 px) oraz `mobile` (375×812, `mobile.spec.ts`).
+
+Przydatne warianty:
+
+```bash
+npx playwright test e2e/auth-flow.spec.ts         # jeden plik
+npx playwright test --repeat-each=3               # z powtórzeniami (kontrola izolacji)
+npx playwright show-report                        # raport HTML ostatniego przebiegu
 ```
+
+**Problemy:**
+- *Testy równoległe (`--workers` > 1) utykają na `page.goto`* – domyślnie suita działa na 1 workerze. Na komputerze deweloperskim z Windows pomiary pokazały, że przy kilku przeglądarkach naraz lokalne połączenia TCP (`127.0.0.1`) zatrzymują się w taktach ok. 10 s – także do serwera kontrolnego niezwiązanego z aplikacją – więc strony nie zdążają się załadować; dotyczy to również testów Sprintu 2. Pomiary nie wskazały błędu w aplikacji, Vite, emulatorze ani testach. Źródła opóźnień w systemie nie potwierdzono: na tym komputerze działają programy filtrujące ruch sieciowy (Avast, ExpressVPN), ale ich udziału nie zweryfikowano. Szczegóły: `docs/audits/sprint-3-audit.md`, sekcja 4. Izolację danych sprawdza wtedy `--repeat-each=3` na 1 workerze.
+- *Port 5174 jest zajęty* – zostało poprzednie uruchomienie Vite w trybie `e2e`; zamknij je i uruchom testy ponownie.
+- *Port 9099 jest zajęty przez inny proces niż emulator* – zwolnij port; działający emulator `npm run emulators` jest używany ponownie.
+- TypeScript sprawdza testy E2E przez `tsconfig.e2e.json` (część `npm run build` / `tsc -b`).
