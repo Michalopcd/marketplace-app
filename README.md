@@ -24,7 +24,7 @@ Ogłoszenia pochodzą na razie z danych demonstracyjnych (`src/data/`). Firestor
 - **State:** Redux Toolkit
 - **Styling:** Tailwind CSS
 - **Routing:** React Router v7
-- **Backend:** Firebase Authentication (Firestore i Cloud Storage – planowane w kolejnych sprintach)
+- **Backend:** Firebase Authentication, Firestore i Cloud Storage (na emulatorach, D11)
 - **Forms:** React Hook Form + Zod
 - **Testing:** Vitest + React Testing Library + Playwright
 
@@ -41,7 +41,9 @@ See [Project Roadmap](docs/roadmap.md) for detailed setup instructions (coming s
 
 Logowanie i rejestracja korzystają z **Firebase Authentication** (e-mail + hasło). Cały kontakt z Firebase odbywa się w `src/services/` (`firebase.ts`, `authService.ts`); reszta aplikacji dostaje tylko obiekt `AuthUser`.
 
-### Wariant A: lokalny emulator (bez konta Firebase, bez Javy)
+### Wariant A: lokalne emulatory
+
+**Wymagania:** Java Development Kit (JDK) 11+ – wymagana przez emulatory Firestore i Storage. Zainstaluj np. `winget install EclipseAdoptium.Temurin.21.JDK` i sprawdź: `java -version`.
 
 1. W pliku `.env.local` (nie trafia do repozytorium) ustaw:
 
@@ -49,14 +51,25 @@ Logowanie i rejestracja korzystają z **Firebase Authentication** (e-mail + has�
    VITE_USE_AUTH_EMULATOR=true
    ```
 
-2. W jednym terminalu uruchom emulator, w drugim aplikację:
+2. W jednym terminalu uruchom emulatory, w drugim aplikację:
 
    ```bash
-   npm run emulators   # Firebase Auth Emulator na http://127.0.0.1:9099
+   npm run emulators   # Auth :9099, Firestore :8080, Storage :9199
    npm run dev
    ```
 
-Emulator działa wyłącznie dla Authentication (`--only auth`, Emulator UI wyłączone), więc **nie wymaga Javy**. Używa projektu `demo-now-marketplace`: prefiks `demo-` gwarantuje, że nic nie trafia do prawdziwego projektu Firebase. Konta z emulatora znikają po jego zatrzymaniu.
+Emulatory uruchamiają Auth, Firestore i Storage (`--only auth,firestore,storage`, Emulator UI wyłączone). Używają projektu `demo-now-marketplace`: prefiks `demo-` gwarantuje, że nic nie trafia do prawdziwego projektu Firebase. Dane z emulatorów znikają po ich zatrzymaniu.
+
+| Emulator | Port | Uwagi |
+|---|---|---|
+| Auth | 9099 | nie wymaga JDK |
+| Firestore | 8080 | wymaga JDK |
+| Storage | 9199 | wymaga JDK |
+
+**Rozwiązywanie problemów:**
+- *Port 8080 lub 9199 jest zajęty* – zwolnij port lub ustaw niestandardowy adres w `.env.local` (`VITE_FIRESTORE_EMULATOR_URL`, `VITE_STORAGE_EMULATOR_URL`).
+- *`Error: Process java is not found`* – zainstaluj JDK i upewnij się, że `java` jest w `PATH`.
+- *Firestore/Storage poza emulatorem* – te usługi są dostępne wyłącznie w trybie emulatora (D11). Aplikacja bez emulatora działa jak dotychczas (przeglądanie, logowanie).
 
 ### Wariant B: prawdziwy projekt Firebase
 
@@ -76,18 +89,18 @@ npm run test:e2e       # Playwright E2E na Firebase Auth Emulator
 
 ### Testy E2E (Playwright + Firebase Auth Emulator)
 
-**Wymagania:** Node.js i przeglądarka Playwright (`npx playwright install chromium`, jednorazowo). Java i konto Firebase **nie są potrzebne**.
+**Wymagania:** Node.js, JDK 11+ (emulatory Firestore i Storage) i przeglądarka Playwright (`npx playwright install chromium`, jednorazowo).
 
 `npm run test:e2e` sam uruchamia i zamyka dwa serwery (`playwright.config.ts` → `webServer`):
 
 | Serwer | Adres | Uwagi |
 |---|---|---|
-| Firebase Auth Emulator (`npm run emulators`) | `http://127.0.0.1:9099` | projekt `demo-now-marketplace`; lokalnie użyje już działającego emulatora |
+| Firebase Emulators (`npm run emulators`) | Auth `:9099`, Firestore `:8080`, Storage `:9199` | projekt `demo-now-marketplace`; lokalnie użyje już działających emulatorów |
 | Vite w trybie `e2e` | `http://127.0.0.1:5174` | czyta `.env.e2e`; zawsze osobny proces, nigdy Twój `npm run dev` z portu 5173 |
 
 - **Brak produkcyjnego Firebase.** `.env.e2e` (w repozytorium, bez sekretów) włącza emulator; Vite stawia go wyżej niż `.env.local`, więc prawdziwe klucze z `.env.local` są w testach pomijane.
 - **Izolacja danych.** Każdy test ma własne konto (`e2e/fixtures/auth.ts`): unikalny e-mail z numeru workera, skrótu id testu, powtórzenia, ponowienia i losowego sufiksu. Konta `registeredUser` są zakładane przez REST emulatora, a po teście fixture usuwa wyłącznie własne konto. Testy nigdy nie usuwają wszystkich kont, bo emulator może być współdzielony z innym przebiegiem; `e2e/global-setup.ts` tylko sprawdza połączenie. Każdy test ma osobny kontekst przeglądarki, więc sesja Firebase nie przechodzi między testami.
-- **Zabezpieczenie.** Helpery z `e2e/emulator.ts` działają tylko dla `http://127.0.0.1:9099` lub `http://localhost:9099` i projektu `demo-now-marketplace`.
+- **Zabezpieczenie.** Helpery z `e2e/emulator.ts` działają tylko dla adresów lokalnych (`127.0.0.1`/`localhost`), portów `9099`/`8080`/`9199` i projektu `demo-now-marketplace`.
 - **Projekty:** `desktop` (1440×900, wszystkie specy poza mobilnym; `auth-a11y.spec.ts` sprawdza dodatkowo 375, 768 i 1440 px) oraz `mobile` (375×812, `mobile.spec.ts`).
 
 Przydatne warianty:
@@ -101,5 +114,5 @@ npx playwright show-report                        # raport HTML ostatniego przeb
 **Problemy:**
 - *Testy równoległe (`--workers` > 1) utykają na `page.goto`* – domyślnie suita działa na 1 workerze. Na komputerze deweloperskim z Windows pomiary pokazały, że przy kilku przeglądarkach naraz lokalne połączenia TCP (`127.0.0.1`) zatrzymują się w taktach ok. 10 s – także do serwera kontrolnego niezwiązanego z aplikacją – więc strony nie zdążają się załadować; dotyczy to również testów Sprintu 2. Pomiary nie wskazały błędu w aplikacji, Vite, emulatorze ani testach. Źródła opóźnień w systemie nie potwierdzono: na tym komputerze działają programy filtrujące ruch sieciowy (Avast, ExpressVPN), ale ich udziału nie zweryfikowano. Szczegóły: `docs/audits/sprint-3-audit.md`, sekcja 4. Izolację danych sprawdza wtedy `--repeat-each=3` na 1 workerze.
 - *Port 5174 jest zajęty* – zostało poprzednie uruchomienie Vite w trybie `e2e`; zamknij je i uruchom testy ponownie.
-- *Port 9099 jest zajęty przez inny proces niż emulator* – zwolnij port; działający emulator `npm run emulators` jest używany ponownie.
+- *Port 9099/8080/9199 jest zajęty przez inny proces niż emulator* – zwolnij port; działające emulatory `npm run emulators` są używane ponownie.
 - TypeScript sprawdza testy E2E przez `tsconfig.e2e.json` (część `npm run build` / `tsc -b`).

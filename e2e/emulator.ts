@@ -3,42 +3,57 @@ import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 
 /**
- * Firebase Auth Emulator admin helpers for E2E tests (Issue #26).
+ * Firebase Emulator admin helpers for E2E tests (Issues #26, #33).
  *
- * The emulator address and project come from `.env.e2e`, the same file the app
- * reads in `vite --mode e2e`, so tests and app always talk to one emulator.
+ * The emulator addresses and project come from `.env.e2e`, the same file the app
+ * reads in `vite --mode e2e`, so tests and app always talk to the same emulators.
  * Every call goes through `assertSafeEmulator`: it accepts only plain HTTP on
- * 127.0.0.1/localhost, port 9099 (as in firebase.json), and exactly the project
- * `demo-now-marketplace`, so these helpers can never touch a real Firebase project.
+ * 127.0.0.1/localhost, the expected ports (as in firebase.json), and exactly the
+ * project `demo-now-marketplace`, so these helpers can never touch a real Firebase project.
  */
 const env = parseEnv(readFileSync(resolve(import.meta.dirname, '..', '.env.e2e'), 'utf8'))
 
 export const EMULATOR_URL = env.VITE_AUTH_EMULATOR_URL ?? ''
+export const FIRESTORE_EMULATOR_URL = env.VITE_FIRESTORE_EMULATOR_URL ?? ''
+export const STORAGE_EMULATOR_URL = env.VITE_STORAGE_EMULATOR_URL ?? ''
 export const PROJECT_ID = env.VITE_FIREBASE_PROJECT_ID ?? ''
 const API_KEY = env.VITE_FIREBASE_API_KEY ?? ''
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
-const EMULATOR_PORT = '9099'
 const EXPECTED_PROJECT_ID = 'demo-now-marketplace'
 
-function refuse(reason: string): never {
-  throw new Error(`Refusing to use the Auth Emulator: ${reason}`)
+const EMULATOR_PORTS: Record<string, string> = {
+  auth: '9099',
+  firestore: '8080',
+  storage: '9199',
 }
 
-export function assertSafeEmulator(url: string = EMULATOR_URL, projectId: string = PROJECT_ID): void {
+function refuse(reason: string): never {
+  throw new Error(`Refusing to use emulator: ${reason}`)
+}
+
+function assertSafeUrl(url: string, name: string, expectedPort: string): void {
   let parsed: URL
   try {
     parsed = new URL(url)
   } catch {
-    refuse(`"${url}" is not a valid URL.`)
+    refuse(`${name} "${url}" is not a valid URL.`)
   }
-  if (parsed.protocol !== 'http:') refuse(`"${url}" is not plain HTTP.`)
-  if (!LOCAL_HOSTS.has(parsed.hostname)) refuse(`host "${parsed.hostname}" is not 127.0.0.1 or localhost.`)
-  if (parsed.port !== EMULATOR_PORT) refuse(`port "${parsed.port}" is not ${EMULATOR_PORT}.`)
-  // An origin only: no credentials, path, query or fragment.
+  if (parsed.protocol !== 'http:') refuse(`${name} "${url}" is not plain HTTP.`)
+  if (!LOCAL_HOSTS.has(parsed.hostname)) refuse(`${name} host "${parsed.hostname}" is not 127.0.0.1 or localhost.`)
+  if (parsed.port !== expectedPort) refuse(`${name} port "${parsed.port}" is not ${expectedPort}.`)
   if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
-    refuse(`"${url}" must be an origin like http://127.0.0.1:${EMULATOR_PORT}.`)
+    refuse(`${name} "${url}" must be an origin like http://127.0.0.1:${expectedPort}.`)
   }
+}
+
+export function assertSafeEmulator(
+  url: string = EMULATOR_URL,
+  projectId: string = PROJECT_ID,
+): void {
+  assertSafeUrl(url, 'Auth', EMULATOR_PORTS.auth)
+  assertSafeUrl(FIRESTORE_EMULATOR_URL, 'Firestore', EMULATOR_PORTS.firestore)
+  assertSafeUrl(STORAGE_EMULATOR_URL, 'Storage', EMULATOR_PORTS.storage)
   if (projectId !== EXPECTED_PROJECT_ID) refuse(`project "${projectId}" is not "${EXPECTED_PROJECT_ID}".`)
 }
 

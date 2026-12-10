@@ -1,16 +1,16 @@
 import { defineConfig } from '@playwright/test'
 
 /**
- * Playwright E2E configuration (Issues #15, #26).
+ * Playwright E2E configuration (Issues #15, #26, #33).
  *
  * - `desktop` project: 1440×900, runs every spec except mobile.
  * - `mobile` project: 375×812, runs only `mobile.spec.ts`.
- * - `webServer` starts two servers (Issue #26):
- *   1. the Firebase Auth Emulator (`npm run emulators`, 127.0.0.1:9099, demo project);
+ * - `webServer` starts two servers:
+ *   1. Firebase Emulators: Auth (9099), Firestore (8080), Storage (9199) via `npm run emulators`;
  *   2. Vite in `e2e` mode on its own address 127.0.0.1:5174, so it reads `.env.e2e` and talks
- *      only to the emulator. It is never shared with a dev server on 5173, which
+ *      only to the emulators. It is never shared with a dev server on 5173, which
  *      may use the real Firebase project from `.env.local`.
- * - `globalSetup` checks the emulator is local and serves the demo project; it deletes nothing.
+ * - `globalSetup` checks all three emulators are local and serve the demo project; it deletes nothing.
  */
 const E2E_HOST = '127.0.0.1'
 const E2E_PORT = 5174

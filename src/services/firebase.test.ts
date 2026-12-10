@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fakeApp = { name: '[DEFAULT]' }
 const fakeAuth = { app: fakeApp }
+const fakeDb = { type: 'firestore' }
+const fakeStorage = { app: fakeApp }
 
 vi.mock('firebase/app', () => ({
   initializeApp: vi.fn(() => fakeApp),
@@ -14,6 +16,16 @@ vi.mock('firebase/auth', () => ({
   connectAuthEmulator: vi.fn(),
 }))
 
+vi.mock('firebase/firestore', () => ({
+  getFirestore: vi.fn(() => fakeDb),
+  connectFirestoreEmulator: vi.fn(),
+}))
+
+vi.mock('firebase/storage', () => ({
+  getStorage: vi.fn(() => fakeStorage),
+  connectStorageEmulator: vi.fn(),
+}))
+
 const ENV_KEYS = [
   'VITE_FIREBASE_API_KEY',
   'VITE_FIREBASE_AUTH_DOMAIN',
@@ -23,18 +35,20 @@ const ENV_KEYS = [
   'VITE_FIREBASE_APP_ID',
   'VITE_USE_AUTH_EMULATOR',
   'VITE_AUTH_EMULATOR_URL',
+  'VITE_FIRESTORE_EMULATOR_URL',
+  'VITE_STORAGE_EMULATOR_URL',
 ] as const
 
-/** A fresh module per test (the Auth instance is memoized) with a known environment. */
 async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], string>>) {
-  // Blank every key first, so a developer's .env.local cannot change the result.
   for (const key of ENV_KEYS) vi.stubEnv(key, env[key] ?? '')
   vi.resetModules()
 
   const appModule = await import('firebase/app')
   const authModule = await import('firebase/auth')
-  const { getFirebaseAuth } = await import('./firebase')
-  return { getFirebaseAuth, appModule, authModule }
+  const firestoreModule = await import('firebase/firestore')
+  const storageModule = await import('firebase/storage')
+  const { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } = await import('./firebase')
+  return { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, appModule, authModule, firestoreModule, storageModule }
 }
 
 beforeEach(() => {
@@ -108,5 +122,87 @@ describe('getFirebaseAuth', () => {
     const { getFirebaseAuth } = await loadFirebase({})
 
     expect(() => getFirebaseAuth()).toThrow('Missing Firebase configuration')
+  })
+})
+
+describe('getFirebaseDb', () => {
+  it('connects to the Firestore Emulator when VITE_USE_AUTH_EMULATOR=true', async () => {
+    const { getFirebaseDb, firestoreModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    expect(getFirebaseDb()).toBe(fakeDb)
+    expect(firestoreModule.connectFirestoreEmulator).toHaveBeenCalledWith(fakeDb, '127.0.0.1', 8080)
+  })
+
+  it('returns the same Firestore instance on repeated calls', async () => {
+    const { getFirebaseDb, firestoreModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    expect(getFirebaseDb()).toBe(getFirebaseDb())
+    expect(firestoreModule.connectFirestoreEmulator).toHaveBeenCalledTimes(1)
+  })
+
+  it('throws outside emulator mode (D11)', async () => {
+    const { getFirebaseDb } = await loadFirebase({
+      VITE_FIREBASE_API_KEY: 'api-key',
+      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
+      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
+      VITE_FIREBASE_APP_ID: '1:123:web:abc',
+    })
+
+    expect(() => getFirebaseDb()).toThrow('Firestore is only available in emulator mode')
+  })
+
+  it('uses a custom Firestore emulator URL when set', async () => {
+    const { getFirebaseDb, firestoreModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+      VITE_FIRESTORE_EMULATOR_URL: 'http://localhost:9090',
+    })
+
+    getFirebaseDb()
+    expect(firestoreModule.connectFirestoreEmulator).toHaveBeenCalledWith(fakeDb, 'localhost', 9090)
+  })
+})
+
+describe('getFirebaseStorage', () => {
+  it('connects to the Storage Emulator when VITE_USE_AUTH_EMULATOR=true', async () => {
+    const { getFirebaseStorage, storageModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    expect(getFirebaseStorage()).toBe(fakeStorage)
+    expect(storageModule.connectStorageEmulator).toHaveBeenCalledWith(fakeStorage, '127.0.0.1', 9199)
+  })
+
+  it('returns the same Storage instance on repeated calls', async () => {
+    const { getFirebaseStorage, storageModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    expect(getFirebaseStorage()).toBe(getFirebaseStorage())
+    expect(storageModule.connectStorageEmulator).toHaveBeenCalledTimes(1)
+  })
+
+  it('throws outside emulator mode (D11)', async () => {
+    const { getFirebaseStorage } = await loadFirebase({
+      VITE_FIREBASE_API_KEY: 'api-key',
+      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
+      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
+      VITE_FIREBASE_APP_ID: '1:123:web:abc',
+    })
+
+    expect(() => getFirebaseStorage()).toThrow('Cloud Storage is only available in emulator mode')
+  })
+
+  it('uses a custom Storage emulator URL when set', async () => {
+    const { getFirebaseStorage, storageModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+      VITE_STORAGE_EMULATOR_URL: 'http://localhost:9299',
+    })
+
+    getFirebaseStorage()
+    expect(storageModule.connectStorageEmulator).toHaveBeenCalledWith(fakeStorage, 'localhost', 9299)
   })
 })
