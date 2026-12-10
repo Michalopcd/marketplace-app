@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "emulators": "firebase emulators:start --only auth --project demo-now-marketplace"
+    "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-now-marketplace"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",

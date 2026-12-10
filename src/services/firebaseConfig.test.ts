@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_AUTH_EMULATOR_URL,
+  DEFAULT_FIRESTORE_EMULATOR_URL,
+  DEFAULT_STORAGE_EMULATOR_URL,
   DEMO_FIREBASE_OPTIONS,
   DEMO_PROJECT_ID,
   resolveFirebaseSetup,
@@ -28,6 +30,8 @@ describe('resolveFirebaseSetup – real project', () => {
         appId: '1:123:web:abc',
       },
       emulatorUrl: null,
+      firestoreEmulatorUrl: null,
+      storageEmulatorUrl: null,
     })
   })
 
@@ -53,17 +57,27 @@ describe('resolveFirebaseSetup – real project', () => {
   it.each(['false', 'TRUE', '1', undefined])(
     'treats VITE_USE_AUTH_EMULATOR=%s as "no emulator"',
     (flag) => {
-      expect(resolveFirebaseSetup({ ...realEnv, VITE_USE_AUTH_EMULATOR: flag }).emulatorUrl).toBeNull()
+      const setup = resolveFirebaseSetup({ ...realEnv, VITE_USE_AUTH_EMULATOR: flag })
+      expect(setup.emulatorUrl).toBeNull()
+      expect(setup.firestoreEmulatorUrl).toBeNull()
+      expect(setup.storageEmulatorUrl).toBeNull()
     },
   )
 })
 
-describe('resolveFirebaseSetup - Auth Emulator', () => {
-  it('needs no .env.local: uses the demo project and the default emulator URL', () => {
+describe('resolveFirebaseSetup - Emulators', () => {
+  it('needs no .env.local: uses the demo project and the default emulator URLs', () => {
     expect(resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true' })).toEqual({
       options: DEMO_FIREBASE_OPTIONS,
       emulatorUrl: DEFAULT_AUTH_EMULATOR_URL,
+      firestoreEmulatorUrl: DEFAULT_FIRESTORE_EMULATOR_URL,
+      storageEmulatorUrl: DEFAULT_STORAGE_EMULATOR_URL,
     })
+  })
+
+  it('includes storageBucket in demo options', () => {
+    const { options } = resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true' })
+    expect(options.storageBucket).toBe('demo-now-marketplace.firebasestorage.app')
   })
 
   it('ignores real project values, so emulator runs never reach a real project', () => {
@@ -79,20 +93,37 @@ describe('resolveFirebaseSetup - Auth Emulator', () => {
     ['http://127.0.0.1:9099', 'http://127.0.0.1:9099'],
     ['  http://localhost:1  ', 'http://localhost:1'],
     ['http://localhost:65535', 'http://localhost:65535'],
-    // A bare trailing slash is not a path: it is dropped.
     ['http://127.0.0.1:9099/', 'http://127.0.0.1:9099'],
     ['HTTP://LOCALHOST:9099', 'http://localhost:9099'],
-  ])('accepts the local emulator URL %s', (url, expected) => {
+  ])('accepts the local Auth emulator URL %s', (url, expected) => {
     expect(
       resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_AUTH_EMULATOR_URL: url })
         .emulatorUrl,
     ).toBe(expected)
   })
 
-  const rejectEmulatorUrl = (url: string) => () =>
-    resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_AUTH_EMULATOR_URL: url })
-  const INVALID_URL_ERROR =
-    'VITE_AUTH_EMULATOR_URL must look like http://localhost:<port> or http://127.0.0.1:<port>, without a path, query or fragment.'
+  it.each([
+    ['http://localhost:8080', 'http://localhost:8080'],
+    ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
+  ])('accepts the local Firestore emulator URL %s', (url, expected) => {
+    expect(
+      resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_FIRESTORE_EMULATOR_URL: url })
+        .firestoreEmulatorUrl,
+    ).toBe(expected)
+  })
+
+  it.each([
+    ['http://localhost:9199', 'http://localhost:9199'],
+    ['http://127.0.0.1:9199', 'http://127.0.0.1:9199'],
+  ])('accepts the local Storage emulator URL %s', (url, expected) => {
+    expect(
+      resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_STORAGE_EMULATOR_URL: url })
+        .storageEmulatorUrl,
+    ).toBe(expected)
+  })
+
+  const rejectUrl = (key: keyof FirebaseEnv, url: string) => () =>
+    resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', [key]: url })
 
   it.each([
     ['another protocol', 'https://localhost:9099'],
@@ -114,7 +145,29 @@ describe('resolveFirebaseSetup - Auth Emulator', () => {
     ['credentials', 'http://user:pass@localhost:9099'],
     ['no protocol', 'localhost:9099'],
     ['not a URL', 'not a url'],
-  ])('rejects %s (%s)', (_reason, url) => {
-    expect(rejectEmulatorUrl(url)).toThrow(INVALID_URL_ERROR)
+  ])('rejects Auth emulator URL with %s (%s)', (_reason, url) => {
+    expect(rejectUrl('VITE_AUTH_EMULATOR_URL', url)).toThrow(
+      'VITE_AUTH_EMULATOR_URL must look like http://localhost:<port>',
+    )
+  })
+
+  it.each([
+    ['a non-local host', 'http://example.com:8080'],
+    ['no port', 'http://localhost'],
+    ['a path', 'http://localhost:8080/firestore'],
+  ])('rejects Firestore emulator URL with %s (%s)', (_reason, url) => {
+    expect(rejectUrl('VITE_FIRESTORE_EMULATOR_URL', url)).toThrow(
+      'VITE_FIRESTORE_EMULATOR_URL must look like http://localhost:<port>',
+    )
+  })
+
+  it.each([
+    ['a non-local host', 'http://example.com:9199'],
+    ['no port', 'http://localhost'],
+    ['a path', 'http://localhost:9199/storage'],
+  ])('rejects Storage emulator URL with %s (%s)', (_reason, url) => {
+    expect(rejectUrl('VITE_STORAGE_EMULATOR_URL', url)).toThrow(
+      'VITE_STORAGE_EMULATOR_URL must look like http://localhost:<port>',
+    )
   })
 })

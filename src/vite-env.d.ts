@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-// Typed Vite env variables (Issue #22). Values live in .env.local; see .env.example.
+// Typed Vite env variables (Issues #22, #33). Values live in .env.local; see .env.example.
 interface ImportMetaEnv {
   readonly VITE_FIREBASE_API_KEY?: string
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string
@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string
   readonly VITE_USE_AUTH_EMULATOR?: string
   readonly VITE_AUTH_EMULATOR_URL?: string
+  readonly VITE_FIRESTORE_EMULATOR_URL?: string
+  readonly VITE_STORAGE_EMULATOR_URL?: string
 }
 
 interface ImportMeta {
