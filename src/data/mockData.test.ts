@@ -81,17 +81,24 @@ describe('mockListings', () => {
   })
 
   it('uses unique local photos named after the listing, main photo first', () => {
-    const allImages = mockListings.flatMap((listing) => listing.images)
-    expect(new Set(allImages).size).toBe(allImages.length)
+    const allUrls = mockListings.flatMap((listing) => listing.images.map((img) => img.url))
+    expect(new Set(allUrls).size).toBe(allUrls.length)
 
     for (const listing of mockListings) {
-      expect(listing.images[0]).toBe(listingImagePath(listing.id))
-      expect(listing.images[0]).toBe(`/images/listings/${listing.id}.webp`)
-      // Extra gallery frames (Issue #14): `<id>-2.webp`, `<id>-3.webp`, …
-      listing.images.slice(1).forEach((src, index) => {
-        expect(src).toBe(listingImagePath(listing.id, index + 2))
-        expect(src).toBe(`/images/listings/${listing.id}-${index + 2}.webp`)
+      expect(listing.images[0]?.url).toBe(listingImagePath(listing.id))
+      expect(listing.images[0]?.url).toBe(`/images/listings/${listing.id}.webp`)
+      listing.images.slice(1).forEach((img, index) => {
+        expect(img.url).toBe(listingImagePath(listing.id, index + 2))
+        expect(img.url).toBe(`/images/listings/${listing.id}-${index + 2}.webp`)
       })
+    }
+  })
+
+  it('uses thumbUrl equal to url for mock data (P3)', () => {
+    for (const listing of mockListings) {
+      for (const img of listing.images) {
+        expect(img.thumbUrl).toBe(img.url)
+      }
     }
   })
 
@@ -107,8 +114,8 @@ describe('mockListings', () => {
 
   it('ships every listing photo in public/ (no broken images)', () => {
     for (const listing of mockListings) {
-      for (const src of listing.images) {
-        expect(isShippedImage(src), `${listing.id}: ${src}`).toBe(true)
+      for (const img of listing.images) {
+        expect(isShippedImage(img.url), `${listing.id}: ${img.url}`).toBe(true)
       }
     }
   })

@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import type { ListingImage } from '../../types/listing'
 import { Gallery } from './Gallery'
 
-const IMAGES = ['/a.webp', '/b.webp', '/c.webp']
+function img(id: string, url: string): ListingImage {
+  return { id, path: `p/${id}.webp`, thumbPath: `p/${id}_thumb.webp`, url, thumbUrl: url, width: 640, height: 800 }
+}
+
+const IMAGES = [img('a', '/a.webp'), img('b', '/b.webp'), img('c', '/c.webp')]
 const TITLE = 'Wełniany płaszcz'
 
 const gallery = () => screen.getByRole('region', { name: 'Galeria zdjęć' })
@@ -13,7 +18,7 @@ const thumb = (n: number) => screen.getByRole('button', { name: `Pokaż zdjęcie
 describe('Gallery', () => {
   describe('with one photo', () => {
     it('shows only the photo, without controls', () => {
-      render(<Gallery images={['/a.webp']} title={TITLE} />)
+      render(<Gallery images={[img('a', '/a.webp')]} title={TITLE} />)
 
       expect(mainImage()).toHaveAttribute('src', '/a.webp')
       expect(mainImage()).toHaveAccessibleName(TITLE)

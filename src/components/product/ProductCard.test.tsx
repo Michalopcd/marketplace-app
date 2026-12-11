@@ -73,7 +73,7 @@ describe('ProductCard', () => {
     const { container } = renderCard({ listing: fashion })
 
     const image = container.querySelector('img')
-    expect(image).toHaveAttribute('src', fashion.images[0])
+    expect(image).toHaveAttribute('src', fashion.images[0]?.thumbUrl)
     expect(image).toHaveAttribute('alt', '')
   })
 

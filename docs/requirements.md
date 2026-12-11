@@ -105,6 +105,29 @@ Zasady:
 - Ogłoszenia z pozostałych kategorii nie mają podkategorii.
 - Lista kategorii i podkategorii jest jedynym źródłem prawdy dla danych mock, formularzy, filtrów i reguł bazy danych. Zmiana listy wymaga aktualizacji tego dokumentu.
 
+#### Limity walidacji (D4, Sprint 4, Issue #34)
+
+| Pole | Min | Max | Uwagi |
+|------|-----|-----|-------|
+| Tytuł | 3 znaków | 100 znaków | |
+| Opis | 10 znaków | 5000 znaków | |
+| Cena | 0,01 zł | 999 999,99 zł | Maks. 2 miejsca po przecinku |
+| Zdjęcia | 1 | 10 | Typ: `ListingImage[]` z metadanymi |
+| Imię użytkownika | 2 znaków | 50 znaków | |
+| Lokalizacja | – | 60 znaków | Opcjonalna, miasto/region |
+
+Źródło: `LISTING_LIMITS` w `src/utils/constants.ts`. Te same wartości obowiązują w schematach Zod (#38) i Firestore Security Rules (#34).
+
+#### Rozmiary dla kategorii Moda (D8, P1, Sprint 4, Issue #34)
+
+| Podkategoria | Odzież | Obuwie (EU) |
+|---|---|---|
+| Kobiety (`women`) | XS, S, M, L, XL, XXL | 35, 36, 37, 38, 39, 40, 41, 42 |
+| Mężczyźni (`men`) | S, M, L, XL, XXL, 3XL | 39, 40, 41, 42, 43, 44, 45, 46, 47 |
+| Dzieci (`kids`) – wzrost w cm | 56–164 (co 6 cm) | 19–38 (co 1) |
+
+Źródło: `FASHION_SIZES` w `src/utils/constants.ts`. Rozmiar jest opcjonalny, z listy przypisanej do podkategorii. U Dzieci zakresy wzrostu (56–164) i obuwia (19–38) nie pokrywają się.
+
 ### 4.4 Strona główna
 
 - Wyświetlanie dostępnych produktów

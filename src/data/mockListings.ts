@@ -1,4 +1,4 @@
-import type { Listing } from '../types/listing'
+import type { Listing, ListingImage } from '../types/listing'
 
 /**
  * Local product photo for a sample listing: `public/images/listings/<id>.webp`,
@@ -10,6 +10,19 @@ export function listingImagePath(listingId: string, frame = 1): string {
   return frame === 1
     ? `/images/listings/${listingId}.webp`
     : `/images/listings/${listingId}-${frame}.webp`
+}
+
+function mockImage(listingId: string, frame: number): ListingImage {
+  const url = listingImagePath(listingId, frame)
+  return {
+    id: `${listingId}-img-${frame}`,
+    path: `mock/${listingId}/${frame}.webp`,
+    thumbPath: `mock/${listingId}/${frame}_thumb.webp`,
+    url,
+    thumbUrl: url,
+    width: 640,
+    height: 800,
+  }
 }
 
 type ListingSeed = Omit<Listing, 'images' | 'isSold' | 'updatedAt'> & {
@@ -28,7 +41,7 @@ function createListing({
   return {
     ...seed,
     images: Array.from({ length: 1 + extraImages }, (_, index) =>
-      listingImagePath(seed.id, index + 1),
+      mockImage(seed.id, index + 1),
     ),
     isSold,
     updatedAt: updatedAt ?? seed.createdAt,

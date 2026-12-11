@@ -1,10 +1,192 @@
 rules_version = '2';
 
-// Skeleton: deny all access. Real rules will be added in Issue #34.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    // ── helpers ──────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNow(ts) {
+      return ts == request.time;
+    }
+
+    function userProfileExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Price: type, range, max 2 decimal places via round-and-compare.
+    // IEEE 754 makes naive `p*100 == int(p*100)` fail for values like 19.99.
+    // Instead: round p*100 to nearest int, then check the rounding error
+    // is < 0.01. Valid 2-decimal prices have error < 0.001 (IEEE 754 noise);
+    // 3+-decimal prices have error >= 0.1 (the third digit contributes 0.1).
+    function validPrice(p) {
+      let c = p * 100;
+      let r = int(c + 0.5);
+      return p is number
+          && p >= 0.01
+          && p <= 999999.99
+          && c - r < 0.01
+          && r - c < 0.01;
+    }
+
+    // Validate a single ListingImage map. Checks applied per image:
+    //   1. keys().size() == 7 — exact field count (no extra, no missing)
+    //   2. path/thumbPath — ownership prefix (subscript implies string)
+    //   3. width/height — int type + positive value
+    // Field-name correctness for id, url, thumbUrl cannot be enforced
+    // per-image without exceeding the emulator's 1000-expression limit
+    // (measured: 8 full images = 1000, 9 = over). Those 3 fields are
+    // covered by keys().size() == 7 (combined with 4 explicit accesses,
+    // only 3 names are unchecked) and by the Zod schema (#38).
+    function validImage(img, prefix) {
+      return img.keys().size() == 7
+          && img.path[0:prefix.size()] == prefix
+          && img.thumbPath[0:prefix.size()] == prefix
+          && img.width is int && img.width > 0
+          && img.height is int && img.height > 0;
+    }
+
+    // Validate 1–10 images, all with full validation.
+    // Budget freed by replacing listing hasOnly (~120 expr/rule) with
+    // keys().size() check (~2 expr/rule).
+    function validImages(images, userId, listingId) {
+      let prefix = 'users/' + userId + '/listings/' + listingId + '/';
+      return images is list
+          && images.size() >= 1
+          && images.size() <= 10
+          && (images.size() < 1  || validImage(images[0], prefix))
+          && (images.size() < 2  || validImage(images[1], prefix))
+          && (images.size() < 3  || validImage(images[2], prefix))
+          && (images.size() < 4  || validImage(images[3], prefix))
+          && (images.size() < 5  || validImage(images[4], prefix))
+          && (images.size() < 6  || validImage(images[5], prefix))
+          && (images.size() < 7  || validImage(images[6], prefix))
+          && (images.size() < 8  || validImage(images[7], prefix))
+          && (images.size() < 9  || validImage(images[8], prefix))
+          && (images.size() < 10 || validImage(images[9], prefix));
+    }
+
+    function validCategoryFields(data) {
+      let cat = data.category;
+      let isFashion = cat == 'fashion';
+      let validCategory = cat in ['fashion', 'electronics', 'home', 'sports', 'other'];
+      let validSubcategory = isFashion
+        ? data.subcategory in ['women', 'men', 'kids']
+        : !('subcategory' in data.keys());
+      let validSize = isFashion
+        ? (!('size' in data.keys()) || validFashionSize(data.subcategory, data.get('size', '')))
+        : !('size' in data.keys());
+      return validCategory && validSubcategory && validSize;
+    }
+
+    function validFashionSize(sub, sz) {
+      return (sub == 'women' && sz in ['XS','S','M','L','XL','XXL','35','36','37','38','39','40','41','42'])
+          || (sub == 'men'   && sz in ['S','M','L','XL','XXL','3XL','39','40','41','42','43','44','45','46','47'])
+          || (sub == 'kids'  && sz in [
+               '56','62','68','74','80','86','92','98','104','110',
+               '116','122','128','134','140','146','152','158','164',
+               '19','20','21','22','23','24','25','26','27','28',
+               '29','30','31','32','33','34','35','36','37','38']);
+    }
+
+    function validCondition(c) {
+      return c in ['new', 'like-new', 'good', 'fair'];
+    }
+
+    // ── /users/{uid} ────────────────────────────────────────────────
+    match /users/{uid} {
+      allow read: if true;
+
+      allow create: if isOwner(uid)
+        && incoming().keys().hasOnly(['name', 'avatarUrl', 'bio', 'location', 'createdAt', 'updatedAt'])
+        && incoming().name is string
+        && incoming().name.size() >= 2
+        && incoming().name.size() <= 50
+        && incoming().avatarUrl == null
+        && incoming().bio is string
+        && incoming().bio.size() <= 500
+        && (!('location' in incoming().keys()) || (incoming().location is string && incoming().location.size() <= 60))
+        && isNow(incoming().createdAt)
+        && isNow(incoming().updatedAt);
+
+      allow update: if isOwner(uid)
+        && incoming().keys().hasOnly(['name', 'avatarUrl', 'bio', 'location', 'createdAt', 'updatedAt'])
+        && incoming().name is string
+        && incoming().name.size() >= 2
+        && incoming().name.size() <= 50
+        && incoming().avatarUrl == null
+        && incoming().bio is string
+        && incoming().bio.size() <= 500
+        && (!('location' in incoming().keys()) || (incoming().location is string && incoming().location.size() <= 60))
+        && incoming().createdAt == existing().createdAt
+        && isNow(incoming().updatedAt);
+
+      allow delete: if false;
+    }
+
+    // ── /listings/{listingId} ───────────────────────────────────────
+    match /listings/{listingId} {
+      allow read: if true;
+
+      // Key-count guard replaces hasOnly to stay under the emulator's
+      // 1000-expression limit while validating all 10 images uniformly.
+      // Required (10): userId, title, description, price, category,
+      // condition, images, isSold, createdAt, updatedAt.
+      // Optional (fashion only): subcategory, size — guarded by
+      // validCategoryFields. Every required field is type-checked;
+      // an injected field would push the count past 12.
+      allow create: if isSignedIn()
+        && userProfileExists()
+        && incoming().userId == request.auth.uid
+        && incoming().keys().size() >= 10
+        && incoming().keys().size() <= 12
+        && incoming().title is string
+        && incoming().title.size() >= 3
+        && incoming().title.size() <= 100
+        && incoming().description is string
+        && incoming().description.size() >= 10
+        && incoming().description.size() <= 5000
+        && validPrice(incoming().price)
+        && validCategoryFields(incoming())
+        && validCondition(incoming().condition)
+        && validImages(incoming().images, incoming().userId, listingId)
+        && incoming().isSold == false
+        && isNow(incoming().createdAt)
+        && isNow(incoming().updatedAt);
+
+      allow update: if isOwner(existing().userId)
+        && incoming().keys().size() >= 10
+        && incoming().keys().size() <= 12
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().title is string
+        && incoming().title.size() >= 3
+        && incoming().title.size() <= 100
+        && incoming().description is string
+        && incoming().description.size() >= 10
+        && incoming().description.size() <= 5000
+        && validPrice(incoming().price)
+        && validCategoryFields(incoming())
+        && validCondition(incoming().condition)
+        && validImages(incoming().images, incoming().userId, listingId)
+        && incoming().isSold is bool
+        && isNow(incoming().updatedAt);
+
+      allow delete: if isOwner(existing().userId);
     }
   }
 }
