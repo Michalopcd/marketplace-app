@@ -13,6 +13,17 @@ export type SortOption = (typeof SORT_OPTIONS)[number]
 
 export type ListingId = string
 
+/** Metadata for a single listing photo stored in Cloud Storage (#34, P3). */
+export interface ListingImage {
+  id: string
+  path: string
+  thumbPath: string
+  url: string
+  thumbUrl: string
+  width: number
+  height: number
+}
+
 /** A product offered for sale. Price is in PLN; dates are ISO 8601 strings. */
 export interface Listing {
   id: ListingId
@@ -24,7 +35,7 @@ export interface Listing {
   condition: Condition
   subcategory?: FashionSubcategory
   size?: string
-  images: string[]
+  images: ListingImage[]
   isSold: boolean
   createdAt: string
   updatedAt: string

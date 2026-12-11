@@ -5,7 +5,7 @@ export interface PublicUser {
   name: string
   avatarUrl: string | null
   bio: string
-  location: string
+  location?: string
   createdAt: string
 }
 

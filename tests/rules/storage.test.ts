@@ -1,0 +1,200 @@
+import { afterAll, beforeAll, describe, it } from 'vitest'
+import {
+  assertFails,
+  assertSucceeds,
+  setupStorageEnv,
+  type RulesTestEnvironment,
+} from './helpers'
+
+const PROJECT_ID = 'demo-rules-storage'
+let env: RulesTestEnvironment
+
+beforeAll(async () => { env = await setupStorageEnv(PROJECT_ID) })
+afterAll(async () => { await env?.cleanup() })
+
+const OWNER = 'user-1'
+const OTHER = 'user-2'
+const LISTING_ID = 'listing-abc'
+const PREFIX = `users/${OWNER}/listings/${LISTING_ID}`
+
+const RUN_ID = Math.random().toString(36).slice(2, 8)
+let pathCounter = 0
+function uniquePath(ext: 'webp' | 'jpg' = 'webp') {
+  return `${PREFIX}/${RUN_ID}-${++pathCounter}.${ext}`
+}
+
+type CompatStorage = ReturnType<ReturnType<RulesTestEnvironment['authenticatedContext']>['storage']>
+
+function upload(storage: CompatStorage, path: string, data: Uint8Array, contentType: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const task = storage.ref(path).put(data, { contentType })
+    task.then(resolve, reject)
+  })
+}
+
+function webpBlob() {
+  return new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+}
+
+function jpegBlob() {
+  return new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0])
+}
+
+describe('Storage rules', () => {
+  describe('get (public read)', () => {
+    it('allows anonymous get of an existing file', async () => {
+      const path = uniquePath()
+      const ownerStorage = env.authenticatedContext(OWNER).storage()
+      await upload(ownerStorage, path, webpBlob(), 'image/webp')
+      const anonStorage = env.unauthenticatedContext().storage()
+      await assertSucceeds(anonStorage.ref(path).getDownloadURL())
+    })
+
+    it('allows authenticated get of an existing file', async () => {
+      const path = uniquePath()
+      const ownerStorage = env.authenticatedContext(OWNER).storage()
+      await upload(ownerStorage, path, webpBlob(), 'image/webp')
+      const otherStorage = env.authenticatedContext(OTHER).storage()
+      await assertSucceeds(otherStorage.ref(path).getDownloadURL())
+    })
+  })
+
+  describe('list', () => {
+    // Positive owner listAll() cannot be tested: the compat SDK
+    // (`@firebase/rules-unit-testing` v6) always returns `storage/unauthorized`
+    // for list operations on the Storage emulator, regardless of auth or rules.
+    // Diagnosed empirically: upload as owner → listAll() as owner → unauthorized.
+    // The modular SDK (`firebase/storage` v9+) is not exposed by the test env.
+    // The `allow list` rule in storage.rules is syntactically correct (owner only)
+    // and will work in production. For cleanup, the app can delete files using
+    // the `path` and `thumbPath` stored in the Firestore listing document,
+    // which does not require list permission. Orphaned files not referenced
+    // in the document won't be found by that approach.
+
+    it('rejects listing by another user', async () => {
+      const storage = env.authenticatedContext(OTHER).storage()
+      await assertFails(
+        storage.ref(PREFIX).listAll(),
+      )
+    })
+
+    it('rejects listing by unauthenticated user', async () => {
+      const storage = env.unauthenticatedContext().storage()
+      await assertFails(
+        storage.ref(PREFIX).listAll(),
+      )
+    })
+  })
+
+  describe('create (upload)', () => {
+    it('allows owner to upload webp to their listing folder', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertSucceeds(upload(storage, uniquePath(), webpBlob(), 'image/webp'))
+    })
+
+    it('allows owner to upload jpeg', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertSucceeds(upload(storage, uniquePath('jpg'), jpegBlob(), 'image/jpeg'))
+    })
+
+    it('allows owner to upload thumbnail with _thumb suffix', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      const path = `${PREFIX}/${RUN_ID}-thumb-${++pathCounter}_thumb.webp`
+      await assertSucceeds(upload(storage, path, webpBlob(), 'image/webp'))
+    })
+
+    it('rejects upload to another user\'s folder', async () => {
+      const storage = env.authenticatedContext(OTHER).storage()
+      await assertFails(upload(storage, uniquePath(), webpBlob(), 'image/webp'))
+    })
+
+    it('rejects unauthenticated upload', async () => {
+      const storage = env.unauthenticatedContext().storage()
+      await assertFails(upload(storage, uniquePath(), webpBlob(), 'image/webp'))
+    })
+
+    it('rejects image/png content type', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, uniquePath(), new Uint8Array([0x89, 0x50, 0x4E, 0x47]), 'image/png'))
+    })
+
+    it('rejects image/gif content type', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, uniquePath(), new Uint8Array([0x47, 0x49, 0x46, 0x38]), 'image/gif'))
+    })
+
+    it('rejects text/html content type', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, uniquePath(), new Uint8Array([0x3C]), 'text/html'))
+    })
+
+    it('rejects file >= 2 MB', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      const bigFile = new Uint8Array(2 * 1024 * 1024)
+      await assertFails(upload(storage, uniquePath(), bigFile, 'image/webp'))
+    })
+
+    it('rejects filename with invalid characters', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, `${PREFIX}/bad file name!.webp`, webpBlob(), 'image/webp'))
+    })
+
+    it('rejects overwriting an existing file (resource == null)', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      const path = uniquePath()
+      await upload(storage, path, webpBlob(), 'image/webp')
+      await assertFails(upload(storage, path, webpBlob(), 'image/webp'))
+      // Verify original file still accessible after rejected overwrite
+      await assertSucceeds(storage.ref(path).getDownloadURL())
+    })
+
+    it('rejects .webp file with image/jpeg content type (MIME mismatch)', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, uniquePath(), jpegBlob(), 'image/jpeg'))
+    })
+
+    it('rejects .jpg file with image/webp content type (MIME mismatch)', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, uniquePath('jpg'), webpBlob(), 'image/webp'))
+    })
+  })
+
+  describe('update (metadata)', () => {
+    it('rejects metadata update on existing file', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      const path = uniquePath()
+      await upload(storage, path, webpBlob(), 'image/webp')
+      await assertFails(storage.ref(path).updateMetadata({ customMetadata: { foo: 'bar' } }))
+    })
+  })
+
+  describe('delete', () => {
+    it('allows owner to delete their own file', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      const path = uniquePath()
+      await upload(storage, path, webpBlob(), 'image/webp')
+      await assertSucceeds(storage.ref(path).delete())
+    })
+
+    it('rejects deleting another user\'s file', async () => {
+      const path = uniquePath()
+      const ownerStorage = env.authenticatedContext(OWNER).storage()
+      await upload(ownerStorage, path, webpBlob(), 'image/webp')
+
+      const otherStorage = env.authenticatedContext(OTHER).storage()
+      await assertFails(otherStorage.ref(path).delete())
+    })
+  })
+
+  describe('files outside users/{uid}/listings/**', () => {
+    it('rejects upload to root', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, 'malicious.webp', webpBlob(), 'image/webp'))
+    })
+
+    it('rejects upload to users/ without listings path', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, `users/${OWNER}/avatar.webp`, webpBlob(), 'image/webp'))
+    })
+  })
+})

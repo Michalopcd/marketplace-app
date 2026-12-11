@@ -1,10 +1,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { ListingImage } from '../../types/listing'
 import { cn } from '../../utils/cn'
 import { ChevronLeftIcon, ChevronRightIcon } from '../icons/icons'
 import { PRODUCT_DETAILS, photoLabel, thumbnailLabel } from './productDetailsContent'
 
 interface Props {
-  images: readonly string[]
+  images: readonly ListingImage[]
   /** Listing title, used for the photos' alt text. */
   title: string
   /** Shown on top of the main photo, e.g. the "Sprzedane" badge. */
@@ -36,10 +37,10 @@ export function Gallery({ images, title, overlay }: Props) {
     <section aria-label={PRODUCT_DETAILS.gallery} onKeyDown={handleKeyDown} className="min-w-0">
       <div className="relative">
         <img
-          src={images[activeIndex]}
+          src={images[activeIndex]?.url}
           alt={hasControls ? `${title} - ${photoLabel(activeIndex, total).toLowerCase()}` : title}
-          width={640}
-          height={800}
+          width={images[activeIndex]?.width ?? 640}
+          height={images[activeIndex]?.height ?? 800}
           decoding="async"
           className="block aspect-[4/5] w-full bg-surface object-cover"
         />
@@ -79,8 +80,8 @@ export function Gallery({ images, title, overlay }: Props) {
       {hasControls && (
         // p-0.5 keeps the active outline and focus ring inside the scroll box.
         <ul className="mt-3.5 flex gap-2.5 overflow-x-auto p-0.5">
-          {images.map((src, index) => (
-            <li key={src} className="shrink-0">
+          {images.map((img, index) => (
+            <li key={img.id} className="shrink-0">
               <button
                 type="button"
                 onClick={() => show(index)}
@@ -94,10 +95,10 @@ export function Gallery({ images, title, overlay }: Props) {
                 )}
               >
                 <img
-                  src={src}
+                  src={img.thumbUrl}
                   alt=""
-                  width={640}
-                  height={800}
+                  width={img.width}
+                  height={img.height}
                   loading="lazy"
                   decoding="async"
                   className="block aspect-[4/5] w-full bg-surface object-cover"

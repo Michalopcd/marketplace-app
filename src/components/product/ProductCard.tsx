@@ -34,6 +34,7 @@ export function ProductCard({
   headingLevel: Heading = 'h3',
 }: Props) {
   const { id, title, images, price, size, condition, isSold } = listing
+  const thumb = images[0]
   // The page the card is on (filters, search, `?page=` included) rides along in
   // router state, so "Wróć do wyników" on PRODUCT DETAILS returns right here (#14).
   const from = returnState(useLocation())
@@ -41,13 +42,13 @@ export function ProductCard({
   return (
     <article className="group relative min-w-0">
       <div className="relative aspect-[4/5] overflow-hidden bg-surface">
-        {images[0] && (
+        {thumb && (
           <img
-            src={images[0]}
+            src={thumb.thumbUrl}
             // Decorative: the title right below is the link name; repeating it adds noise.
             alt=""
-            width={640}
-            height={800}
+            width={thumb.width}
+            height={thumb.height}
             loading="lazy"
             decoding="async"
             className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.025]"

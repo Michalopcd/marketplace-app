@@ -1,10 +1,35 @@
 rules_version = '2';
 
-// Skeleton: deny all access. Real rules will be added in Issue #34.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+
+    match /users/{uid}/listings/{listingId} {
+      // Owner can list files in their own listing folder (needed for cleanup).
+      allow list: if request.auth != null
+        && request.auth.uid == uid;
+
+      match /{fileName} {
+        // Public read of individual files (no auth required).
+        allow get: if true;
+
+        // Only the owner can upload new files. Validates MIME/extension
+        // consistency, size, filename pattern, and prevents overwriting.
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.size < 2 * 1024 * 1024
+          && resource == null
+          && (
+            (fileName.matches('[A-Za-z0-9_-]+[.]webp') && request.resource.contentType == 'image/webp')
+            || (fileName.matches('[A-Za-z0-9_-]+[.]jpg') && request.resource.contentType == 'image/jpeg')
+          );
+
+        // Only the owner can delete their own files.
+        allow delete: if request.auth != null
+          && request.auth.uid == uid;
+
+        // Metadata updates are denied – delete + re-create instead.
+        allow update: if false;
+      }
     }
   }
 }

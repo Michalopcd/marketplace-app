@@ -20,9 +20,9 @@ describe('getListings', () => {
   it('returns a deep copy of mock listings', async () => {
     const listings = await getListings(0)
 
-    const originalImage = mockListings[0].images[0]
-    listings[0].images[0] = 'changed.jpg'
+    const originalUrl = mockListings[0].images[0]?.url
+    listings[0].images[0] = { id: 'x', path: 'x', thumbPath: 'x', url: 'changed.jpg', thumbUrl: 'changed.jpg', width: 1, height: 1 }
 
-    expect(mockListings[0].images[0]).toBe(originalImage)
+    expect(mockListings[0].images[0]?.url).toBe(originalUrl)
   })
 })
