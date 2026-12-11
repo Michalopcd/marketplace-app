@@ -12,6 +12,7 @@ export function toPublicUser({
   bio,
   location,
   createdAt,
+  updatedAt,
 }: User): PublicUser {
-  return { id, name, avatarUrl, bio, location, createdAt }
+  return { id, name, avatarUrl, bio, location, createdAt, updatedAt }
 }

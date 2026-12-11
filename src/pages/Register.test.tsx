@@ -122,7 +122,7 @@ describe('Register - validation', () => {
 
 describe('Register - submitting', () => {
   it('creates the account and goes to the profile with the name in the store', async () => {
-    register.mockResolvedValue({ user: anna, profileError: null })
+    register.mockResolvedValue({ user: anna, displayNameError: null, firestoreError: null })
     const { store } = renderRegister()
     fillIn({ name: '  Anna ' })
 
@@ -130,13 +130,16 @@ describe('Register - submitting', () => {
 
     expect(register).toHaveBeenCalledWith('Anna', 'anna@example.com', 'Secret123!')
     await waitFor(() => expect(location()).toBe(PATHS.profile))
-    expect(store.getState().auth).toEqual({ status: 'authenticated', user: anna, error: null })
+    expect(store.getState().auth.status).toBe('authenticated')
+    expect(store.getState().auth.user).toEqual(anna)
+    expect(store.getState().auth.error).toBeNull()
   })
 
-  it('keeps the profileError warning in the store for the profile page', async () => {
+  it('keeps the displayNameError warning in the store for the profile page', async () => {
     const result: RegisterResult = {
       user: { ...anna, displayName: null },
-      profileError: PROFILE_UPDATE_ERROR_MESSAGE,
+      displayNameError: PROFILE_UPDATE_ERROR_MESSAGE,
+      firestoreError: null,
     }
     register.mockResolvedValue(result)
     const { store } = renderRegister()
@@ -146,6 +149,22 @@ describe('Register - submitting', () => {
 
     await waitFor(() => expect(location()).toBe(PATHS.profile))
     expect(store.getState().auth.error).toBe(PROFILE_UPDATE_ERROR_MESSAGE)
+  })
+
+  it('sets profileStatus to error when firestoreError is returned', async () => {
+    const result: RegisterResult = {
+      user: anna,
+      displayNameError: null,
+      firestoreError: 'Nie udało się utworzyć profilu sprzedającego.',
+    }
+    register.mockResolvedValue(result)
+    const { store } = renderRegister()
+    fillIn()
+
+    await submit()
+
+    await waitFor(() => expect(location()).toBe(PATHS.profile))
+    expect(store.getState().auth.profileStatus).toBe('error')
   })
 
   it('blocks the form while the account is being created', async () => {

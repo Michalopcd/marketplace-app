@@ -7,6 +7,7 @@ export interface PublicUser {
   bio: string
   location?: string
   createdAt: string
+  updatedAt: string
 }
 
 export interface User extends PublicUser {

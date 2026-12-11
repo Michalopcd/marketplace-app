@@ -19,4 +19,17 @@ export const ACCOUNT_CONTENT = {
     logoutFailed: 'Nie udało się wylogować.',
   },
   drawerTitle: 'Twoje konto',
+  repair: {
+    title: 'Profil sprzedającego',
+    errorMessage: 'Nie udało się utworzyć profilu sprzedającego. Bez niego nie możesz wystawiać ogłoszeń.',
+    missingMessage: 'Twój profil sprzedającego nie został jeszcze utworzony.',
+    retryButton: 'Spróbuj ponownie',
+    retrying: 'Tworzenie profilu…',
+    nameLabel: 'Imię',
+    namePlaceholder: 'Podaj swoje imię',
+    nameRequired: 'Imię jest wymagane.',
+    nameTooShort: 'Imię musi mieć co najmniej 2 znaki.',
+    nameTooLong: 'Imię może mieć maksymalnie 50 znaków.',
+    success: 'Profil został utworzony.',
+  },
 } as const

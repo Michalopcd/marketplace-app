@@ -16,6 +16,10 @@ vi.mock('../services/authService', () => ({
   subscribeToAuthChanges: vi.fn(),
 }))
 
+vi.mock('../services/usersService', () => ({
+  checkAndRepairProfile: vi.fn().mockResolvedValue('ready'),
+}))
+
 const subscribe = vi.mocked(authService.subscribeToAuthChanges)
 const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
 
@@ -56,7 +60,9 @@ describe('useAuthListener', () => {
 
     act(() => lastListener()(anna))
 
-    expect(store.getState().auth).toEqual({ status: 'authenticated', user: anna, error: null })
+    expect(store.getState().auth.status).toBe('authenticated')
+    expect(store.getState().auth.user).toEqual(anna)
+    expect(store.getState().auth.error).toBeNull()
   })
 
   it('marks the visitor as signed out when there is no session', () => {
@@ -68,14 +74,35 @@ describe('useAuthListener', () => {
     expect(store.getState().auth.status).toBe('unauthenticated')
   })
 
-  it('unsubscribes on unmount', () => {
+  it('unsubscribes on unmount and invalidates in-flight profile checks', async () => {
+    const { checkAndRepairProfile } = await import('../services/usersService')
     const unsubscribe = vi.fn()
     subscribe.mockReturnValue(unsubscribe)
-    const { unmount } = renderListener()
+    const { store, unmount } = renderListener()
+
+    let resolveCheck: (val: 'ready' | 'missing' | 'error') => void
+    vi.mocked(checkAndRepairProfile).mockImplementationOnce(
+      () => new Promise((r) => { resolveCheck = r }),
+    )
+    act(() => lastListener()(anna))
+    expect(store.getState().auth.profileStatus).toBe('checking')
 
     unmount()
-
     expect(unsubscribe).toHaveBeenCalledTimes(1)
+
+    await act(async () => { resolveCheck!('ready') })
+    expect(store.getState().auth.profileStatus).toBe('checking')
+  })
+
+  it('sets profileStatus to error when checkAndRepairProfile rejects', async () => {
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    subscribe.mockReturnValue(vi.fn())
+    vi.mocked(checkAndRepairProfile).mockRejectedValueOnce(new Error('unexpected'))
+
+    const { store } = renderListener()
+    await act(async () => { lastListener()(anna) })
+
+    expect(store.getState().auth.profileStatus).toBe('error')
   })
 
   it('ends "checking" with a message when auth cannot start (e.g. missing configuration)', () => {
@@ -86,11 +113,9 @@ describe('useAuthListener', () => {
 
     const { store, unmount } = renderListener()
 
-    expect(store.getState().auth).toEqual({
-      status: 'unauthenticated',
-      user: null,
-      error: AUTH_UNAVAILABLE_MESSAGE,
-    })
+    expect(store.getState().auth.status).toBe('unauthenticated')
+    expect(store.getState().auth.user).toBeNull()
+    expect(store.getState().auth.error).toBe(AUTH_UNAVAILABLE_MESSAGE)
     expect(consoleError).toHaveBeenCalledWith(
       'Firebase Authentication is unavailable.',
       expect.any(Error),

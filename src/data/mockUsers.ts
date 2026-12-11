@@ -10,6 +10,7 @@ export const mockUsers: readonly User[] = [
     bio: 'Oddaję drugie życie ubraniom z mojej szafy.',
     location: 'Warszawa',
     createdAt: '2025-03-12T09:15:00.000Z',
+    updatedAt: '2025-03-12T09:15:00.000Z',
   },
   {
     id: 'user-2',
@@ -19,6 +20,7 @@ export const mockUsers: readonly User[] = [
     bio: 'Elektronika i gadżety w dobrym stanie.',
     location: 'Kraków',
     createdAt: '2025-05-02T14:40:00.000Z',
+    updatedAt: '2025-05-02T14:40:00.000Z',
   },
   {
     id: 'user-3',
@@ -28,6 +30,7 @@ export const mockUsers: readonly User[] = [
     bio: 'Vintage, ceramika i rzeczy z duszą.',
     location: 'Gdańsk',
     createdAt: '2025-07-21T18:05:00.000Z',
+    updatedAt: '2025-07-21T18:05:00.000Z',
   },
   {
     id: 'user-4',
@@ -37,6 +40,7 @@ export const mockUsers: readonly User[] = [
     bio: 'Sprzęt sportowy po sezonie.',
     location: 'Wrocław',
     createdAt: '2025-09-30T07:50:00.000Z',
+    updatedAt: '2025-09-30T07:50:00.000Z',
   },
   {
     id: 'user-5',
@@ -46,5 +50,6 @@ export const mockUsers: readonly User[] = [
     bio: 'Minimalizm w praktyce – sprzedaję, czego nie używam.',
     location: 'Poznań',
     createdAt: '2026-01-08T11:25:00.000Z',
+    updatedAt: '2026-01-08T11:25:00.000Z',
   },
 ]

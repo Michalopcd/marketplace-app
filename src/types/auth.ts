@@ -12,12 +12,14 @@ export interface AuthUser {
 }
 
 /**
- * Result of a registration. The account exists in both cases; `profileError` is set
- * when the name could not be saved, so the UI can say so instead of losing the error.
+ * Result of a registration (Issue #35). The account exists in all cases.
+ * `displayNameError` is set when `updateProfile` failed (name not saved to Auth).
+ * `firestoreError` is set when `ensureUserProfile` failed (profile doc not created).
  */
 export interface RegisterResult {
   user: AuthUser
-  profileError: string | null
+  displayNameError: string | null
+  firestoreError: string | null
 }
 
 export type AuthAction = 'login' | 'register' | 'logout'

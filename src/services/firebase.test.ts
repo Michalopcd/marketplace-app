@@ -47,8 +47,8 @@ async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], strin
   const authModule = await import('firebase/auth')
   const firestoreModule = await import('firebase/firestore')
   const storageModule = await import('firebase/storage')
-  const { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } = await import('./firebase')
-  return { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, appModule, authModule, firestoreModule, storageModule }
+  const { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, isFirestoreAvailable } = await import('./firebase')
+  return { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, isFirestoreAvailable, appModule, authModule, firestoreModule, storageModule }
 }
 
 beforeEach(() => {
@@ -163,6 +163,27 @@ describe('getFirebaseDb', () => {
 
     getFirebaseDb()
     expect(firestoreModule.connectFirestoreEmulator).toHaveBeenCalledWith(fakeDb, 'localhost', 9090)
+  })
+})
+
+describe('isFirestoreAvailable', () => {
+  it('returns true when emulators are enabled', async () => {
+    const { isFirestoreAvailable } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    expect(isFirestoreAvailable()).toBe(true)
+  })
+
+  it('returns false when emulators are off (production mode)', async () => {
+    const { isFirestoreAvailable } = await loadFirebase({
+      VITE_FIREBASE_API_KEY: 'api-key',
+      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
+      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
+      VITE_FIREBASE_APP_ID: '1:123:web:abc',
+    })
+
+    expect(isFirestoreAvailable()).toBe(false)
   })
 })
 

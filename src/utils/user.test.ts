@@ -15,6 +15,7 @@ describe('toPublicUser', () => {
       bio: user.bio,
       location: user.location,
       createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     })
   })
 

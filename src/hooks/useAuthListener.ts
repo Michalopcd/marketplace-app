@@ -1,26 +1,69 @@
-import { useEffect } from 'react'
-import { useAppDispatch } from '../redux/hooks'
-import { authStateChanged, authUnavailable } from '../redux/slices/authSlice'
-import { subscribeToAuthChanges } from '../services/authService'
 
-/**
- * Keeps Redux in step with the Firebase session (Issue #23). Mounted once, in
- * RootLayout. Firebase restores a saved session after a page reload and reports
- * it here, which ends the initial "checking" status.
- */
+import { useEffect, useRef } from 'react'
+import { useAppDispatch } from '../redux/hooks'
+import {
+  authStateChanged,
+  authUnavailable,
+  profileStatusChanged,
+} from '../redux/slices/authSlice'
+import { subscribeToAuthChanges } from '../services/authService'
+import { checkAndRepairProfile } from '../services/usersService'
+
 export function useAuthListener(): void {
   const dispatch = useAppDispatch()
+  const generation = useRef(0)
 
   useEffect(() => {
     try {
-      return subscribeToAuthChanges((user) => {
-        dispatch(authStateChanged(user))
-      })
+      const unsubscribe = subscribeToAuthChanges(
+        (user) => {
+          const gen = ++generation.current
+
+          dispatch(authStateChanged(user))
+
+          if (!user) return
+
+          dispatch(profileStatusChanged('checking'))
+
+          checkAndRepairProfile(user.uid, user.displayName)
+            .then((result) => {
+              if (generation.current === gen) {
+                dispatch(profileStatusChanged(result))
+              }
+            })
+            .catch(() => {
+              if (generation.current === gen) {
+                dispatch(profileStatusChanged('error'))
+              }
+            })
+        },
+        (error) => {
+          ++generation.current
+
+          console.error(
+            'Firebase Authentication listener failed.',
+            error,
+          )
+
+          dispatch(authUnavailable())
+        },
+      )
+
+      return () => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- invalidates pending checks on cleanup
+  ++generation.current
+  unsubscribe()
+}
     } catch (error) {
-      // E.g. no Firebase configuration: the rest of the app keeps working, signed out.
-      console.error('Firebase Authentication is unavailable.', error)
+      console.error(
+        'Firebase Authentication is unavailable.',
+        error,
+      )
+
       dispatch(authUnavailable())
+
       return undefined
     }
   }, [dispatch])
 }
+
