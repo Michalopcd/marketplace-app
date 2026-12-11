@@ -1,31 +1,44 @@
+
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { login, logout, register } from '../../services/authService'
+import type { ProfileCheckResult } from '../../services/usersService'
+import { ensureUserProfile } from '../../services/usersService'
 import type { AuthUser, RegisterResult } from '../../types/auth'
 import { AUTH_ERROR_MESSAGES, AuthError } from '../../utils/authErrors'
 
-/**
- * Who is signed in (Sprint 3, Issue #23). Only the serializable `AuthUser` lives here.
- * `checking` lasts until Firebase reports the session for the first time, so a
- * signed-in user is not sent to the login page while the session is being restored.
- */
 export type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated'
+
+export type ProfileStatus =
+  | 'unknown'
+  | 'checking'
+  | 'repairing'
+  | 'ready'
+  | 'missing'
+  | 'error'
+
+interface ActiveProfileRepair {
+  uid: string
+  requestId: string
+}
 
 export interface AuthState {
   status: AuthStatus
   user: AuthUser | null
   error: string | null
+  profileStatus: ProfileStatus
+  activeProfileRepair?: ActiveProfileRepair
 }
 
 export const initialAuthState: AuthState = {
   status: 'checking',
   user: null,
   error: null,
+  profileStatus: 'unknown',
 }
 
 export const AUTH_UNAVAILABLE_MESSAGE =
   'Logowanie jest chwilowo niedostępne. Spróbuj ponownie później.'
 
-/* Selectors and thunks are typed against the slice so it doesn't import the store (no cycles). */
 interface StateWithAuth {
   auth: AuthState
 }
@@ -39,36 +52,47 @@ interface Registration extends Credentials {
   name: string
 }
 
-/** The Polish message to show; anything that is not an AuthError gets the generic one. */
 function toMessage(error: unknown): string {
-  return error instanceof AuthError ? error.message : AUTH_ERROR_MESSAGES.unknown
+  return error instanceof AuthError
+    ? error.message
+    : AUTH_ERROR_MESSAGES.unknown
 }
 
 export const registerUser = createAsyncThunk<
   RegisterResult,
   Registration,
   { state: StateWithAuth; rejectValue: string }
->('auth/register', async ({ name, email, password }, { rejectWithValue }) => {
-  try {
-    return await register(name, email, password)
-  } catch (error) {
-    return rejectWithValue(toMessage(error))
-  }
-})
+>(
+  'auth/register',
+  async ({ name, email, password }, { rejectWithValue }) => {
+    try {
+      return await register(name, email, password)
+    } catch (error) {
+      return rejectWithValue(toMessage(error))
+    }
+  },
+)
 
 export const loginUser = createAsyncThunk<
   AuthUser,
   Credentials,
   { state: StateWithAuth; rejectValue: string }
->('auth/login', async ({ email, password }, { rejectWithValue }) => {
-  try {
-    return await login(email, password)
-  } catch (error) {
-    return rejectWithValue(toMessage(error))
-  }
-})
+>(
+  'auth/login',
+  async ({ email, password }, { rejectWithValue }) => {
+    try {
+      return await login(email, password)
+    } catch (error) {
+      return rejectWithValue(toMessage(error))
+    }
+  },
+)
 
-export const logoutUser = createAsyncThunk<void, void, { state: StateWithAuth; rejectValue: string }>(
+export const logoutUser = createAsyncThunk<
+  void,
+  void,
+  { state: StateWithAuth; rejectValue: string }
+>(
   'auth/logout',
   async (_, { rejectWithValue }) => {
     try {
@@ -79,84 +103,271 @@ export const logoutUser = createAsyncThunk<void, void, { state: StateWithAuth; r
   },
 )
 
+interface RetryResult {
+  uid: string
+}
+
+interface RetryRejection {
+  uid: string
+  message: string
+}
+
+export const retryProfileCreation = createAsyncThunk<
+  RetryResult,
+  string,
+  { state: StateWithAuth; rejectValue: RetryRejection }
+>(
+  'auth/retryProfile',
+  async (name, { getState, rejectWithValue }) => {
+    const uid = getState().auth.user?.uid
+
+    if (!uid) {
+      return rejectWithValue({
+        uid: '',
+        message: 'Użytkownik nie jest zalogowany.',
+      })
+    }
+
+    try {
+      await ensureUserProfile(uid, name)
+      return { uid }
+    } catch {
+      return rejectWithValue({
+        uid,
+        message: 'Nie udało się utworzyć profilu sprzedającego.',
+      })
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const { auth } = getState()
+
+      return (
+        auth.status === 'authenticated' &&
+        auth.user !== null &&
+        auth.profileStatus !== 'repairing' &&
+        auth.activeProfileRepair === undefined
+      )
+    },
+  },
+)
+
 function signIn(state: AuthState, user: AuthUser) {
   state.status = 'authenticated'
   state.user = user
 }
 
+function clearProfileRepair(state: AuthState) {
+  delete state.activeProfileRepair
+}
+
 function signOut(state: AuthState) {
   state.status = 'unauthenticated'
   state.user = null
+  state.profileStatus = 'unknown'
+  clearProfileRepair(state)
+}
+
+function isCurrentRepair(
+  state: AuthState,
+  uid: string,
+  requestId: string,
+): boolean {
+  return (
+    state.status === 'authenticated' &&
+    state.user?.uid === uid &&
+    state.profileStatus === 'repairing' &&
+    state.activeProfileRepair?.uid === uid &&
+    state.activeProfileRepair.requestId === requestId
+  )
 }
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: initialAuthState,
+
   reducers: {
-    /** Dispatched by useAuthListener on every Firebase sign-in, sign-out and session restore. */
     authStateChanged(state, action: PayloadAction<AuthUser | null>) {
       const user = action.payload
+
       if (!user) {
         signOut(state)
         state.error = null
         return
       }
-      const sameUser = state.user?.uid === user.uid ? state.user : null
-      // A message belongs to the user it was shown to. For the same user it is kept
-      // (it may be the profileError warning from registration).
-      if (!sameUser) state.error = null
-      // After registration Firebase reports the new user before updateProfile saves the
-      // name, and does not report again. Whichever comes first, that event or
-      // registerUser.fulfilled, a known name for the same uid is never replaced by null.
-      const knownName = sameUser ? sameUser.displayName : null
-      signIn(state, { ...user, displayName: user.displayName ?? knownName })
+
+      const sameUser =
+        state.user?.uid === user.uid ? state.user : null
+
+      if (!sameUser) {
+        state.error = null
+        state.profileStatus = 'unknown'
+        clearProfileRepair(state)
+      }
+
+      const knownName = sameUser
+        ? sameUser.displayName
+        : null
+
+      signIn(state, {
+        ...user,
+        displayName: user.displayName ?? knownName,
+      })
     },
-    /** Firebase Auth could not start (e.g. missing configuration): stop "checking". */
+
     authUnavailable(state) {
       signOut(state)
       state.error = AUTH_UNAVAILABLE_MESSAGE
     },
+
     authErrorCleared(state) {
       state.error = null
     },
+
+    profileStatusChanged(
+      state,
+      action: PayloadAction<ProfileCheckResult | 'checking'>,
+    ) {
+      if (state.status !== 'authenticated' || !state.user) {
+        return
+      }
+
+      if (state.profileStatus === 'repairing') {
+        return
+      }
+
+      state.profileStatus = action.payload
+    },
   },
+
   extraReducers: (builder) => {
     builder
       .addCase(registerUser.pending, (state) => {
         state.error = null
       })
+
       .addCase(registerUser.fulfilled, (state, action) => {
-        // The service returns the user after updateProfile: the final word on the name.
+        const previousUid = state.user?.uid
+        const newUid = action.payload.user.uid
+
+        if (previousUid !== newUid) {
+          clearProfileRepair(state)
+        }
+
         signIn(state, action.payload.user)
-        state.error = action.payload.profileError
+        state.error = action.payload.displayNameError
+        state.profileStatus = action.payload.firestoreError
+          ? 'error'
+          : 'ready'
       })
+
       .addCase(registerUser.rejected, (state, action) => {
-        state.error = action.payload ?? AUTH_ERROR_MESSAGES.unknown
+        state.error =
+          action.payload ?? AUTH_ERROR_MESSAGES.unknown
       })
+
       .addCase(loginUser.pending, (state) => {
         state.error = null
       })
+
       .addCase(loginUser.fulfilled, (state, action) => {
+        const previousUid = state.user?.uid
+        const newUid = action.payload.uid
+
+        if (previousUid !== newUid) {
+          state.profileStatus = 'unknown'
+          clearProfileRepair(state)
+        }
+
         signIn(state, action.payload)
       })
+
       .addCase(loginUser.rejected, (state, action) => {
-        state.error = action.payload ?? AUTH_ERROR_MESSAGES.unknown
+        state.error =
+          action.payload ?? AUTH_ERROR_MESSAGES.unknown
       })
+
       .addCase(logoutUser.pending, (state) => {
         state.error = null
       })
+
       .addCase(logoutUser.fulfilled, (state) => {
         signOut(state)
       })
+
       .addCase(logoutUser.rejected, (state, action) => {
-        state.error = action.payload ?? AUTH_ERROR_MESSAGES.unknown
+        state.error =
+          action.payload ?? AUTH_ERROR_MESSAGES.unknown
+      })
+
+      .addCase(retryProfileCreation.pending, (state, action) => {
+        const uid = state.user?.uid
+
+        if (!uid || state.status !== 'authenticated') {
+          return
+        }
+
+        state.activeProfileRepair = {
+          uid,
+          requestId: action.meta.requestId,
+        }
+
+        state.profileStatus = 'repairing'
+      })
+
+      .addCase(retryProfileCreation.fulfilled, (state, action) => {
+        if (
+          !isCurrentRepair(
+            state,
+            action.payload.uid,
+            action.meta.requestId,
+          )
+        ) {
+          return
+        }
+
+        state.profileStatus = 'ready'
+        clearProfileRepair(state)
+      })
+
+      .addCase(retryProfileCreation.rejected, (state, action) => {
+        if (!action.payload) {
+          return
+        }
+
+        if (
+          !isCurrentRepair(
+            state,
+            action.payload.uid,
+            action.meta.requestId,
+          )
+        ) {
+          return
+        }
+
+        state.profileStatus = 'error'
+        clearProfileRepair(state)
       })
   },
 })
 
-export const { authStateChanged, authUnavailable, authErrorCleared } = authSlice.actions
+export const {
+  authStateChanged,
+  authUnavailable,
+  authErrorCleared,
+  profileStatusChanged,
+} = authSlice.actions
+
 export const authReducer = authSlice.reducer
 
-export const selectAuthStatus = (state: StateWithAuth) => state.auth.status
-export const selectCurrentUser = (state: StateWithAuth) => state.auth.user
-export const selectAuthError = (state: StateWithAuth) => state.auth.error
+export const selectAuthStatus = (state: StateWithAuth) =>
+  state.auth.status
+
+export const selectCurrentUser = (state: StateWithAuth) =>
+  state.auth.user
+
+export const selectAuthError = (state: StateWithAuth) =>
+  state.auth.error
+
+export const selectProfileStatus = (state: StateWithAuth) =>
+  state.auth.profileStatus

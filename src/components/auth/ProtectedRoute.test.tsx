@@ -10,7 +10,7 @@ import { PATHS } from '../../utils/paths'
 import { AUTH_CONTENT } from './authContent'
 import { ProtectedRoute } from './ProtectedRoute'
 
-const checking: AuthState = { status: 'checking', user: null, error: null }
+const checking: AuthState = { status: 'checking', user: null, error: null, profileStatus: 'unknown' }
 
 /** The login route reports the location state it received, as JSON. */
 function LoginProbe() {

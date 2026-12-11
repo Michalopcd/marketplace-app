@@ -292,7 +292,7 @@ describe('account routes (Issue #25)', () => {
   })
 
   it('shows the name on /profile right after registration, without a reload', async () => {
-    vi.mocked(register).mockResolvedValue({ user: anna, profileError: null })
+    vi.mocked(register).mockResolvedValue({ user: anna, displayNameError: null, firestoreError: null })
     renderAt('/auth/register')
 
     await screen.findByRole('heading', { level: 1, name: 'Załóż konto' })

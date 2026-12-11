@@ -144,7 +144,9 @@ describe('AccountMenu', () => {
 
     expect(logout).toHaveBeenCalledTimes(1)
     expect(location()).toBe(PATHS.home)
-    expect(store.getState().auth).toEqual({ status: 'unauthenticated', user: null, error: null })
+    expect(store.getState().auth.status).toBe('unauthenticated')
+    expect(store.getState().auth.user).toBeNull()
+    expect(store.getState().auth.error).toBeNull()
   })
 
   it('shows the progress and logs out only once when clicked again', async () => {

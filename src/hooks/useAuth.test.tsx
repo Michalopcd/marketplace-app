@@ -18,7 +18,7 @@ vi.mock('../services/authService', () => ({
 }))
 
 const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
-const signedOut: AuthState = { status: 'unauthenticated', user: null, error: null }
+const signedOut: AuthState = { status: 'unauthenticated', user: null, error: null, profileStatus: 'unknown' }
 
 function renderAuth(auth: AuthState = signedOut) {
   const store: AppStore = setupStore({ auth })
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 describe('useAuth – state', () => {
   it('reads user, status and error from the store', () => {
-    const { result } = renderAuth({ status: 'authenticated', user: anna, error: 'Błąd' })
+    const { result } = renderAuth({ status: 'authenticated', user: anna, error: 'Błąd', profileStatus: 'ready' })
 
     expect(result.current).toMatchObject({
       user: anna,
@@ -46,7 +46,7 @@ describe('useAuth – state', () => {
   })
 
   it('reports "checking" while the session is unknown', () => {
-    const { result } = renderAuth({ status: 'checking', user: null, error: null })
+    const { result } = renderAuth({ status: 'checking', user: null, error: null, profileStatus: 'unknown' })
 
     expect(result.current.isChecking).toBe(true)
     expect(result.current.isAuthenticated).toBe(false)
@@ -55,7 +55,7 @@ describe('useAuth – state', () => {
 
 describe('useAuth – actions', () => {
   it('register resolves with the result and updates the store', async () => {
-    vi.mocked(authService.register).mockResolvedValue({ user: anna, profileError: null })
+    vi.mocked(authService.register).mockResolvedValue({ user: anna, displayNameError: null, firestoreError: null })
     const { result } = renderAuth()
 
     let outcome: unknown
@@ -63,7 +63,7 @@ describe('useAuth – actions', () => {
       outcome = await result.current.register('Anna', 'anna@example.com', 'secret123')
     })
 
-    expect(outcome).toEqual({ user: anna, profileError: null })
+    expect(outcome).toEqual({ user: anna, displayNameError: null, firestoreError: null })
     expect(result.current.user).toEqual(anna)
   })
 
@@ -84,7 +84,7 @@ describe('useAuth – actions', () => {
 
   it('logout signs the user out', async () => {
     vi.mocked(authService.logout).mockResolvedValue()
-    const { result } = renderAuth({ status: 'authenticated', user: anna, error: null })
+    const { result } = renderAuth({ status: 'authenticated', user: anna, error: null, profileStatus: 'ready' })
 
     await act(() => result.current.logout())
 

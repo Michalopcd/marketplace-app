@@ -7,6 +7,7 @@ const fakeAuth = { name: 'fake-auth' }
 const getFirebaseAuth = vi.hoisted(() => vi.fn())
 
 vi.mock('./firebase', () => ({ getFirebaseAuth }))
+vi.mock('./usersService', () => ({ ensureUserProfile: vi.fn().mockResolvedValue(undefined) }))
 
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: vi.fn(),
@@ -83,7 +84,8 @@ describe('register', () => {
 
     await expect(register('Anna', 'anna@example.com', 'secret123')).resolves.toEqual({
       user: { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' },
-      profileError: null,
+      displayNameError: null,
+      firestoreError: null,
     })
   })
 
@@ -105,8 +107,21 @@ describe('register', () => {
 
     await expect(register('Anna', 'anna@example.com', 'secret123')).resolves.toEqual({
       user: { uid: 'uid-1', email: 'anna@example.com', displayName: null },
-      profileError: PROFILE_UPDATE_ERROR_MESSAGE,
+      displayNameError: PROFILE_UPDATE_ERROR_MESSAGE,
+      firestoreError: null,
     })
+  })
+
+  it('reports Firestore error separately from displayName error', async () => {
+    createUser.mockResolvedValue(credentialFor(fakeUser()))
+    updateProfile.mockResolvedValue()
+    const { ensureUserProfile } = await import('./usersService')
+    vi.mocked(ensureUserProfile).mockRejectedValueOnce(new Error('Firestore down'))
+
+    const result = await register('Anna', 'anna@example.com', 'secret123')
+
+    expect(result.displayNameError).toBeNull()
+    expect(result.firestoreError).toBe('Nie udało się utworzyć profilu sprzedającego.')
   })
 
   it('throws an AuthError with a Polish message when the account cannot be created', async () => {
@@ -168,7 +183,7 @@ describe('subscribeToAuthChanges', () => {
     listener(fakeUser({ displayName: 'Anna' }))
     listener(null)
 
-    expect(onAuthStateChanged).toHaveBeenCalledWith(fakeAuth, expect.any(Function))
+    expect(onAuthStateChanged).toHaveBeenCalledWith(fakeAuth,expect.any(Function),undefined,)
     expect(callback).toHaveBeenNthCalledWith(1, {
       uid: 'uid-1',
       email: 'anna@example.com',

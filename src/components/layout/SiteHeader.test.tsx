@@ -18,7 +18,7 @@ vi.mock('../../services/authService', () => ({
   subscribeToAuthChanges: vi.fn(),
 }))
 
-const checking: AuthState = { status: 'checking', user: null, error: null }
+const checking: AuthState = { status: 'checking', user: null, error: null, profileStatus: 'unknown' }
 
 function renderHeader(path = '/', auth: AuthState = signedOut) {
   const store = setupStore({ auth })

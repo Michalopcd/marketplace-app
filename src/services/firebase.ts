@@ -9,6 +9,10 @@ let dbInstance: Firestore | null = null
 let storageInstance: FirebaseStorage | null = null
 let cachedSetup: FirebaseSetup | null = null
 
+export function isFirestoreAvailable(): boolean {
+  return getSetup().firestoreEmulatorUrl !== null
+}
+
 function getSetup(): FirebaseSetup {
   if (!cachedSetup) cachedSetup = resolveFirebaseSetup(import.meta.env)
   return cachedSetup

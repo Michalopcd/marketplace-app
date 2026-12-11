@@ -11,6 +11,7 @@ const anna: PublicUser = {
   bio: 'Oddaję drugie życie ubraniom.',
   location: 'Warszawa',
   createdAt: '2025-03-12T09:15:00.000Z',
+  updatedAt: '2025-03-12T09:15:00.000Z',
 }
 
 const section = () => screen.getByRole('region', { name: 'Sprzedający' })
@@ -59,3 +60,4 @@ describe('SellerCard', () => {
     expect(section()).toHaveTextContent('Sprzedający niedostępny.')
   })
 })
+

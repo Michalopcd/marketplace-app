@@ -12,6 +12,7 @@ const anna: PublicUser = {
   bio: 'Bio',
   location: 'Warszawa',
   createdAt: '2025-03-12T09:15:00.000Z',
+  updatedAt: '2025-03-12T09:15:00.000Z',
 }
 
 afterEach(() => {

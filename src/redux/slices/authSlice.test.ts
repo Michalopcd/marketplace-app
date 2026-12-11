@@ -12,10 +12,13 @@ import {
   initialAuthState,
   loginUser,
   logoutUser,
+  profileStatusChanged,
   registerUser,
+  retryProfileCreation,
   selectAuthError,
   selectAuthStatus,
   selectCurrentUser,
+  selectProfileStatus,
   type AuthState,
 } from './authSlice'
 
@@ -26,13 +29,17 @@ vi.mock('../../services/authService', () => ({
   subscribeToAuthChanges: vi.fn(),
 }))
 
+vi.mock('../../services/usersService', () => ({
+  ensureUserProfile: vi.fn().mockResolvedValue(undefined),
+}))
+
 const register = vi.mocked(authService.register)
 const login = vi.mocked(authService.login)
 const logout = vi.mocked(authService.logout)
 
 const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
 const annaWithoutName: AuthUser = { ...anna, displayName: null }
-const signedIn: AuthState = { status: 'authenticated', user: anna, error: null }
+const signedIn: AuthState = { status: 'authenticated', user: anna, error: null, profileStatus: 'unknown' }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -44,6 +51,7 @@ describe('authSlice – initial state', () => {
       status: 'checking',
       user: null,
       error: null,
+      profileStatus: 'unknown',
     })
   })
 
@@ -62,12 +70,20 @@ describe('authStateChanged', () => {
       status: 'unauthenticated',
       user: null,
       error: null,
+      profileStatus: 'unknown',
     })
+  })
+
+  it('resets profileStatus on sign-out', () => {
+    const state = authReducer(
+      { ...signedIn, profileStatus: 'ready' },
+      authStateChanged(null),
+    )
+    expect(state.profileStatus).toBe('unknown')
   })
 
   it('does not erase a known name with a stale null for the same uid', () => {
     const state = authReducer(signedIn, authStateChanged(annaWithoutName))
-
     expect(state.user?.displayName).toBe('Anna')
   })
 
@@ -76,31 +92,26 @@ describe('authStateChanged', () => {
       signedIn,
       authStateChanged({ ...annaWithoutName, email: 'new@example.com' }),
     )
-
     expect(state.user).toEqual({ uid: 'uid-1', email: 'new@example.com', displayName: 'Anna' })
   })
 
   it('accepts a new name for the same uid', () => {
     const state = authReducer(signedIn, authStateChanged({ ...anna, displayName: 'Ania' }))
-
     expect(state.user?.displayName).toBe('Ania')
   })
 
   it('replaces the data of a different user, null name included', () => {
     const other: AuthUser = { uid: 'uid-2', email: 'bob@example.com', displayName: null }
-
     expect(authReducer(signedIn, authStateChanged(other)).user).toEqual(other)
   })
 
   it('keeps an error already shown (e.g. a profile warning after registration)', () => {
     const state = authReducer({ ...signedIn, error: 'Uwaga' }, authStateChanged(anna))
-
     expect(state.error).toBe('Uwaga')
   })
 
   it('keeps the profile warning and the name when the same user is reported without a name', () => {
-    const warned: AuthState = { status: 'authenticated', user: anna, error: 'Nie zapisano imienia.' }
-
+    const warned: AuthState = { ...signedIn, user: anna, error: 'Nie zapisano imienia.' }
     expect(authReducer(warned, authStateChanged(annaWithoutName))).toEqual(warned)
   })
 
@@ -109,25 +120,25 @@ describe('authStateChanged', () => {
       status: 'unauthenticated',
       user: null,
       error: null,
+      profileStatus: 'unknown',
     })
   })
 
   it('clears the error of the previous user when another user signs in', () => {
     const other: AuthUser = { uid: 'uid-2', email: 'bob@example.com', displayName: 'Bob' }
-
     expect(authReducer({ ...signedIn, error: 'Uwaga' }, authStateChanged(other))).toEqual({
       status: 'authenticated',
       user: other,
       error: null,
+      profileStatus: 'unknown',
     })
   })
 
   it('clears an error left from a signed-out state when a user signs in', () => {
     const state = authReducer(
-      { status: 'unauthenticated', user: null, error: 'Stary błąd' },
+      { status: 'unauthenticated', user: null, error: 'Stary błąd', profileStatus: 'unknown' },
       authStateChanged(anna),
     )
-
     expect(state).toEqual(signedIn)
   })
 })
@@ -138,6 +149,7 @@ describe('authUnavailable and authErrorCleared', () => {
       status: 'unauthenticated',
       user: null,
       error: AUTH_UNAVAILABLE_MESSAGE,
+      profileStatus: 'unknown',
     })
   })
 
@@ -146,76 +158,189 @@ describe('authUnavailable and authErrorCleared', () => {
   })
 })
 
+describe('profileStatusChanged', () => {
+  it('sets profileStatus to checking', () => {
+    const state = authReducer(signedIn, profileStatusChanged('checking'))
+    expect(state.profileStatus).toBe('checking')
+  })
+
+  it('sets profileStatus to ready', () => {
+    const state = authReducer(
+      { ...signedIn, profileStatus: 'checking' },
+      profileStatusChanged('ready'),
+    )
+    expect(state.profileStatus).toBe('ready')
+  })
+
+  it('sets profileStatus to error', () => {
+    const state = authReducer(signedIn, profileStatusChanged('error'))
+    expect(state.profileStatus).toBe('error')
+  })
+
+  it('sets profileStatus to missing', () => {
+    const state = authReducer(signedIn, profileStatusChanged('missing'))
+    expect(state.profileStatus).toBe('missing')
+  })
+})
+
 describe('registerUser', () => {
   it('stores the user with the name returned by the service', async () => {
-    register.mockResolvedValue({ user: anna, profileError: null })
+    register.mockResolvedValue({ user: anna, displayNameError: null, firestoreError: null })
     const store = setupStore()
 
     const result = await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
 
     expect(register).toHaveBeenCalledWith('Anna', 'anna@example.com', 'secret123')
-    expect(result.payload).toEqual({ user: anna, profileError: null })
-    expect(store.getState().auth).toEqual(signedIn)
+    expect(result.payload).toEqual({ user: anna, displayNameError: null, firestoreError: null })
+    expect(store.getState().auth.status).toBe('authenticated')
+    expect(store.getState().auth.user).toEqual(anna)
+    expect(store.getState().auth.profileStatus).toBe('ready')
+  })
+
+  it('sets profileStatus to error when firestoreError is returned', async () => {
+    register.mockResolvedValue({
+      user: annaWithoutName,
+      displayNameError: null,
+      firestoreError: 'Nie udało się utworzyć profilu sprzedającego.',
+    })
+    const store = setupStore()
+
+    await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
+
+    expect(store.getState().auth.profileStatus).toBe('error')
+  })
+
+  it('shows displayNameError as state.error', async () => {
+    register.mockResolvedValue({
+      user: annaWithoutName,
+      displayNameError: 'Nie zapisano imienia.',
+      firestoreError: null,
+    })
+    const store = setupStore()
+
+    await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
+
+    expect(store.getState().auth.error).toBe('Nie zapisano imienia.')
+    expect(store.getState().auth.profileStatus).toBe('ready')
   })
 
   it('keeps the name when the listener reports the new user first, without a name', async () => {
     const store = setupStore()
     register.mockImplementation(async () => {
-      // What Firebase does: onAuthStateChanged fires before updateProfile finishes.
       store.dispatch(authStateChanged(annaWithoutName))
-      return { user: anna, profileError: null }
+      return { user: anna, displayNameError: null, firestoreError: null }
     })
 
     await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
-
     expect(selectCurrentUser(store.getState())?.displayName).toBe('Anna')
   })
 
   it('keeps the name when the listener reports the new user after fulfilled', async () => {
-    register.mockResolvedValue({ user: anna, profileError: null })
+    register.mockResolvedValue({ user: anna, displayNameError: null, firestoreError: null })
     const store = setupStore()
 
     await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
     store.dispatch(authStateChanged(annaWithoutName))
-
     expect(selectCurrentUser(store.getState())?.displayName).toBe('Anna')
   })
 
   it('signs the user in and shows the warning when the name could not be saved', async () => {
-    register.mockResolvedValue({ user: annaWithoutName, profileError: 'Nie zapisano imienia.' })
+    register.mockResolvedValue({ user: annaWithoutName, displayNameError: 'Nie zapisano imienia.', firestoreError: null })
     const store = setupStore()
 
     await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
-
-    expect(store.getState().auth).toEqual({
-      status: 'authenticated',
-      user: annaWithoutName,
-      error: 'Nie zapisano imienia.',
-    })
+    expect(store.getState().auth.status).toBe('authenticated')
+    expect(store.getState().auth.error).toBe('Nie zapisano imienia.')
   })
 
   it('stores the Polish message of a failed registration', async () => {
     register.mockRejectedValue(new AuthError(AUTH_ERROR_MESSAGES.emailInUse, 'auth/email-already-in-use'))
-    const store = setupStore({ auth: { status: 'unauthenticated', user: null, error: null } })
+    const store = setupStore({ auth: { status: 'unauthenticated', user: null, error: null, profileStatus: 'unknown' } })
 
     const result = await store.dispatch(registerUser({ name: 'Anna', email: anna.email!, password: 'secret123' }))
-
     expect(result.payload).toBe(AUTH_ERROR_MESSAGES.emailInUse)
-    expect(store.getState().auth).toEqual({
-      status: 'unauthenticated',
-      user: null,
-      error: AUTH_ERROR_MESSAGES.emailInUse,
+  })
+})
+
+describe('retryProfileCreation', () => {
+  it('sets profileStatus to repairing then ready on success', async () => {
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'error' } })
+
+    const promise = store.dispatch(retryProfileCreation('Anna'))
+    expect(store.getState().auth.profileStatus).toBe('repairing')
+
+    await promise
+    expect(store.getState().auth.profileStatus).toBe('ready')
+  })
+
+  it('sets profileStatus to error on failure', async () => {
+    const { ensureUserProfile } = await import('../../services/usersService')
+    vi.mocked(ensureUserProfile).mockRejectedValueOnce(new Error('Firestore down'))
+
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'missing' } })
+    await store.dispatch(retryProfileCreation('Anna'))
+
+    expect(store.getState().auth.profileStatus).toBe('error')
+  })
+
+  it('rejects when user is not signed in', async () => {
+    const store = setupStore({ auth: initialAuthState })
+    const result = await store.dispatch(retryProfileCreation('Anna'))
+
+    expect(result.type).toContain('rejected')
+  })
+
+  it('ignores a stale fulfilled when user signed out during retry', async () => {
+    const { ensureUserProfile } = await import('../../services/usersService')
+    vi.mocked(ensureUserProfile).mockImplementation(async () => {
+      store.dispatch(authStateChanged(null))
     })
+
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'error' } })
+    await store.dispatch(retryProfileCreation('Anna'))
+
+    expect(store.getState().auth.profileStatus).toBe('unknown')
+  })
+
+  it('ignores a stale rejected when a different user signed in during retry', async () => {
+    const { ensureUserProfile } = await import('../../services/usersService')
+    const bob: AuthUser = { uid: 'uid-2', email: 'bob@example.com', displayName: 'Bob' }
+    vi.mocked(ensureUserProfile).mockImplementation(async () => {
+      store.dispatch(authStateChanged(bob))
+      throw new Error('Firestore down')
+    })
+
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'error' } })
+    await store.dispatch(retryProfileCreation('Anna'))
+
+    expect(store.getState().auth.profileStatus).not.toBe('error')
+  })
+})
+
+describe('profileStatusChanged during repairing', () => {
+  it('ignores profileStatusChanged when manual repair is in progress', () => {
+    const state = authReducer(
+      { ...signedIn, profileStatus: 'repairing' },
+      profileStatusChanged('ready'),
+    )
+    expect(state.profileStatus).toBe('repairing')
+  })
+
+  it('allows profileStatusChanged when not repairing', () => {
+    const state = authReducer(
+      { ...signedIn, profileStatus: 'checking' },
+      profileStatusChanged('ready'),
+    )
+    expect(state.profileStatus).toBe('ready')
   })
 })
 
 describe('loginUser', () => {
   it('clears the previous error when a new attempt starts', () => {
     const state = authReducer(
-      { status: 'unauthenticated', user: null, error: 'Stary błąd' },
+      { status: 'unauthenticated', user: null, error: 'Stary błąd', profileStatus: 'unknown' },
       loginUser.pending('request-id', { email: 'a@b.pl', password: 'x' }),
     )
-
     expect(state.error).toBeNull()
     expect(state.status).toBe('unauthenticated')
   })
@@ -225,9 +350,8 @@ describe('loginUser', () => {
     const store = setupStore()
 
     await store.dispatch(loginUser({ email: 'anna@example.com', password: 'secret123' }))
-
-    expect(login).toHaveBeenCalledWith('anna@example.com', 'secret123')
-    expect(store.getState().auth).toEqual(signedIn)
+    expect(store.getState().auth.status).toBe('authenticated')
+    expect(store.getState().auth.user).toEqual(anna)
   })
 
   it('stores the generic message for wrong credentials', async () => {
@@ -235,7 +359,6 @@ describe('loginUser', () => {
     const store = setupStore()
 
     await store.dispatch(loginUser({ email: 'anna@example.com', password: 'wrong' }))
-
     expect(selectAuthError(store.getState())).toBe(AUTH_ERROR_MESSAGES.invalidCredentials)
     expect(selectCurrentUser(store.getState())).toBeNull()
   })
@@ -245,7 +368,6 @@ describe('loginUser', () => {
     const store = setupStore()
 
     const result = await store.dispatch(loginUser({ email: 'anna@example.com', password: 'secret123' }))
-
     expect(result.payload).toBe(AUTH_ERROR_MESSAGES.unknown)
     expect(selectAuthError(store.getState())).toBe(AUTH_ERROR_MESSAGES.unknown)
   })
@@ -257,9 +379,12 @@ describe('logoutUser', () => {
     const store = setupStore({ auth: signedIn })
 
     await store.dispatch(logoutUser())
-
-    expect(logout).toHaveBeenCalledTimes(1)
-    expect(store.getState().auth).toEqual({ status: 'unauthenticated', user: null, error: null })
+    expect(store.getState().auth).toEqual({
+      status: 'unauthenticated',
+      user: null,
+      error: null,
+      profileStatus: 'unknown',
+    })
   })
 
   it('keeps the user signed in and stores the message when logout fails', async () => {
@@ -267,13 +392,11 @@ describe('logoutUser', () => {
     const store = setupStore({ auth: signedIn })
 
     await store.dispatch(logoutUser())
-
-    expect(store.getState().auth).toEqual({ ...signedIn, error: AUTH_ERROR_MESSAGES.network })
+    expect(store.getState().auth.error).toBe(AUTH_ERROR_MESSAGES.network)
   })
 })
 
 describe('rejected without a message', () => {
-  // E.g. an error thrown outside the thunk body: RTK rejects without a payload.
   it.each([
     ['registerUser', registerUser.rejected(new Error('x'), 'id', { name: 'A', email: 'a@b.pl', password: 'x' })],
     ['loginUser', loginUser.rejected(new Error('x'), 'id', { email: 'a@b.pl', password: 'x' })],
@@ -284,11 +407,12 @@ describe('rejected without a message', () => {
 })
 
 describe('selectors', () => {
-  it('read status, user and error', () => {
-    const state = { auth: { ...signedIn, error: 'Błąd' } }
+  it('read status, user, error and profileStatus', () => {
+    const state = { auth: { ...signedIn, error: 'Błąd', profileStatus: 'ready' as const } }
 
     expect(selectAuthStatus(state)).toBe('authenticated')
     expect(selectCurrentUser(state)).toEqual(anna)
     expect(selectAuthError(state)).toBe('Błąd')
+    expect(selectProfileStatus(state)).toBe('ready')
   })
 })

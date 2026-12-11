@@ -190,7 +190,7 @@ describe('Login - Firebase errors', () => {
 
 describe('Login - signed-in user', () => {
   it('shows a loading state, not the form, while the session is being checked', () => {
-    renderLogin({ auth: { status: 'checking', user: null, error: null } })
+    renderLogin({ auth: { status: 'checking', user: null, error: null, profileStatus: 'unknown' } })
 
     expect(screen.getByRole('status')).toHaveTextContent('Sprawdzanie sesji…')
     expect(screen.queryByRole('form')).not.toBeInTheDocument()

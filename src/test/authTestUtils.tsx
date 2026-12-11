@@ -9,8 +9,8 @@ import { PATHS } from '../utils/paths'
 import { LocationProbe } from './LocationProbe'
 
 export const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
-export const signedOut: AuthState = { status: 'unauthenticated', user: null, error: null }
-export const signedIn: AuthState = { status: 'authenticated', user: anna, error: null }
+export const signedOut: AuthState = { status: 'unauthenticated', user: null, error: null, profileStatus: 'unknown' }
+export const signedIn: AuthState = { status: 'authenticated', user: anna, error: null, profileStatus: 'ready' }
 
 /**
  * Renders an auth page at `path` with its real route plus catch-all pages, so tests

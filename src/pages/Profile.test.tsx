@@ -1,13 +1,32 @@
 // @vitest-environment jsdom
-import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import type { AuthState } from '../redux/slices/authSlice'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { anna, signedIn } from '../test/authTestUtils'
 import { renderWithProviders } from '../test/renderWithProviders'
-import { AUTH_ERROR_MESSAGES, PROFILE_UPDATE_ERROR_MESSAGE } from '../utils/authErrors'
+import { ACCOUNT_CONTENT as C } from '../components/account/accountContent'
 import { Profile } from './Profile'
 
-const renderProfile = (auth: AuthState = signedIn) => renderWithProviders(<Profile />, { preloadedState: { auth } })
+vi.mock('../services/authService', () => ({
+  register: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  subscribeToAuthChanges: vi.fn(),
+}))
+
+const mockEnsureUserProfile = vi.fn()
+
+vi.mock('../services/usersService', () => ({
+  ensureUserProfile: (...args: unknown[]) => mockEnsureUserProfile(...args),
+  checkAndRepairProfile: vi.fn(),
+  getPublicUser: vi.fn(),
+  isMockUser: vi.fn(),
+  isFirestoreAvailable: vi.fn(),
+}))
+
+const renderProfile = (authOverrides = {}) =>
+  renderWithProviders(<Profile />, {
+    preloadedState: { auth: { ...signedIn, ...authOverrides } },
+  })
 
 const accountData = () => screen.getByRole('region', { name: 'Dane konta' })
 
@@ -34,24 +53,93 @@ describe('Profile', () => {
     ['empty', ''],
     ['blank', '   '],
   ])('shows a placeholder when the name is %s', (_case, displayName) => {
-    renderProfile({ ...signedIn, user: { ...anna, displayName } })
+    renderProfile({ user: { ...anna, displayName } })
 
     expect(within(accountData()).getByText('Imię').nextElementSibling).toHaveTextContent('Nie podano imienia')
   })
 
-  it('warns that the name was not saved after registration (profileError)', () => {
-    renderProfile({ status: 'authenticated', user: { ...anna, displayName: null }, error: PROFILE_UPDATE_ERROR_MESSAGE })
+  it('shows ProfileRepairNotice when profileStatus is error', () => {
+    renderProfile({ profileStatus: 'error' })
 
-    expect(screen.getByRole('status')).toHaveTextContent(PROFILE_UPDATE_ERROR_MESSAGE)
+    expect(screen.getByRole('alert')).toHaveTextContent(C.repair.errorMessage)
   })
 
-  it.each([null, AUTH_ERROR_MESSAGES.network, AUTH_ERROR_MESSAGES.unknown])(
-    'shows no warning for the auth error %s',
-    (error) => {
-      renderProfile({ ...signedIn, error })
+  it('shows ProfileRepairNotice when profileStatus is missing', () => {
+    renderProfile({ profileStatus: 'missing' })
 
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
-      expect(screen.queryByText(PROFILE_UPDATE_ERROR_MESSAGE)).not.toBeInTheDocument()
-    },
-  )
+    expect(screen.getByRole('alert')).toHaveTextContent(C.repair.missingMessage)
+  })
+
+  it('does not show ProfileRepairNotice when profileStatus is ready', () => {
+    renderProfile({ profileStatus: 'ready' })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not show ProfileRepairNotice when profileStatus is checking', () => {
+    renderProfile({ profileStatus: 'checking' })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows ProfileRepairNotice when profileStatus is repairing', () => {
+    renderProfile({ profileStatus: 'repairing' })
+
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('retry button transitions from error to ready on successful repair', async () => {
+    mockEnsureUserProfile.mockResolvedValue(undefined)
+    const { store } = renderProfile({ profileStatus: 'error' })
+
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    const retryButton = screen.getByRole('button', { name: C.repair.retryButton })
+    fireEvent.click(retryButton)
+
+    await waitFor(() => {
+      expect(store.getState().auth.profileStatus).toBe('ready')
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('retry button shows loading state and returns to error on failure', async () => {
+    mockEnsureUserProfile.mockRejectedValue(new Error('Firestore down'))
+    renderProfile({ profileStatus: 'error' })
+
+    const retryButton = screen.getByRole('button', { name: C.repair.retryButton })
+    fireEvent.click(retryButton)
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(C.repair.errorMessage)
+    })
+    expect(screen.getByRole('button', { name: C.repair.retryButton })).toBeEnabled()
+  })
+
+  it('retry button with needsName shows name input and validates it', async () => {
+    renderProfile({ profileStatus: 'missing', user: { ...anna, displayName: null } })
+
+    expect(screen.getByLabelText(C.repair.nameLabel)).toBeInTheDocument()
+
+    const retryButton = screen.getByRole('button', { name: C.repair.retryButton })
+    fireEvent.click(retryButton)
+    expect(screen.getByText(C.repair.nameRequired)).toBeInTheDocument()
+  })
+
+  it('retry with valid name calls ensureUserProfile and transitions to ready', async () => {
+    mockEnsureUserProfile.mockResolvedValue(undefined)
+    const { store } = renderProfile({ profileStatus: 'missing', user: { ...anna, displayName: null } })
+
+    const nameInput = screen.getByLabelText(C.repair.nameLabel)
+    fireEvent.change(nameInput, { target: { value: 'Anna' } })
+
+    const retryButton = screen.getByRole('button', { name: C.repair.retryButton })
+    fireEvent.click(retryButton)
+
+    await waitFor(() => {
+      expect(store.getState().auth.profileStatus).toBe('ready')
+    })
+    expect(mockEnsureUserProfile).toHaveBeenCalledWith(anna.uid, 'Anna')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

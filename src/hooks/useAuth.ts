@@ -7,6 +7,7 @@ import {
   selectAuthError,
   selectAuthStatus,
   selectCurrentUser,
+  selectProfileStatus,
 } from '../redux/slices/authSlice'
 
 /**
@@ -19,11 +20,13 @@ export function useAuth() {
   const user = useAppSelector(selectCurrentUser)
   const status = useAppSelector(selectAuthStatus)
   const error = useAppSelector(selectAuthError)
+  const profileStatus = useAppSelector(selectProfileStatus)
 
   return {
     user,
     status,
     error,
+    profileStatus,
     isAuthenticated: status === 'authenticated',
     isChecking: status === 'checking',
     register: (name: string, email: string, password: string) =>
