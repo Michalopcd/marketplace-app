@@ -9,6 +9,7 @@ import { mockUsers } from '../data/mockUsers'
 import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import * as listingsService from '../services/listingsService'
+import * as firebaseModule from '../services/firebase'
 import * as usersService from '../services/usersService'
 import { toPublicUser } from '../utils/user'
 import { returnState, type ReturnState } from '../utils/returnLocation'
@@ -262,11 +263,14 @@ describe('ProductDetails', () => {
       expect(spy).toHaveBeenCalledTimes(2)
     })
 
-    it('explains an unknown listing and links to the marketplace', () => {
+    it('explains an unknown listing and links to the marketplace', async () => {
+      vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
+      vi.spyOn(listingsService, 'getListing').mockResolvedValue(null)
+
       renderDetails('listing-404')
 
       expect(
-        screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
+        await screen.findByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Przejdź do Marketplace' })).toHaveAttribute(
         'href',
