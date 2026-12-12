@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../../data/mockListings'
 import * as listingsService from '../../services/listingsService'
 import { setupStore } from '../store'
+import type { Listing } from '../../types/listing'
 import {
   FETCH_LISTINGS_ERROR,
   fetchListings,
   initialListingsState,
+  listingRemoved,
+  listingUpserted,
   listingsReducer,
   selectAvailableListings,
   selectCategorySummaries,
+  selectFirestoreListing,
   selectNewestAvailableListings,
   selectListingById,
   selectListings,
@@ -204,5 +208,127 @@ describe('HOME selectors', () => {
       expect(summary.count).toBe(0)
       expect(summary.image).toMatch(/^\/images\/categories\/.+\.webp$/)
     }
+  })
+})
+
+describe('firestoreListings reducers', () => {
+  const firestoreListing: Listing = {
+    id: 'fs-1',
+    userId: 'u1',
+    title: 'Firestore item',
+    description: 'From Firestore',
+    price: 50,
+    category: 'electronics',
+    condition: 'new',
+    images: [],
+    isSold: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+
+  it('listingUpserted adds a listing to firestoreListings', () => {
+    const state = listingsReducer(initialListingsState, listingUpserted(firestoreListing))
+    expect(state.firestoreListings['fs-1']).toEqual(firestoreListing)
+  })
+
+  it('listingUpserted updates an existing listing', () => {
+    const withListing = listingsReducer(initialListingsState, listingUpserted(firestoreListing))
+    const updated = { ...firestoreListing, title: 'Updated' }
+    const state = listingsReducer(withListing, listingUpserted(updated))
+    expect(state.firestoreListings['fs-1'].title).toBe('Updated')
+  })
+
+  it('listingRemoved removes a listing from firestoreListings', () => {
+    const withListing = listingsReducer(initialListingsState, listingUpserted(firestoreListing))
+    const state = listingsReducer(withListing, listingRemoved('fs-1'))
+    expect(state.firestoreListings['fs-1']).toBeUndefined()
+  })
+
+  it('listingRemoved is a no-op for missing id', () => {
+    const state = listingsReducer(initialListingsState, listingRemoved('missing'))
+    expect(state).toEqual(initialListingsState)
+  })
+
+  it('does not affect mock items', () => {
+    const withItems = { ...initialListingsState, items: [...mockListings] }
+    const state = listingsReducer(withItems, listingUpserted(firestoreListing))
+    expect(state.items).toEqual(mockListings)
+  })
+})
+
+describe('selectListingById with firestoreListings', () => {
+  const firestoreListing: Listing = {
+    id: 'fs-2',
+    userId: 'u2',
+    title: 'FS Listing',
+    description: 'From Firestore',
+    price: 20,
+    category: 'home',
+    condition: 'good',
+    images: [],
+    isSold: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+
+  it('finds a listing in firestoreListings when not in items', () => {
+    const store = setupStore({
+      listings: {
+        ...initialListingsState,
+        items: [...mockListings],
+        firestoreListings: { 'fs-2': firestoreListing },
+      },
+    })
+    expect(selectListingById(store.getState(), 'fs-2')).toEqual(firestoreListing)
+  })
+
+  it('prefers mock items over firestoreListings for same id', () => {
+    const mockFirst = mockListings[0]
+    const store = setupStore({
+      listings: {
+        ...initialListingsState,
+        items: [...mockListings],
+        firestoreListings: { [mockFirst.id]: firestoreListing },
+      },
+    })
+    expect(selectListingById(store.getState(), mockFirst.id)!.title).toBe(mockFirst.title)
+  })
+
+  it('returns null when not found in either', () => {
+    const store = setupStore({
+      listings: { ...initialListingsState, items: [...mockListings] },
+    })
+    expect(selectListingById(store.getState(), 'nonexistent')).toBeNull()
+  })
+})
+
+describe('selectFirestoreListing', () => {
+  const firestoreListing: Listing = {
+    id: 'fs-3',
+    userId: 'u3',
+    title: 'FS Only',
+    description: 'Firestore only',
+    price: 10,
+    category: 'other',
+    condition: 'fair',
+    images: [],
+    isSold: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+
+  it('returns a firestore listing by id', () => {
+    const store = setupStore({
+      listings: {
+        ...initialListingsState,
+        firestoreListings: { 'fs-3': firestoreListing },
+      },
+    })
+    expect(selectFirestoreListing(store.getState(), 'fs-3')).toEqual(firestoreListing)
+  })
+
+  it('returns null for missing id', () => {
+    const store = setupStore()
+    expect(selectFirestoreListing(store.getState(), 'missing')).toBeNull()
   })
 })

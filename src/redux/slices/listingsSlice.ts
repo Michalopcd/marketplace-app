@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { getListings } from '../../services/listingsService'
 import type { Listing, ListingId } from '../../types/listing'
 import {
@@ -11,12 +11,14 @@ export type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed'
 
 export interface ListingsState {
   items: Listing[]
+  firestoreListings: Record<ListingId, Listing>
   status: RequestStatus
   error: string | null
 }
 
 export const initialListingsState: ListingsState = {
   items: [],
+  firestoreListings: {},
   status: 'idle',
   error: null,
 }
@@ -50,7 +52,14 @@ export const fetchListings = createAsyncThunk<
 const listingsSlice = createSlice({
   name: 'listings',
   initialState: initialListingsState,
-  reducers: {},
+  reducers: {
+    listingUpserted(state, action: PayloadAction<Listing>) {
+      state.firestoreListings[action.payload.id] = action.payload
+    },
+    listingRemoved(state, action: PayloadAction<ListingId>) {
+      delete state.firestoreListings[action.payload]
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchListings.pending, (state) => {
@@ -68,6 +77,7 @@ const listingsSlice = createSlice({
   },
 })
 
+export const { listingUpserted, listingRemoved } = listingsSlice.actions
 export const listingsReducer = listingsSlice.reducer
 
 export const selectListings = (state: StateWithListings) => state.listings.items
@@ -105,4 +115,12 @@ export const selectCategorySummaries = createSelector(
 )
 
 export const selectListingById = (state: StateWithListings, id: ListingId) =>
-  state.listings.items.find((listing) => listing.id === id) ?? null
+  state.listings.items.find((listing) => listing.id === id)
+  ?? state.listings.firestoreListings[id]
+  ?? null
+
+export const selectFirestoreListings = (state: StateWithListings) =>
+  state.listings.firestoreListings
+
+export const selectFirestoreListing = (state: StateWithListings, id: ListingId) =>
+  state.listings.firestoreListings[id] ?? null

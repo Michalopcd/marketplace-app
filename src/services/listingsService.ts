@@ -1,10 +1,30 @@
-import { mockListings } from '../data/mockListings'
-import type { Listing } from '../types/listing'
 
-/**
- * Mock data source for listings (Sprint 1–2).
- * Keeps the async contract of the future Firestore service so callers won't change.
- */
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  type Timestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore'
+import { mockListings } from '../data/mockListings'
+import type { Listing, ListingImage } from '../types/listing'
+import { toListingError } from '../utils/listingErrors'
+import { getFirebaseDb } from './firebase'
+import {
+  deleteListingFolder,
+  deleteListingImages,
+  uploadListingImage,
+  type UploadProgress,
+} from './storageService'
+import type { ProcessedImage } from './imageService'
+
 export const MOCK_LATENCY_MS = 300
 
 function wait(ms: number): Promise<void> {
@@ -16,4 +36,815 @@ export async function getListings(
 ): Promise<Listing[]> {
   await wait(latencyMs)
   return structuredClone([...mockListings])
+}
+
+const LISTINGS_COLLECTION = 'listings'
+const MAX_DELETE_RETRIES = 2
+const MAX_LISTING_IMAGES = 10
+
+const CATEGORIES = [
+  'fashion',
+  'electronics',
+  'home',
+  'sports',
+  'other',
+] as const
+
+const CONDITIONS = [
+  'new',
+  'like-new',
+  'good',
+  'fair',
+] as const
+
+const FASHION_SIZES: Record<string, string[]> = {
+  women: [
+    'XS', 'S', 'M', 'L', 'XL', 'XXL',
+    '35', '36', '37', '38', '39', '40', '41', '42',
+  ],
+  men: [
+    'S', 'M', 'L', 'XL', 'XXL', '3XL',
+    '39', '40', '41', '42', '43', '44', '45', '46', '47',
+  ],
+  kids: [
+    '56', '62', '68', '74', '80', '86', '92', '98',
+    '104', '110', '116', '122', '128', '134',
+    '140', '146', '152', '158', '164',
+    '19', '20', '21', '22', '23', '24',
+    '25', '26', '27', '28', '29', '30',
+    '31', '32', '33', '34', '35', '36',
+    '37', '38',
+  ],
+}
+
+function isTimestamp(value: unknown): value is Timestamp {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'toDate' in value &&
+    typeof value.toDate === 'function'
+  )
+}
+
+function toIso(value: Timestamp): string {
+  return value.toDate().toISOString()
+}
+
+function isListingImage(value: unknown): value is ListingImage {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const image = value as Record<string, unknown>
+
+  return (
+    typeof image.id === 'string' &&
+    typeof image.path === 'string' &&
+    typeof image.thumbPath === 'string' &&
+    typeof image.url === 'string' &&
+    typeof image.thumbUrl === 'string' &&
+    typeof image.width === 'number' &&
+    Number.isInteger(image.width) &&
+    image.width > 0 &&
+    typeof image.height === 'number' &&
+    Number.isInteger(image.height) &&
+    image.height > 0
+  )
+}
+
+function docToListing(
+  id: string,
+  data: Record<string, unknown>,
+): Listing | null {
+  const {
+    userId,
+    title,
+    description,
+    price,
+    category,
+    condition,
+    images,
+    isSold,
+    createdAt,
+    updatedAt,
+  } = data
+
+  if (
+    typeof userId !== 'string' ||
+    typeof title !== 'string' ||
+    typeof description !== 'string' ||
+    typeof price !== 'number' ||
+    !Number.isFinite(price) ||
+    typeof category !== 'string' ||
+    typeof condition !== 'string' ||
+    !Array.isArray(images) ||
+    !images.every(isListingImage) ||
+    typeof isSold !== 'boolean' ||
+    !isTimestamp(createdAt) ||
+    !isTimestamp(updatedAt)
+  ) {
+    return null
+  }
+
+  const listing: Listing = {
+    id,
+    userId,
+    title,
+    description,
+    price,
+    category: category as Listing['category'],
+    condition: condition as Listing['condition'],
+    images,
+    isSold,
+    createdAt: toIso(createdAt),
+    updatedAt: toIso(updatedAt),
+  }
+
+  if (typeof data.subcategory === 'string') {
+    listing.subcategory =
+      data.subcategory as Listing['subcategory']
+  }
+
+  if (typeof data.size === 'string') {
+    listing.size = data.size
+  }
+
+  return listing
+}
+
+function requireId(value: string, field: string): void {
+  if (!/^[a-zA-Z0-9_-]+$/.test(value)) {
+    throw new Error(
+      `Nieprawidłowy identyfikator: ${field}.`,
+    )
+  }
+}
+
+export interface CreateListingInput {
+  userId: string
+  title: string
+  description: string
+  price: number
+  category: string
+  condition: string
+  subcategory?: string
+  size?: string
+  location?: string
+}
+
+export interface ImageToUpload {
+  processed: ProcessedImage
+}
+
+export interface ImageChanges {
+  kept: ListingImage[]
+  added: ImageToUpload[]
+  removed: ListingImage[]
+}
+
+function validateFields(
+  input: Omit<CreateListingInput, 'userId'>,
+): void {
+  const title = input.title.trim()
+  const description = input.description.trim()
+
+  if (title.length < 3 || title.length > 100) {
+    throw new Error(
+      'Tytuł musi mieć od 3 do 100 znaków.',
+    )
+  }
+
+  if (
+    description.length < 10 ||
+    description.length > 5000
+  ) {
+    throw new Error(
+      'Opis musi mieć od 10 do 5000 znaków.',
+    )
+  }
+
+  const cents = Math.round(input.price * 100)
+
+  if (
+    !Number.isFinite(input.price) ||
+    input.price < 0.01 ||
+    input.price > 999999.99 ||
+    Math.abs(input.price * 100 - cents) >= 0.01
+  ) {
+    throw new Error(
+      'Cena musi wynosić od 0,01 do 999 999,99 zł i mieć maksymalnie 2 miejsca po przecinku.',
+    )
+  }
+
+  if (
+    !CATEGORIES.some(
+      (category) => category === input.category,
+    )
+  ) {
+    throw new Error('Nieprawidłowa kategoria.')
+  }
+
+  if (
+    !CONDITIONS.some(
+      (condition) => condition === input.condition,
+    )
+  ) {
+    throw new Error('Nieprawidłowy stan produktu.')
+  }
+
+  if (input.category === 'fashion') {
+    const subcategory = input.subcategory ?? ''
+
+    if (!Object.hasOwn(FASHION_SIZES, subcategory)) {
+      throw new Error(
+        'Nieprawidłowa podkategoria odzieży.',
+      )
+    }
+
+    if (
+      input.size !== undefined &&
+      !FASHION_SIZES[subcategory].includes(input.size)
+    ) {
+      throw new Error(
+        'Nieprawidłowy rozmiar dla wybranej kategorii.',
+      )
+    }
+  }
+}
+
+function validateImageBelongsToListing(
+  image: ListingImage,
+  userId: string,
+  listingId: string,
+): void {
+  requireId(image.id, 'zdjęcie')
+
+  const prefix =
+    `users/${userId}/listings/${listingId}/${image.id}`
+
+  const match = /\.(webp|jpg)$/.exec(image.path)
+
+  if (
+    !match ||
+    image.path !== `${prefix}.${match[1]}` ||
+    image.thumbPath !== `${prefix}_thumb.${match[1]}`
+  ) {
+    throw new Error(
+      'Zdjęcie nie należy do edytowanego ogłoszenia.',
+    )
+  }
+}
+
+function validateImageChanges(
+  existing: ListingImage[],
+  changes: ImageChanges,
+  userId: string,
+  listingId: string,
+): void {
+  const originals = new Map(
+    existing.map((image) => [image.id, image]),
+  )
+
+  if (originals.size !== existing.length) {
+    throw new Error(
+      'Ogłoszenie zawiera zduplikowane identyfikatory zdjęć.',
+    )
+  }
+
+  const supplied = [
+    ...changes.kept,
+    ...changes.removed,
+  ]
+
+  const seen = new Set<string>()
+
+  for (const image of supplied) {
+    if (!isListingImage(image)) {
+      throw new Error(
+        'Nieprawidłowe dane zdjęcia.',
+      )
+    }
+
+    validateImageBelongsToListing(
+      image,
+      userId,
+      listingId,
+    )
+
+    const original = originals.get(image.id)
+
+    if (
+      !original ||
+      original.path !== image.path ||
+      original.thumbPath !== image.thumbPath ||
+      original.url !== image.url ||
+      original.thumbUrl !== image.thumbUrl ||
+      original.width !== image.width ||
+      original.height !== image.height ||
+      seen.has(image.id)
+    ) {
+      throw new Error(
+        'Lista zdjęć ogłoszenia jest nieprawidłowa.',
+      )
+    }
+
+    seen.add(image.id)
+  }
+
+  if (seen.size !== existing.length) {
+    throw new Error(
+      'Wszystkie obecne zdjęcia muszą zostać zachowane lub usunięte.',
+    )
+  }
+}
+
+async function cleanupUploadedPaths(
+  paths: string[],
+  originalError: unknown,
+): Promise<never> {
+  const listingError = toListingError(originalError)
+
+  if (paths.length > 0) {
+    try {
+      await deleteListingImages(paths)
+    } catch (cleanupError) {
+      console.error(
+        'Nie udało się usunąć przesłanych zdjęć po błędzie:',
+        cleanupError,
+      )
+
+      throw new Error(
+        `${listingError.message} Dodatkowo nie udało się posprzątać przesłanych zdjęć.`,
+        { cause: cleanupError },
+      )
+    }
+  }
+
+  throw listingError
+}
+
+async function deleteWithRetries(
+  images: ListingImage[],
+): Promise<void> {
+  let lastError: unknown
+
+  for (
+    let attempt = 0;
+    attempt <= MAX_DELETE_RETRIES;
+    attempt++
+  ) {
+    try {
+      await deleteListingFolder(images)
+      return
+    } catch (error) {
+      lastError = error
+    }
+  }
+
+  throw lastError
+}
+
+// ── GET ────────────────────────────────────────────────────────
+
+export async function getListing(
+  id: string,
+): Promise<Listing | null> {
+  requireId(id, 'ogłoszenie')
+
+  try {
+    const db = getFirebaseDb()
+
+    const snap = await getDoc(
+      doc(db, LISTINGS_COLLECTION, id),
+    )
+
+    if (!snap.exists()) {
+      return null
+    }
+
+    return docToListing(snap.id, snap.data())
+  } catch (error) {
+    throw toListingError(error)
+  }
+}
+
+export async function getUserListings(
+  userId: string,
+): Promise<Listing[]> {
+  requireId(userId, 'użytkownik')
+
+  try {
+    const db = getFirebaseDb()
+
+    const q = query(
+      collection(db, LISTINGS_COLLECTION),
+      where('userId', '==', userId),
+    )
+
+    const snap = await getDocs(q)
+
+    return snap.docs
+      .map((item) => docToListing(item.id, item.data()))
+      .filter(
+        (item): item is Listing => item !== null,
+      )
+  } catch (error) {
+    throw toListingError(error)
+  }
+}
+
+// ── CREATE ─────────────────────────────────────────────────────
+
+export async function createListing(
+  input: CreateListingInput,
+  images: ImageToUpload[],
+  onProgress?: (overallPercent: number) => void,
+): Promise<Listing> {
+  requireId(input.userId, 'użytkownik')
+  validateFields(input)
+
+  if (
+    images.length < 1 ||
+    images.length > MAX_LISTING_IMAGES
+  ) {
+    throw new Error(
+      'Ogłoszenie musi zawierać od 1 do 10 zdjęć.',
+    )
+  }
+
+  const db = getFirebaseDb()
+
+  const listingRef = doc(
+    collection(db, LISTINGS_COLLECTION),
+  )
+
+  const listingId = listingRef.id
+  const uploadedImages: ListingImage[] = []
+  const uploadedPaths: string[] = []
+
+  try {
+    for (let i = 0; i < images.length; i++) {
+      const imageProgress: UploadProgress = (percent) => {
+        onProgress?.(
+          Math.min(
+            99,
+            Math.round(
+              ((i + percent / 100) / images.length) * 100,
+            ),
+          ),
+        )
+      }
+
+      const result = await uploadListingImage(
+        input.userId,
+        listingId,
+        images[i].processed,
+        imageProgress,
+      )
+
+      uploadedImages.push(result.image)
+
+      uploadedPaths.push(
+        result.image.path,
+        result.image.thumbPath,
+      )
+    }
+  } catch (error) {
+    return cleanupUploadedPaths(
+      uploadedPaths,
+      error,
+    )
+  }
+
+  const firestoreData: Record<string, unknown> = {
+    userId: input.userId,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    price: input.price,
+    category: input.category,
+    condition: input.condition,
+    images: uploadedImages,
+    isSold: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }
+
+  if (input.category === 'fashion') {
+    firestoreData.subcategory = input.subcategory
+
+    if (input.size?.trim()) {
+      firestoreData.size = input.size.trim()
+    }
+  }
+
+  try {
+    await setDoc(listingRef, firestoreData)
+  } catch (error) {
+    return cleanupUploadedPaths(
+      uploadedPaths,
+      error,
+    )
+  }
+
+  onProgress?.(100)
+
+  const now = new Date().toISOString()
+
+  return {
+    id: listingId,
+    userId: input.userId,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    price: input.price,
+    category: input.category as Listing['category'],
+    condition: input.condition as Listing['condition'],
+    ...(
+      input.category === 'fashion' &&
+      input.subcategory
+        ? {
+            subcategory:
+              input.subcategory as Listing['subcategory'],
+          }
+        : {}
+    ),
+    ...(
+      input.category === 'fashion' &&
+      input.size?.trim()
+        ? {
+            size: input.size.trim(),
+          }
+        : {}
+    ),
+    images: uploadedImages,
+    isSold: false,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+// ── UPDATE ─────────────────────────────────────────────────────
+
+export async function updateListing(
+  id: string,
+  input: Omit<CreateListingInput, 'userId'>,
+  imageChanges: ImageChanges,
+  onProgress?: (overallPercent: number) => void,
+): Promise<Listing> {
+  requireId(id, 'ogłoszenie')
+  validateFields(input)
+
+  const db = getFirebaseDb()
+  const listingRef = doc(db, LISTINGS_COLLECTION, id)
+
+  let existingSnap
+
+  try {
+    existingSnap = await getDoc(listingRef)
+  } catch (error) {
+    throw toListingError(error)
+  }
+
+  if (!existingSnap.exists()) {
+    throw toListingError({
+      code: 'not-found',
+    })
+  }
+
+  const existing = docToListing(
+    existingSnap.id,
+    existingSnap.data(),
+  )
+
+  if (!existing) {
+    throw new Error(
+      'Nieprawidłowe dane ogłoszenia w Firestore.',
+    )
+  }
+
+  validateImageChanges(
+    existing.images,
+    imageChanges,
+    existing.userId,
+    id,
+  )
+
+  const imageCount =
+    imageChanges.kept.length +
+    imageChanges.added.length
+
+  if (
+    imageCount < 1 ||
+    imageCount > MAX_LISTING_IMAGES
+  ) {
+    throw new Error(
+      'Ogłoszenie musi zawierać od 1 do 10 zdjęć.',
+    )
+  }
+
+  const uploadedImages: ListingImage[] = []
+  const uploadedPaths: string[] = []
+
+  try {
+    for (
+      let i = 0;
+      i < imageChanges.added.length;
+      i++
+    ) {
+      const imageProgress: UploadProgress = (percent) => {
+        onProgress?.(
+          Math.min(
+            99,
+            Math.round(
+              (
+                (i + percent / 100) /
+                imageChanges.added.length
+              ) * 100,
+            ),
+          ),
+        )
+      }
+
+      const result = await uploadListingImage(
+        existing.userId,
+        id,
+        imageChanges.added[i].processed,
+        imageProgress,
+      )
+
+      uploadedImages.push(result.image)
+
+      uploadedPaths.push(
+        result.image.path,
+        result.image.thumbPath,
+      )
+    }
+  } catch (error) {
+    return cleanupUploadedPaths(
+      uploadedPaths,
+      error,
+    )
+  }
+
+  const allImages = [
+    ...imageChanges.kept,
+    ...uploadedImages,
+  ]
+
+  const updateData: Record<string, unknown> = {
+    title: input.title.trim(),
+    description: input.description.trim(),
+    price: input.price,
+    category: input.category,
+    condition: input.condition,
+    images: allImages,
+    updatedAt: serverTimestamp(),
+    subcategory:
+      input.category === 'fashion'
+        ? input.subcategory
+        : deleteField(),
+    size:
+      input.category === 'fashion' &&
+      input.size?.trim()
+        ? input.size.trim()
+        : deleteField(),
+  }
+
+  try {
+    await updateDoc(listingRef, updateData)
+  } catch (error) {
+    return cleanupUploadedPaths(
+      uploadedPaths,
+      error,
+    )
+  }
+
+  if (imageChanges.removed.length > 0) {
+    try {
+      await deleteWithRetries(
+        imageChanges.removed,
+      )
+    } catch (error) {
+      console.error(
+        'Ogłoszenie zaktualizowano, lecz nie usunięto starych zdjęć:',
+        error,
+      )
+    }
+  }
+
+  onProgress?.(100)
+
+  try {
+    const snap = await getDoc(listingRef)
+
+    if (snap.exists()) {
+      const listing = docToListing(
+        snap.id,
+        snap.data(),
+      )
+
+      if (listing) {
+        return listing
+      }
+    }
+  } catch (error) {
+    console.warn(
+      'Nie udało się odczytać zaktualizowanego ogłoszenia:',
+      error,
+    )
+  }
+
+  return {
+    ...existing,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    price: input.price,
+    category: input.category as Listing['category'],
+    condition: input.condition as Listing['condition'],
+    subcategory:
+      input.category === 'fashion'
+        ? input.subcategory as Listing['subcategory']
+        : undefined,
+    size:
+      input.category === 'fashion'
+        ? input.size?.trim() || undefined
+        : undefined,
+    images: allImages,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+// ── SOLD ───────────────────────────────────────────────────────
+
+export async function setListingSold(
+  id: string,
+  isSold: boolean,
+): Promise<void> {
+  requireId(id, 'ogłoszenie')
+
+  try {
+    const db = getFirebaseDb()
+
+    await updateDoc(
+      doc(db, LISTINGS_COLLECTION, id),
+      {
+        isSold,
+        updatedAt: serverTimestamp(),
+      },
+    )
+  } catch (error) {
+    throw toListingError(error)
+  }
+}
+
+// ── DELETE ─────────────────────────────────────────────────────
+export class ListingPartiallyDeletedError extends Error {
+  constructor(cause: unknown) {
+    super(
+      'Ogłoszenie zostało usunięte, ale nie udało się usunąć jego zdjęć.',
+      { cause },
+    )
+    this.name = 'ListingPartiallyDeletedError'
+  }
+}
+
+export async function deleteListing(
+  listing: Listing,
+): Promise<void> {
+  requireId(listing.id, 'ogłoszenie')
+  requireId(listing.userId, 'użytkownik')
+
+  for (const image of listing.images) {
+    validateImageBelongsToListing(
+      image,
+      listing.userId,
+      listing.id,
+    )
+  }
+
+  const db = getFirebaseDb()
+
+  try {
+    await deleteDoc(
+      doc(db, LISTINGS_COLLECTION, listing.id),
+    )
+  } catch (error) {
+    throw toListingError(error)
+  }
+
+  if (listing.images.length === 0) {
+    return
+  }
+
+  try {
+    await deleteWithRetries(
+      listing.images,
+    )
+  } catch (error) {
+    console.error(
+      'Usunięto dokument, ale zdjęcia pozostały w Storage:',
+      error,
+    )
+
+    throw new ListingPartiallyDeletedError(error)
+  }
 }
