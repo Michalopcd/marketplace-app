@@ -15,7 +15,8 @@ import {
 } from 'firebase/firestore'
 import { mockListings } from '../data/mockListings'
 import type { Listing, ListingImage } from '../types/listing'
-import { toListingError } from '../utils/listingErrors'
+import { ListingError, toListingError } from '../utils/listingErrors'
+import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../utils/storageErrors'
 import { getFirebaseDb } from './firebase'
 import {
   deleteListingFolder,
@@ -41,6 +42,22 @@ export async function getListings(
 const LISTINGS_COLLECTION = 'listings'
 const MAX_DELETE_RETRIES = 2
 const MAX_LISTING_IMAGES = 10
+
+/** Automatic re-tries of one image upload before giving up (plan 4.3, step 3). */
+export const MAX_UPLOAD_RETRIES = 2
+export const UPLOAD_RETRY_DELAY_MS = 500
+
+/**
+ * Storage errors worth another attempt. Permission, quota, cancellation and
+ * validation errors would fail the same way again, so they are not retried.
+ */
+const RETRYABLE_UPLOAD_CODES: ReadonlySet<string> = new Set([
+  'storage/retry-limit-exceeded',
+  'storage/invalid-checksum',
+  'storage/server-file-wrong-size',
+  'storage/unknown',
+  'unknown',
+])
 
 const CATEGORIES = [
   'fashion',
@@ -189,7 +206,6 @@ export interface CreateListingInput {
   condition: string
   subcategory?: string
   size?: string
-  location?: string
 }
 
 export interface ImageToUpload {
@@ -360,10 +376,8 @@ function validateImageChanges(
 
 async function cleanupUploadedPaths(
   paths: string[],
-  originalError: unknown,
+  listingError: Error,
 ): Promise<never> {
-  const listingError = toListingError(originalError)
-
   if (paths.length > 0) {
     try {
       await deleteListingImages(paths)
@@ -402,6 +416,127 @@ async function deleteWithRetries(
   }
 
   throw lastError
+}
+
+/**
+ * Publishing was cancelled by the user (or by leaving the page) before the
+ * document was saved. Not a failure: nothing was published.
+ */
+export class ListingCreationCancelledError extends Error {
+  /** True when some already uploaded files could not be removed. */
+  readonly cleanupFailed: boolean
+
+  constructor(cleanupFailed: boolean, cause?: unknown) {
+    super(
+      cleanupFailed
+        ? 'Publikacja została anulowana, ale nie udało się usunąć części przesłanych zdjęć.'
+        : 'Publikacja została anulowana.',
+      cause === undefined ? undefined : { cause },
+    )
+    this.name = 'ListingCreationCancelledError'
+    this.cleanupFailed = cleanupFailed
+  }
+}
+
+export function isListingCreationCancelled(
+  error: unknown,
+): error is ListingCreationCancelledError {
+  return error instanceof ListingCreationCancelledError
+}
+
+export interface CreateListingOptions {
+  /** Cancels publishing while images upload; ignored once the document save has started. */
+  signal?: AbortSignal
+  /** Called right before the document is saved: from then on publishing cannot be cancelled. */
+  onSaving?: () => void
+}
+
+async function cancelAfterCleanup(paths: string[]): Promise<never> {
+  let cleanupError: unknown
+
+  if (paths.length > 0) {
+    try {
+      await deleteListingImages(paths)
+    } catch (error) {
+      cleanupError = error
+      console.error(
+        'Nie udało się usunąć przesłanych zdjęć po anulowaniu publikacji:',
+        error,
+      )
+    }
+  }
+
+  throw new ListingCreationCancelledError(cleanupError !== undefined, cleanupError)
+}
+
+function isRetryableUpload(error: unknown): boolean {
+  return error instanceof StorageError && RETRYABLE_UPLOAD_CODES.has(error.code)
+}
+
+function waitUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+      return
+    }
+
+    const timer = setTimeout(done, ms)
+
+    function done() {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
+/**
+ * Uploads one image, re-trying transient Storage errors. Each attempt gets a
+ * new image id and removes its own partial files on failure, so re-tries
+ * leave nothing behind.
+ */
+async function uploadWithRetries(
+  userId: string,
+  listingId: string,
+  processed: ProcessedImage,
+  onProgress: UploadProgress,
+  signal?: AbortSignal,
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await uploadListingImage(userId, listingId, processed, onProgress, signal)
+    } catch (error) {
+      if (attempt >= MAX_UPLOAD_RETRIES || signal?.aborted || !isRetryableUpload(error)) {
+        throw error
+      }
+
+      await waitUnlessAborted(UPLOAD_RETRY_DELAY_MS * (attempt + 1), signal)
+
+      if (signal?.aborted) {
+        throw error
+      }
+    }
+  }
+}
+
+function uploadFailure(error: unknown, index: number, total: number): Error {
+  const reason = error instanceof Error ? error.message : STORAGE_ERROR_MESSAGES.unknown
+
+  return new Error(
+    `Nie udało się przesłać zdjęcia ${index + 1} z ${total}. ${reason}`,
+    { cause: error },
+  )
+}
+
+function saveFailure(error: unknown): ListingError {
+  const listingError = toListingError(error)
+
+  return new ListingError(
+    `Nie udało się zapisać ogłoszenia. ${listingError.message}`,
+    listingError.code,
+  )
 }
 
 // ── GET ────────────────────────────────────────────────────────
@@ -455,11 +590,21 @@ export async function getUserListings(
 
 // ── CREATE ─────────────────────────────────────────────────────
 
+/**
+ * Creates a listing (plan 4.3): images are uploaded one by one, the document
+ * is saved only after all of them succeed. On any failure or cancellation
+ * before the save, the files uploaded so far are removed (best effort).
+ *
+ * @throws ListingCreationCancelledError when `options.signal` aborts before the save.
+ */
 export async function createListing(
   input: CreateListingInput,
   images: ImageToUpload[],
   onProgress?: (overallPercent: number) => void,
+  options: CreateListingOptions = {},
 ): Promise<Listing> {
+  const { signal, onSaving } = options
+
   requireId(input.userId, 'użytkownik')
   validateFields(input)
 
@@ -482,39 +627,57 @@ export async function createListing(
   const uploadedImages: ListingImage[] = []
   const uploadedPaths: string[] = []
 
-  try {
-    for (let i = 0; i < images.length; i++) {
-      const imageProgress: UploadProgress = (percent) => {
-        onProgress?.(
-          Math.min(
-            99,
-            Math.round(
-              ((i + percent / 100) / images.length) * 100,
-            ),
-          ),
-        )
-      }
+  for (let i = 0; i < images.length; i++) {
+    if (signal?.aborted) {
+      return cancelAfterCleanup(uploadedPaths)
+    }
 
-      const result = await uploadListingImage(
+    const imageProgress: UploadProgress = (percent) => {
+      onProgress?.(
+        Math.min(
+          99,
+          Math.round(
+            ((i + percent / 100) / images.length) * 100,
+          ),
+        ),
+      )
+    }
+
+    let result
+
+    try {
+      result = await uploadWithRetries(
         input.userId,
         listingId,
         images[i].processed,
         imageProgress,
+        signal,
       )
+    } catch (error) {
+      if (signal?.aborted || isCanceled(error)) {
+        return cancelAfterCleanup(uploadedPaths)
+      }
 
-      uploadedImages.push(result.image)
-
-      uploadedPaths.push(
-        result.image.path,
-        result.image.thumbPath,
+      return cleanupUploadedPaths(
+        uploadedPaths,
+        uploadFailure(error, i, images.length),
       )
     }
-  } catch (error) {
-    return cleanupUploadedPaths(
-      uploadedPaths,
-      error,
+
+    uploadedImages.push(result.image)
+
+    uploadedPaths.push(
+      result.image.path,
+      result.image.thumbPath,
     )
   }
+
+  // Last moment to cancel: once the save starts it runs to completion.
+  if (signal?.aborted) {
+    return cancelAfterCleanup(uploadedPaths)
+  }
+
+  onSaving?.()
 
   const firestoreData: Record<string, unknown> = {
     userId: input.userId,
@@ -542,7 +705,7 @@ export async function createListing(
   } catch (error) {
     return cleanupUploadedPaths(
       uploadedPaths,
-      error,
+      saveFailure(error),
     )
   }
 
@@ -681,7 +844,7 @@ export async function updateListing(
   } catch (error) {
     return cleanupUploadedPaths(
       uploadedPaths,
-      error,
+      toListingError(error),
     )
   }
 
@@ -714,7 +877,7 @@ export async function updateListing(
   } catch (error) {
     return cleanupUploadedPaths(
       uploadedPaths,
-      error,
+      toListingError(error),
     )
   }
 

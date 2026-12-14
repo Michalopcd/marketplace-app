@@ -44,7 +44,6 @@ const VALID_VALUES = {
   price: '149,99',
   category: 'electronics' as const,
   condition: 'good' as const,
-  location: 'Warszawa',
 }
 
 beforeEach(() => {
@@ -73,7 +72,12 @@ describe('ListingForm', () => {
     expect(screen.getByLabelText(/cena/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/kategoria/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/stan/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/lokalizacja/i)).toBeInTheDocument()
+  })
+
+  it('has no location field: location comes from the seller profile (D6)', () => {
+    render(<ListingForm onSubmit={vi.fn()} />)
+    expect(screen.queryByLabelText(/lokalizacja/i)).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/warszawa/i)).not.toBeInTheDocument()
   })
 
   it('renders submit button', () => {
@@ -266,14 +270,14 @@ describe('ListingForm', () => {
     })
   })
 
-  it('normalizes location as undefined when empty', async () => {
+  it('submits values without a location key', async () => {
     const onSubmit = vi.fn()
 
     render(
       <ListingForm
         onSubmit={onSubmit}
         initialImages={[createMockImage()]}
-        initialValues={{ ...VALID_VALUES, location: '' }}
+        initialValues={VALID_VALUES}
       />,
     )
 
@@ -284,7 +288,7 @@ describe('ListingForm', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1)
       const data: ListingFormData = onSubmit.mock.calls[0][0]
-      expect(data.values.location).toBeUndefined()
+      expect(data.values).not.toHaveProperty('location')
     })
   })
 
@@ -322,28 +326,6 @@ describe('ListingForm', () => {
     await waitFor(() => {
       const subcategorySelect = screen.getByLabelText('Podkategoria') as HTMLSelectElement
       expect(subcategorySelect.value).toBe('')
-    })
-  })
-
-  it('normalizes whitespace-only location to undefined on submit', async () => {
-    const onSubmit = vi.fn()
-
-    render(
-      <ListingForm
-        onSubmit={onSubmit}
-        initialImages={[createMockImage()]}
-        initialValues={{ ...VALID_VALUES, location: '   ' }}
-      />,
-    )
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /opublikuj/i }))
-    })
-
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledTimes(1)
-      const data: ListingFormData = onSubmit.mock.calls[0][0]
-      expect(data.values.location).toBeUndefined()
     })
   })
 })

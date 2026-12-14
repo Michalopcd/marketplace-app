@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { createMemoryRouter, data, Link, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -325,6 +325,73 @@ describe('account routes (Issue #25)', () => {
     expect(router.state.location.pathname).toBe('/')
     expect(visited).not.toContain('/auth/login')
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Zaloguj się' })).toBeInTheDocument()
+  })
+})
+
+describe('create listing route (Issue #39)', () => {
+  const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
+
+  function restoreSession(user: AuthUser) {
+    vi.mocked(subscribeToAuthChanges).mockImplementationOnce((callback) => {
+      callback(user)
+      return () => {}
+    })
+  }
+
+  it('loads /listing/create on demand, outside the main bundle', () => {
+    const protectedRoute = (routes[0].children ?? []).find(
+      (child) => !child.path && child.children,
+    )
+    const createRoute = protectedRoute?.children?.find(
+      (child) => child.path === 'listing/create',
+    )
+    expect(createRoute?.lazy).toBeDefined()
+    expect(createRoute?.element).toBeUndefined()
+  })
+
+  it('sends a guest from /listing/create to LOGIN', async () => {
+    const router = renderAt('/listing/create')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/auth/login')
+  })
+
+  // Vitest runs without the Firestore emulator, so the lazy page renders its
+  // "unavailable" notice; the form itself is covered in CreateListing.test.tsx.
+  it('keeps a restored session on /listing/create and renders the lazy page', async () => {
+    restoreSession(anna)
+    const router = renderAt('/listing/create')
+
+    expect(
+      await screen.findByText('Dodawanie ogłoszeń jest teraz niedostępne', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/listing/create')
+    expect(router.state.historyAction).toBe('POP')
+  })
+
+  it('redirects guest to login and returns to /listing/create after signing in', async () => {
+    vi.mocked(login).mockResolvedValue(anna)
+    const router = renderAt('/listing/create')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/auth/login')
+
+    fireEvent.input(screen.getByLabelText('E-mail'), { target: { value: 'anna@example.com' } })
+    fireEvent.input(screen.getByLabelText('Hasło'), { target: { value: 'Secret123!' } })
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('form'))
+    })
+
+    await waitFor(
+      () => {
+        expect(router.state.location.pathname).toBe('/listing/create')
+      },
+      { timeout: 5000 },
+    )
   })
 })
 

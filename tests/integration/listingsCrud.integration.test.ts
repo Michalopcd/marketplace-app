@@ -1,4 +1,11 @@
-
+/**
+ * Listings CRUD (Issue #37) against the local Auth and Firestore emulators
+ * (project demo-now-marketplace). Storage is mocked here.
+ *
+ * Non-destructive: the emulators are shared with manual testing, so no test
+ * clears Firestore. Every test signs up its own accounts, and `afterEach`
+ * removes only the listings, profiles and accounts of those accounts.
+ */
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
 import {
   connectAuthEmulator,
@@ -30,6 +37,7 @@ import {
 } from 'vitest'
 import type { ListingImage } from '../../src/types/listing'
 import type { UploadListingImageResult } from '../../src/services/storageService'
+import { deleteTestUsersData, listingIdsOf, PROJECT_ID } from './emulatorAdmin'
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
@@ -66,19 +74,34 @@ import {
   uploadListingImage,
 } from '../../src/services/storageService'
 
-const PROJECT_ID = 'demo-now-marketplace'
 const RUN_ID = crypto.randomUUID().slice(0, 8)
+const PASSWORD = 'Test123456!'
 
 let app: FirebaseApp
 let db: Firestore
 let auth: Auth
 
-const OWNER_EMAIL = `owner-${RUN_ID}@test.integration`
-const OTHER_EMAIL = `other-${RUN_ID}@test.integration`
-const PASSWORD = 'Test123456!'
+interface TestUser {
+  uid: string
+  email: string
+}
 
-let ownerUid: string
-let otherUid: string
+/** Accounts made by the running test; `afterEach` removes their data. */
+let testUsers: TestUser[] = []
+
+/** Signs up a fresh account for this test only and leaves it signed in. */
+async function newUser(label: string): Promise<TestUser> {
+  const email = `${label}-${RUN_ID}-${crypto.randomUUID().slice(0, 8)}@test.integration`
+  const credential = await createUserWithEmailAndPassword(auth, email, PASSWORD)
+  const user = { uid: credential.user.uid, email }
+  testUsers.push(user)
+  return user
+}
+
+async function signInAs(user: TestUser): Promise<void> {
+  await signOut(auth)
+  await signInWithEmailAndPassword(auth, user.email, PASSWORD)
+}
 
 function makeImage(
   userId: string,
@@ -155,14 +178,14 @@ async function createUserProfile(uid: string): Promise<void> {
   })
 }
 
-async function clearFirestore(): Promise<void> {
-  await fetch(
-    `http://127.0.0.1:8080/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
-    { method: 'DELETE' },
-  )
+/** A signed-in owner with a public profile: the usual starting point. */
+async function ownerWithProfile(): Promise<TestUser> {
+  const owner = await newUser('owner')
+  await createUserProfile(owner.uid)
+  return owner
 }
 
-beforeAll(async () => {
+beforeAll(() => {
   app = initializeApp(
     {
       apiKey: 'fake-api-key',
@@ -180,26 +203,6 @@ beforeAll(async () => {
   })
 
   vi.mocked(getFirebaseDb).mockReturnValue(db)
-
-  const ownerCred = await createUserWithEmailAndPassword(
-    auth,
-    OWNER_EMAIL,
-    PASSWORD,
-  )
-
-  ownerUid = ownerCred.user.uid
-
-  await signOut(auth)
-
-  const otherCred = await createUserWithEmailAndPassword(
-    auth,
-    OTHER_EMAIL,
-    PASSWORD,
-  )
-
-  otherUid = otherCred.user.uid
-
-  await signOut(auth)
 })
 
 afterAll(async () => {
@@ -207,8 +210,8 @@ afterAll(async () => {
   await deleteApp(app)
 })
 
-beforeEach(async () => {
-  await clearFirestore()
+beforeEach(() => {
+  testUsers = []
 
   vi.mocked(uploadListingImage).mockReset()
   vi.mocked(deleteListingFolder).mockReset().mockResolvedValue(undefined)
@@ -217,24 +220,24 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await signOut(auth).catch(() => {})
+  await deleteTestUsersData(testUsers.map((user) => user.uid))
 })
 
 // ── CREATE ────────────────────────────────────────────────────
 
 describe('createListing', () => {
   it('creates a listing for authenticated user with profile', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
 
     setupUploadMock()
 
     const result = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
     expect(result.id).toBeDefined()
-    expect(result.userId).toBe(ownerUid)
+    expect(result.userId).toBe(owner.uid)
     expect(result.title).toBe('Integration Test Listing')
     expect(result.price).toBe(49.99)
     expect(result.isSold).toBe(false)
@@ -243,30 +246,34 @@ describe('createListing', () => {
     const snap = await getDoc(doc(db, 'listings', result.id))
 
     expect(snap.exists()).toBe(true)
-    expect(snap.data()?.userId).toBe(ownerUid)
+    expect(snap.data()?.userId).toBe(owner.uid)
     expect(snap.data()?.title).toBe('Integration Test Listing')
   })
 
   it('rejects creation by unauthenticated user', async () => {
+    const owner = await ownerWithProfile()
+    await signOut(auth)
+
     setupUploadMock()
 
     await expect(
-      createListing(validInput(ownerUid), [dummyImage()]),
+      createListing(validInput(owner.uid), [dummyImage()]),
     ).rejects.toThrow()
   })
 
   it('rejects creation without user profile', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
+    const owner = await newUser('owner')
 
     setupUploadMock()
 
     await expect(
-      createListing(validInput(ownerUid), [dummyImage()]),
+      createListing(validInput(owner.uid), [dummyImage()]),
     ).rejects.toThrow()
   })
 
   it('cleans up uploaded images after Firestore write failure', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
+    // No profile: the Firestore Rules reject the document after the upload.
+    const owner = await newUser('owner')
 
     const capturedPaths: string[] = []
 
@@ -284,7 +291,7 @@ describe('createListing', () => {
     )
 
     await expect(
-      createListing(validInput(ownerUid), [dummyImage()]),
+      createListing(validInput(owner.uid), [dummyImage()]),
     ).rejects.toThrow()
 
     expect(vi.mocked(deleteListingImages)).toHaveBeenCalledWith(
@@ -297,12 +304,11 @@ describe('createListing', () => {
 
 describe('getListing', () => {
   it('reads an existing listing', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -313,11 +319,11 @@ describe('getListing', () => {
     expect(fetched).not.toBeNull()
     expect(fetched!.id).toBe(created.id)
     expect(fetched!.title).toBe('Integration Test Listing')
-    expect(fetched!.userId).toBe(ownerUid)
+    expect(fetched!.userId).toBe(owner.uid)
   })
 
   it('returns null for nonexistent listing', async () => {
-    const result = await getListing('nonexistent-listing-id')
+    const result = await getListing(`missing-${RUN_ID}-${crypto.randomUUID().slice(0, 8)}`)
 
     expect(result).toBeNull()
   })
@@ -327,31 +333,29 @@ describe('getListing', () => {
 
 describe('getUserListings', () => {
   it('returns only listings for the given user', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
-    await createListing(validInput(ownerUid), [dummyImage()])
+    await createListing(validInput(owner.uid), [dummyImage()])
     await createListing(
-      { ...validInput(ownerUid), title: 'Second listing title' },
+      { ...validInput(owner.uid), title: 'Second listing title' },
       [dummyImage()],
     )
 
-    await signOut(auth)
-    await signInWithEmailAndPassword(auth, OTHER_EMAIL, PASSWORD)
-    await createUserProfile(otherUid)
+    const other = await newUser('other')
+    await createUserProfile(other.uid)
     setupUploadMock()
 
-    await createListing(validInput(otherUid), [dummyImage()])
+    await createListing(validInput(other.uid), [dummyImage()])
 
-    const ownerListings = await getUserListings(ownerUid)
-    const otherListings = await getUserListings(otherUid)
+    const ownerListings = await getUserListings(owner.uid)
+    const otherListings = await getUserListings(other.uid)
 
     expect(ownerListings).toHaveLength(2)
     expect(otherListings).toHaveLength(1)
 
     for (const listing of ownerListings) {
-      expect(listing.userId).toBe(ownerUid)
+      expect(listing.userId).toBe(owner.uid)
     }
   })
 })
@@ -360,12 +364,11 @@ describe('getUserListings', () => {
 
 describe('updateListing', () => {
   it('updates own listing', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -393,17 +396,15 @@ describe('updateListing', () => {
   })
 
   it('rejects update of another user listing', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
-    await signOut(auth)
-    await signInWithEmailAndPassword(auth, OTHER_EMAIL, PASSWORD)
+    await newUser('other')
 
     const changes: ImageChanges = {
       kept: created.images,
@@ -435,12 +436,11 @@ describe('updateListing', () => {
 
 describe('setListingSold', () => {
   it('marks listing as sold', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -454,12 +454,11 @@ describe('setListingSold', () => {
   })
 
   it('restores listing to available', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -476,12 +475,11 @@ describe('setListingSold', () => {
 
 describe('deleteListing', () => {
   it('deletes own listing', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -493,22 +491,19 @@ describe('deleteListing', () => {
   })
 
   it('rejects deletion of another user listing', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
-    await signOut(auth)
-    await signInWithEmailAndPassword(auth, OTHER_EMAIL, PASSWORD)
+    await newUser('other')
 
     await expect(deleteListing(created)).rejects.toThrow()
 
-    await signOut(auth)
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
+    await signInAs(owner)
 
     const snap = await getDoc(doc(db, 'listings', created.id))
 
@@ -516,12 +511,11 @@ describe('deleteListing', () => {
   })
 
   it('handles partial deletion (storage failure after doc delete)', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const created = await createListing(
-      validInput(ownerUid),
+      validInput(owner.uid),
       [dummyImage()],
     )
 
@@ -543,61 +537,56 @@ describe('deleteListing', () => {
 
 describe('validation consistency with Firestore rules', () => {
   it('rejects listing with title too short', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     await expect(
       createListing(
-        { ...validInput(ownerUid), title: 'AB' },
+        { ...validInput(owner.uid), title: 'AB' },
         [dummyImage()],
       ),
     ).rejects.toThrow(/tytuł/i)
   })
 
   it('rejects listing with description too short', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     await expect(
       createListing(
-        { ...validInput(ownerUid), description: 'Too short' },
+        { ...validInput(owner.uid), description: 'Too short' },
         [dummyImage()],
       ),
     ).rejects.toThrow(/opis/i)
   })
 
   it('rejects listing with invalid price', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     await expect(
       createListing(
-        { ...validInput(ownerUid), price: 0 },
+        { ...validInput(owner.uid), price: 0 },
         [dummyImage()],
       ),
     ).rejects.toThrow(/cena/i)
   })
 
   it('rejects listing with no images', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
 
     await expect(
-      createListing(validInput(ownerUid), []),
+      createListing(validInput(owner.uid), []),
     ).rejects.toThrow(/zdjęć/i)
   })
 
   it('accepts fashion listing with valid subcategory and size', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     const result = await createListing(
       {
-        ...validInput(ownerUid),
+        ...validInput(owner.uid),
         category: 'fashion',
         subcategory: 'women',
         size: 'M',
@@ -616,15 +605,32 @@ describe('validation consistency with Firestore rules', () => {
   })
 
   it('rejects fashion listing without subcategory', async () => {
-    await signInWithEmailAndPassword(auth, OWNER_EMAIL, PASSWORD)
-    await createUserProfile(ownerUid)
+    const owner = await ownerWithProfile()
     setupUploadMock()
 
     await expect(
       createListing(
-        { ...validInput(ownerUid), category: 'fashion' },
+        { ...validInput(owner.uid), category: 'fashion' },
         [dummyImage()],
       ),
     ).rejects.toThrow(/podkategori/i)
+  })
+})
+
+// ── CLEAN-UP SCOPE ────────────────────────────────────────────
+
+describe('clean-up scope', () => {
+  it('removes the listings of the accounts the test created', async () => {
+    const owner = await ownerWithProfile()
+    setupUploadMock()
+
+    const created = await createListing(validInput(owner.uid), [dummyImage()])
+
+    expect(await listingIdsOf(owner.uid)).toEqual([created.id])
+
+    await deleteTestUsersData([owner.uid])
+    testUsers = []
+
+    expect(await listingIdsOf(owner.uid)).toEqual([])
   })
 })

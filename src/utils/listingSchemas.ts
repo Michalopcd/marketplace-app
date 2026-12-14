@@ -67,13 +67,6 @@ export const listingFormSchema = z
       .string()
       .optional()
       .transform(normalizeOptionalString),
-    location: z
-      .string()
-      .trim()
-      .max(LISTING_LIMITS.LOCATION_MAX, M.locationMax)
-      .optional()
-      .or(z.literal(''))
-      .transform(normalizeOptionalString),
   })
   .superRefine((data, ctx) => {
     if (data.category === 'fashion') {

@@ -10,7 +10,6 @@ function validInput(overrides: Record<string, unknown> = {}) {
     condition: 'good',
     subcategory: 'women',
     size: 'M',
-    location: 'Warszawa',
     ...overrides,
   }
 }
@@ -253,23 +252,13 @@ describe('listingFormSchema', () => {
     })
   })
 
-  describe('location', () => {
-    it('accepts valid location', () => {
-      expectSuccess(validInput({ location: 'Kraków' }))
-    })
-
-    it('accepts empty location', () => {
-      expectSuccess(validInput({ location: '' }))
-    })
-
-    it('accepts missing location', () => {
-      const input = validInput()
-      delete (input as Record<string, unknown>).location
-      expectSuccess(input)
-    })
-
-    it('rejects location over 60 characters', () => {
-      expectError(validInput({ location: 'a'.repeat(61) }), 'location')
+  describe('location (not a listing field, D6)', () => {
+    it('drops a location value from the output instead of passing it on', () => {
+      const result = listingFormSchema.safeParse(validInput({ location: 'Kraków' }))
+      expect(result.success).toBe(true)
+      if (result.success) {
+        expect(result.data).not.toHaveProperty('location')
+      }
     })
   })
 
@@ -294,22 +283,6 @@ describe('listingFormSchema', () => {
       }
     })
 
-    it('normalizes empty location to undefined', () => {
-      const result = listingFormSchema.safeParse(validInput({ location: '' }))
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data.location).toBeUndefined()
-      }
-    })
-
-    it('normalizes whitespace-only location to undefined', () => {
-      const result = listingFormSchema.safeParse(validInput({ location: '   ' }))
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data.location).toBeUndefined()
-      }
-    })
-
     it('normalizes empty subcategory to undefined for non-fashion', () => {
       const result = listingFormSchema.safeParse(
         validInput({ category: 'electronics', subcategory: '', size: '' }),
@@ -318,14 +291,6 @@ describe('listingFormSchema', () => {
       if (result.success) {
         expect(result.data.subcategory).toBeUndefined()
         expect(result.data.size).toBeUndefined()
-      }
-    })
-
-    it('preserves valid location value', () => {
-      const result = listingFormSchema.safeParse(validInput({ location: '  Kraków  ' }))
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data.location).toBe('Kraków')
       }
     })
   })

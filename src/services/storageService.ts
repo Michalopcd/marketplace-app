@@ -10,6 +10,8 @@ import type { ListingImage } from '../types/listing'
 import { MAX_OUTPUT_FILE_SIZE } from '../utils/imageSize'
 import {
   isObjectNotFound,
+  StorageError,
+  STORAGE_ERROR_MESSAGES,
   toStorageError,
 } from '../utils/storageErrors'
 import { getFirebaseStorage } from './firebase'
@@ -95,12 +97,21 @@ function validateProcessedImage(
   }
 }
 
+function canceledError(): StorageError {
+  return new StorageError(STORAGE_ERROR_MESSAGES.canceled, 'storage/canceled')
+}
+
 function uploadBlob(
   path: string,
   blob: Blob,
   contentType: string,
   onProgress?: UploadProgress,
+  signal?: AbortSignal,
 ): Promise<{ downloadUrl: string; task: UploadTask }> {
+  if (signal?.aborted) {
+    return Promise.reject(canceledError())
+  }
+
   const storage = getFirebaseStorage()
   const storageRef = ref(storage, path)
 
@@ -109,7 +120,15 @@ function uploadBlob(
     cacheControl: 'public, max-age=31536000',
   })
 
-  return new Promise((resolve, reject) => {
+  // Aborting cancels the running task; the SDK then reports `storage/canceled`
+  // through the error callback below.
+  const cancelTask = () => {
+    task.cancel()
+  }
+
+  signal?.addEventListener('abort', cancelTask, { once: true })
+
+  return new Promise<{ downloadUrl: string; task: UploadTask }>((resolve, reject) => {
     task.on(
       'state_changed',
       (snapshot) => {
@@ -136,6 +155,8 @@ function uploadBlob(
         }
       },
     )
+  }).finally(() => {
+    signal?.removeEventListener('abort', cancelTask)
   })
 }
 
@@ -209,12 +230,16 @@ async function throwAfterCleanup(
 /**
  * Przesyła zdjęcie główne i miniaturkę.
  * Postęp jest liczony na podstawie łącznej liczby bajtów.
+ *
+ * `signal` przerywa trwający upload (`storage/canceled`); pliki tego zdjęcia,
+ * które zdążyły trafić do Storage, są wtedy usuwane jak przy każdym błędzie.
  */
 export async function uploadListingImage(
   uid: string,
   listingId: string,
   processed: ProcessedImage,
   onProgress?: UploadProgress,
+  signal?: AbortSignal,
 ): Promise<UploadListingImageResult> {
   validateId(uid, 'uid')
   validateId(listingId, 'listingId')
@@ -278,6 +303,7 @@ export async function uploadListingImage(
         mainTransferred = (percent / 100) * mainSize
         reportProgress()
       },
+      signal,
     )
   } catch (error) {
     // Próba sprzątania obejmuje również przypadek,
@@ -299,6 +325,7 @@ export async function uploadListingImage(
         thumbTransferred = (percent / 100) * thumbSize
         reportProgress()
       },
+      signal,
     )
   } catch (error) {
     // Usuwamy obydwa pliki. Miniaturka również mogła

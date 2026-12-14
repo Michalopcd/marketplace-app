@@ -74,6 +74,8 @@ function setupMockUploadTask(
 
       complete()
     }),
+    // Like the SDK: cancelling a finished task does nothing.
+    cancel: vi.fn(() => false),
     snapshot: {
       ref: {
         fullPath: 'test-path',
@@ -136,6 +138,90 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+/** An upload task that never finishes by itself: `cancel()` reports `storage/canceled`. */
+function setupPendingUploadTask() {
+  let fail: ((error: { code: string }) => void) | null = null
+
+  const task = {
+    on: vi.fn((
+      _event: string,
+      _progress: unknown,
+      error: (error: { code: string }) => void,
+    ) => {
+      fail = error
+    }),
+    cancel: vi.fn(() => {
+      fail?.({ code: 'storage/canceled' })
+      return true
+    }),
+    snapshot: { ref: { fullPath: 'test-path' } },
+  }
+
+  mockUploadBytesResumable.mockReturnValueOnce(task as never)
+
+  return task
+}
+
+describe('uploadListingImage cancellation', () => {
+  it('cancels the running upload task on abort and removes its file', async () => {
+    const task = setupPendingUploadTask()
+    const controller = new AbortController()
+
+    const { uploadListingImage } = await loadStorageService()
+
+    const upload = uploadListingImage(
+      UID,
+      LISTING_ID,
+      makeProcessedImage(),
+      undefined,
+      controller.signal,
+    )
+
+    await vi.waitFor(() => expect(task.on).toHaveBeenCalled())
+    controller.abort()
+
+    await expect(upload).rejects.toMatchObject({ code: 'storage/canceled' })
+    expect(task.cancel).toHaveBeenCalledTimes(1)
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      expect.objectContaining({ fullPath: MAIN_PATH }),
+    )
+  })
+
+  it('does not start the thumbnail upload after an abort and removes the main file', async () => {
+    const controller = new AbortController()
+    setupMockUploadTask('https://storage.test/main.webp')
+    mockGetDownloadURL.mockReset()
+    mockGetDownloadURL.mockImplementationOnce(async () => {
+      controller.abort()
+      return 'https://storage.test/main.webp'
+    })
+
+    const { uploadListingImage } = await loadStorageService()
+
+    await expect(
+      uploadListingImage(UID, LISTING_ID, makeProcessedImage(), undefined, controller.signal),
+    ).rejects.toMatchObject({ code: 'storage/canceled' })
+
+    expect(mockUploadBytesResumable).toHaveBeenCalledTimes(1)
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      expect.objectContaining({ fullPath: MAIN_PATH }),
+    )
+  })
+
+  it('does not upload anything when the signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    const { uploadListingImage } = await loadStorageService()
+
+    await expect(
+      uploadListingImage(UID, LISTING_ID, makeProcessedImage(), undefined, controller.signal),
+    ).rejects.toMatchObject({ code: 'storage/canceled' })
+
+    expect(mockUploadBytesResumable).not.toHaveBeenCalled()
+  })
 })
 
 describe('uploadListingImage', () => {
