@@ -13,7 +13,7 @@ describe('useListingForm', () => {
       subcategory: '',
       size: '',
     })
-    
+
   })
 
   it('initializes with provided values', () => {

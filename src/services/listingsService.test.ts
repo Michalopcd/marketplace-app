@@ -1,5 +1,5 @@
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import type { Listing, ListingImage } from '../types/listing'
 import {
@@ -8,11 +8,16 @@ import {
   getListing,
   getListings,
   getUserListings,
+  isListingCreationCancelled,
+  ListingCreationCancelledError,
+  MAX_UPLOAD_RETRIES,
   setListingSold,
+  UPLOAD_RETRY_DELAY_MS,
   updateListing,
   type CreateListingInput,
   type ImageChanges,
 } from './listingsService'
+import { StorageError } from '../utils/storageErrors'
 
 // ── Firebase mocks ─────────────────────────────────────────────
 
@@ -419,6 +424,186 @@ describe('createListing', () => {
 
     expect(data.subcategory).toBe('women')
     expect(data.size).toBe('M')
+  })
+
+  it('names the failed image and keeps the Storage reason in the error', async () => {
+    mockedUpload
+      .mockResolvedValueOnce({ image: MOCK_IMAGE, mainTask: {} as never, thumbTask: {} as never })
+      .mockRejectedValueOnce(new StorageError('Brak uprawnień do tej operacji.', 'storage/unauthorized'))
+
+    await expect(
+      createListing(input, [{ processed }, { processed }]),
+    ).rejects.toThrow('Nie udało się przesłać zdjęcia 2 z 2. Brak uprawnień do tej operacji.')
+
+    // Permission errors are not re-tried.
+    expect(mockedUpload).toHaveBeenCalledTimes(2)
+  })
+
+  it('says the save failed when setDoc fails', async () => {
+    mockedSetDoc.mockRejectedValueOnce({ code: 'permission-denied' })
+
+    await expect(createListing(input, [{ processed }])).rejects.toThrow(
+      'Nie udało się zapisać ogłoszenia. Brak uprawnień do tej operacji.',
+    )
+  })
+
+  describe('automatic upload re-tries', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it(`re-tries a transient Storage error up to ${MAX_UPLOAD_RETRIES} times`, async () => {
+      const transient = new StorageError('Coś poszło nie tak.', 'storage/unknown')
+      mockedUpload
+        .mockRejectedValueOnce(transient)
+        .mockRejectedValueOnce(transient)
+
+      const result = createListing(input, [{ processed }])
+      await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS * 3)
+
+      await expect(result).resolves.toMatchObject({ images: [MOCK_IMAGE] })
+      expect(mockedUpload).toHaveBeenCalledTimes(MAX_UPLOAD_RETRIES + 1)
+      expect(mockedSetDoc).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives up after the re-tries and removes the images uploaded before', async () => {
+      const transient = new StorageError('Coś poszło nie tak.', 'storage/unknown')
+      mockedUpload
+        .mockResolvedValueOnce({ image: MOCK_IMAGE, mainTask: {} as never, thumbTask: {} as never })
+        .mockRejectedValue(transient)
+
+      const result = createListing(input, [{ processed }, { processed }])
+      const assertion = expect(result).rejects.toThrow('Nie udało się przesłać zdjęcia 2 z 2.')
+      await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS * 3)
+      await assertion
+
+      expect(mockedUpload).toHaveBeenCalledTimes(1 + MAX_UPLOAD_RETRIES + 1)
+      expect(mockedSetDoc).not.toHaveBeenCalled()
+      expect(mockedDeleteImages).toHaveBeenCalledWith([MOCK_IMAGE.path, MOCK_IMAGE.thumbPath])
+    })
+  })
+
+  describe('cancellation', () => {
+    const SECOND_IMAGE = makeImage('img-2')
+
+    it('uploads nothing when cancelled before it starts', async () => {
+      const controller = new AbortController()
+      controller.abort()
+
+      const result = createListing(input, [{ processed }], undefined, { signal: controller.signal })
+
+      await expect(result).rejects.toBeInstanceOf(ListingCreationCancelledError)
+      expect(mockedUpload).not.toHaveBeenCalled()
+      expect(mockedSetDoc).not.toHaveBeenCalled()
+      expect(mockedDeleteImages).not.toHaveBeenCalled()
+    })
+
+    it('stops mid-upload, removes the uploaded files and saves no document', async () => {
+      const controller = new AbortController()
+
+      mockedUpload
+        .mockResolvedValueOnce({ image: MOCK_IMAGE, mainTask: {} as never, thumbTask: {} as never })
+        // The second upload runs until the user cancels, then Storage reports it.
+        .mockImplementationOnce(
+          (_uid, _listingId, _processed, _onProgress, signal) =>
+            new Promise((_resolve, reject) => {
+              signal?.addEventListener('abort', () =>
+                reject(new StorageError('Przesyłanie zostało anulowane.', 'storage/canceled')),
+              )
+              controller.abort()
+            }),
+        )
+
+      const error = await createListing(
+        input,
+        [{ processed }, { processed }, { processed }],
+        undefined,
+        { signal: controller.signal },
+      ).catch((err: unknown) => err)
+
+      expect(isListingCreationCancelled(error)).toBe(true)
+      expect((error as ListingCreationCancelledError).cleanupFailed).toBe(false)
+      expect((error as Error).message).toBe('Publikacja została anulowana.')
+      expect(mockedUpload).toHaveBeenCalledTimes(2)
+      expect(mockedSetDoc).not.toHaveBeenCalled()
+      expect(mockedDeleteImages).toHaveBeenCalledWith([MOCK_IMAGE.path, MOCK_IMAGE.thumbPath])
+    })
+
+    it('cancels after the last upload but before the save', async () => {
+      const controller = new AbortController()
+
+      mockedUpload
+        .mockResolvedValueOnce({ image: MOCK_IMAGE, mainTask: {} as never, thumbTask: {} as never })
+        .mockImplementationOnce(async () => {
+          controller.abort()
+          return { image: SECOND_IMAGE, mainTask: {} as never, thumbTask: {} as never }
+        })
+
+      await expect(
+        createListing(input, [{ processed }, { processed }], undefined, { signal: controller.signal }),
+      ).rejects.toBeInstanceOf(ListingCreationCancelledError)
+
+      expect(mockedSetDoc).not.toHaveBeenCalled()
+      expect(mockedDeleteImages).toHaveBeenCalledWith([
+        MOCK_IMAGE.path,
+        MOCK_IMAGE.thumbPath,
+        SECOND_IMAGE.path,
+        SECOND_IMAGE.thumbPath,
+      ])
+    })
+
+    it('reports a failed cleanup instead of hiding it', async () => {
+      const controller = new AbortController()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      mockedDeleteImages.mockRejectedValueOnce(new Error('offline'))
+      mockedUpload.mockImplementationOnce(async () => {
+        controller.abort()
+        return { image: MOCK_IMAGE, mainTask: {} as never, thumbTask: {} as never }
+      })
+
+      const error = await createListing(input, [{ processed }], undefined, {
+        signal: controller.signal,
+      }).catch((err: unknown) => err)
+
+      expect(isListingCreationCancelled(error)).toBe(true)
+      expect((error as ListingCreationCancelledError).cleanupFailed).toBe(true)
+      expect((error as Error).message).toContain('nie udało się usunąć części przesłanych zdjęć')
+    })
+
+    it('cannot be cancelled once the save has started', async () => {
+      const controller = new AbortController()
+      const onSaving = vi.fn(() => controller.abort())
+
+      const listing = await createListing(input, [{ processed }], undefined, {
+        signal: controller.signal,
+        onSaving,
+      })
+
+      expect(onSaving).toHaveBeenCalledTimes(1)
+      expect(onSaving.mock.invocationCallOrder[0]).toBeLessThan(
+        mockedSetDoc.mock.invocationCallOrder[0],
+      )
+      expect(listing.images).toEqual([MOCK_IMAGE])
+      expect(mockedDeleteImages).not.toHaveBeenCalled()
+    })
+
+    it('does not re-try an upload that was cancelled', async () => {
+      const controller = new AbortController()
+      mockedUpload.mockImplementationOnce(async () => {
+        controller.abort()
+        throw new StorageError('Przesyłanie zostało anulowane.', 'storage/canceled')
+      })
+
+      await expect(
+        createListing(input, [{ processed }], undefined, { signal: controller.signal }),
+      ).rejects.toBeInstanceOf(ListingCreationCancelledError)
+
+      expect(mockedUpload).toHaveBeenCalledTimes(1)
+    })
   })
 })
 

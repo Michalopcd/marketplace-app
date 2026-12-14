@@ -7,11 +7,17 @@ import {
   type RulesTestEnvironment,
 } from './helpers'
 
-const PROJECT_ID = 'demo-rules-firestore'
+// A separate emulator project for every run: `clearFirestore()` empties only
+// this project, so it can never touch the app's data (demo-now-marketplace)
+// or another run's data.
+const PROJECT_ID = `demo-rules-firestore-${crypto.randomUUID().slice(0, 6)}`
 let env: RulesTestEnvironment
 
 beforeAll(async () => { env = await setupFirestoreEnv(PROJECT_ID) })
-afterAll(async () => { await env?.cleanup() })
+afterAll(async () => {
+  await env?.clearFirestore()
+  await env?.cleanup()
+})
 beforeEach(async () => { await env.clearFirestore() })
 
 // ── Factories ───────────────────────────────────────────────────────

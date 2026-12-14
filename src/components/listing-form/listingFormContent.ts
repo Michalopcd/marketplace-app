@@ -12,7 +12,6 @@ export const LISTING_FORM_CONTENT = {
     condition: 'Stan',
     subcategory: 'Podkategoria',
     size: 'Rozmiar',
-    location: 'Lokalizacja',
     images: 'Zdjęcia',
   },
 
@@ -24,7 +23,6 @@ export const LISTING_FORM_CONTENT = {
     condition: 'Wybierz stan',
     subcategory: 'Wybierz podkategorię',
     size: 'Wybierz rozmiar',
-    location: 'np. Warszawa',
   },
 
   hints: {
@@ -48,7 +46,6 @@ export const LISTING_FORM_CONTENT = {
     conditionRequired: 'Wybierz stan przedmiotu.',
     subcategoryRequired: 'Wybierz podkategorię dla Mody.',
     sizeInvalid: 'Wybrany rozmiar nie pasuje do podkategorii.',
-    locationMax: 'Lokalizacja może mieć maksymalnie 60 znaków.',
     imagesRequired: 'Dodaj co najmniej 1 zdjęcie.',
     imagesMax: 'Możesz dodać maksymalnie 10 zdjęć.',
   },

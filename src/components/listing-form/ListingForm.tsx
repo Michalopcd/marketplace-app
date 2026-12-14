@@ -98,7 +98,6 @@ export function ListingForm({
   const priceId = useId()
   const categoryId = useId()
   const conditionId = useId()
-  const locationId = useId()
 
   const {
     register,
@@ -326,24 +325,6 @@ export function ListingForm({
             subcategoryError={errors.subcategory?.message}
             sizeError={errors.size?.message}
           />
-
-          {/* Location */}
-          <FormFieldWrapper
-            label={C.labels.location}
-            htmlFor={locationId}
-            error={errors.location?.message}
-          >
-            <input
-              {...register('location')}
-              id={locationId}
-              type="text"
-              autoComplete="address-level2"
-              placeholder={C.placeholders.location}
-              aria-invalid={errors.location ? true : undefined}
-              aria-describedby={getDescribedBy(locationId, errors.location?.message)}
-              className={`${inputClasses} ${fieldBorder(errors.location?.message)}`}
-            />
-          </FormFieldWrapper>
 
           {/* Images */}
           <ImageUpload

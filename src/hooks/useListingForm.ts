@@ -11,7 +11,6 @@ const DEFAULT_VALUES: ListingFormInput = {
   condition: '' as ListingFormInput['condition'],
   subcategory: '',
   size: '',
-  location: '',
 }
 
 export interface UseListingFormOptions {
