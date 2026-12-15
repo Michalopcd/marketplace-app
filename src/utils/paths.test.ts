@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { isNavTargetActive, marketplacePath, PATHS, productPath } from './paths'
+import { editListingPath, isNavTargetActive, marketplacePath, PATHS, productPath } from './paths'
 
 describe('productPath', () => {
   it('builds the product details URL', () => {
@@ -8,6 +8,16 @@ describe('productPath', () => {
 
   it('encodes characters that are not safe in a path segment', () => {
     expect(productPath('a b/c')).toBe('/product/a%20b%2Fc')
+  })
+})
+
+describe('editListingPath', () => {
+  it('builds the edit listing URL', () => {
+    expect(editListingPath('abc123')).toBe('/listing/abc123/edit')
+  })
+
+  it('encodes characters that are not safe in a path segment', () => {
+    expect(editListingPath('a b/c')).toBe('/listing/a%20b%2Fc/edit')
   })
 })
 

@@ -46,6 +46,30 @@ function renderToggle() {
 }
 
 describe('useToggleSold', () => {
+  // E.g. an edit saved on the same page while the status request was running.
+  it('keeps changes stored while the request ran, changing only the status', async () => {
+    let finish!: () => void
+    mockedToggle.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+
+    const { result, store } = renderToggle()
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.execute(LISTING)
+    })
+    act(() => {
+      store.dispatch(listingUpserted({ ...LISTING, title: 'Tytuł zapisany w międzyczasie' }))
+    })
+    await act(async () => {
+      finish()
+      await pending
+    })
+
+    const stored = selectFirestoreListing(store.getState(), 'toggle-1')
+    expect(stored?.title).toBe('Tytuł zapisany w międzyczasie')
+    expect(stored?.isSold).toBe(true)
+  })
+
   it('toggles isSold from false to true', async () => {
     mockedToggle.mockResolvedValueOnce(undefined)
 
@@ -113,5 +137,25 @@ describe('useToggleSold', () => {
 
     resolve()
     await first
+  })
+
+  it('allows a retry after a failure', async () => {
+    mockedToggle
+      .mockRejectedValueOnce(new Error('Brak połączenia'))
+      .mockResolvedValueOnce(undefined)
+
+    const { result, store } = renderToggle()
+
+    await act(async () => {
+      await result.current.execute(LISTING).catch(() => {})
+    })
+    expect(result.current.error).toBe('Brak połączenia')
+
+    await act(async () => {
+      await result.current.execute(LISTING)
+    })
+
+    expect(result.current.error).toBeNull()
+    expect(selectFirestoreListing(store.getState(), 'toggle-1')?.isSold).toBe(true)
   })
 })

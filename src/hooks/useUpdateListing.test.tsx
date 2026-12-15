@@ -93,4 +93,43 @@ describe('useUpdateListing', () => {
     resolve(UPDATED_LISTING)
     await first
   })
+
+  it('passes progress through and allows a retry after a failure', async () => {
+    mockedUpdate
+      .mockRejectedValueOnce(new Error('Brak połączenia'))
+      .mockImplementationOnce(async (_id, _input, _changes, onProgress) => {
+        onProgress?.(50)
+        return UPDATED_LISTING
+      })
+
+    const { result } = renderUpdate()
+
+    await act(async () => {
+      await result.current.execute('listing-1', INPUT, IMAGE_CHANGES).catch(() => {})
+    })
+    expect(result.current.error).toBe('Brak połączenia')
+
+    await act(async () => {
+      await result.current.execute('listing-1', INPUT, IMAGE_CHANGES)
+    })
+
+    expect(result.current.error).toBeNull()
+    expect(result.current.progress).toBe(50)
+  })
+
+  it('finishes quietly when the page was left during the save', async () => {
+    let reject!: (error: Error) => void
+    mockedUpdate.mockReturnValueOnce(new Promise<Listing>((_r, rj) => { reject = rj }))
+
+    const { result, unmount } = renderUpdate()
+
+    let pending!: Promise<Listing>
+    act(() => {
+      pending = result.current.execute('listing-1', INPUT, IMAGE_CHANGES)
+    })
+    unmount()
+
+    reject(new Error('Brak połączenia'))
+    await expect(pending).rejects.toThrow('Brak połączenia')
+  })
 })

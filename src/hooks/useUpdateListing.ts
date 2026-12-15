@@ -7,6 +7,7 @@ import {
   type ImageChanges,
 } from '../services/listingsService'
 import type { Listing } from '../types/listing'
+import { useMountedRef } from './useMountedRef'
 
 export interface UseUpdateListingResult {
   execute: (
@@ -26,6 +27,7 @@ export function useUpdateListing(): UseUpdateListingResult {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const lockRef = useRef(false)
+  const mountedRef = useMountedRef()
 
   const execute = useCallback(
     async (
@@ -43,19 +45,21 @@ export function useUpdateListing(): UseUpdateListingResult {
       setError(null)
 
       try {
-        const listing = await updateListing(id, input, imageChanges, setProgress)
+        const listing = await updateListing(id, input, imageChanges, (percent) => {
+          if (mountedRef.current) setProgress(percent)
+        })
         dispatch(listingUpserted(listing))
         return listing
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Coś poszło nie tak.'
-        setError(message)
+        if (mountedRef.current) setError(message)
         throw err
       } finally {
-        setIsLoading(false)
+        if (mountedRef.current) setIsLoading(false)
         lockRef.current = false
       }
     },
-    [dispatch],
+    [dispatch, mountedRef],
   )
 
   const reset = useCallback(() => {

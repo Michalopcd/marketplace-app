@@ -1,5 +1,5 @@
 import type { ListingImage } from '../../types/listing'
-import type { ImageChanges, ImageToUpload } from '../../services/listingsService'
+import type { ImageChanges, ImageSlot, ImageToUpload } from '../../services/listingsService'
 import { isExistingImage, isNewImage, type ImageFile } from './imageTypes'
 
 export interface ImageValidationResult {
@@ -38,6 +38,8 @@ export function buildImageChanges(
   const seenExistingIds = new Set<string>()
   const kept: ListingImage[] = []
   const added: ImageToUpload[] = []
+  // The form's order, new and existing photos mixed (the first is the main one).
+  const order: ImageSlot[] = []
 
   for (const img of currentImages) {
     if (isExistingImage(img)) {
@@ -45,14 +47,16 @@ export function buildImageChanges(
       if (!originalIds.has(img.image.id)) continue
       seenExistingIds.add(img.image.id)
       kept.push(img.image)
+      order.push({ kind: 'kept', id: img.image.id })
     } else if (isNewImage(img) && img.processed) {
+      order.push({ kind: 'added', index: added.length })
       added.push({ processed: img.processed })
     }
   }
 
   const removed = originalImages.filter((orig) => !seenExistingIds.has(orig.id))
 
-  return { kept, added, removed }
+  return { kept, added, removed, order }
 }
 
 export function existingToImageFile(image: ListingImage): ImageFile {

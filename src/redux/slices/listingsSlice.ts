@@ -59,6 +59,20 @@ const listingsSlice = createSlice({
     listingRemoved(state, action: PayloadAction<ListingId>) {
       delete state.firestoreListings[action.payload]
     },
+    /**
+     * A status change on the copy in the store, whatever else changed there
+     * while the request ran (e.g. a saved edit). A listing removed meanwhile
+     * stays removed.
+     */
+    listingSoldChanged(
+      state,
+      action: PayloadAction<{ id: ListingId; isSold: boolean; updatedAt: string }>,
+    ) {
+      const listing = state.firestoreListings[action.payload.id]
+      if (!listing) return
+      listing.isSold = action.payload.isSold
+      listing.updatedAt = action.payload.updatedAt
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -77,7 +91,7 @@ const listingsSlice = createSlice({
   },
 })
 
-export const { listingUpserted, listingRemoved } = listingsSlice.actions
+export const { listingUpserted, listingRemoved, listingSoldChanged } = listingsSlice.actions
 export const listingsReducer = listingsSlice.reducer
 
 export const selectListings = (state: StateWithListings) => state.listings.items

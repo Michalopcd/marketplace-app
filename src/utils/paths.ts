@@ -20,6 +20,11 @@ export function productPath(listingId: string): string {
   return `/product/${encodeURIComponent(listingId)}`
 }
 
+/** "Edytuj ogłoszenie" (Issue #40), behind ProtectedRoute. The id is encoded like in productPath. */
+export function editListingPath(listingId: string): string {
+  return `/listing/${encodeURIComponent(listingId)}/edit`
+}
+
 /**
  * A category filter that respects the data model: fashion always has a
  * subcategory, other categories never do (see CLAUDE.md → Model danych).

@@ -773,6 +773,125 @@ describe('updateListing', () => {
     expect(mockedUpload).not.toHaveBeenCalled()
     expect(mockedUpdateDoc).not.toHaveBeenCalled()
   })
+
+  function savedImages(): unknown {
+    const data = mockedUpdateDoc.mock.calls[0][1] as unknown as Record<string, unknown>
+    return data.images
+  }
+
+  function uploadsInSequence(...images: ListingImage[]): void {
+    for (const image of images) {
+      mockedUpload.mockResolvedValueOnce({
+        image,
+        mainTask: {} as never,
+        thumbTask: {} as never,
+      })
+    }
+  }
+
+  it('saves photos in the order from the form, a new photo first as the main one', async () => {
+    const firstNew = makeImage('new-a')
+    const secondNew = makeImage('new-b')
+    uploadsInSequence(firstNew, secondNew)
+
+    await updateListing('listing-1', input, {
+      kept: [existingImage, removedImage],
+      added: [{ processed: {} as never }, { processed: {} as never }],
+      removed: [],
+      order: [
+        { kind: 'added', index: 1 },
+        { kind: 'kept', id: removedImage.id },
+        { kind: 'added', index: 0 },
+        { kind: 'kept', id: existingImage.id },
+      ],
+    })
+
+    expect(savedImages()).toEqual([secondNew, removedImage, firstNew, existingImage])
+  })
+
+  it('keeps kept photos first and new ones after them without an order', async () => {
+    await updateListing('listing-1', input, {
+      kept: [removedImage, existingImage],
+      added: [{ processed: {} as never }],
+      removed: [],
+    })
+
+    expect(savedImages()).toEqual([removedImage, existingImage, newImage])
+  })
+
+  it.each([
+    ['skips a kept photo', [{ kind: 'added', index: 0 }]],
+    ['repeats a kept photo', [
+      { kind: 'kept', id: 'existing' },
+      { kind: 'kept', id: 'existing' },
+      { kind: 'added', index: 0 },
+    ]],
+    ['names a photo that is not kept', [
+      { kind: 'kept', id: 'old' },
+      { kind: 'added', index: 0 },
+    ]],
+    ['points past the new photos', [
+      { kind: 'kept', id: 'existing' },
+      { kind: 'added', index: 1 },
+    ]],
+    ['skips a new photo', [{ kind: 'kept', id: 'existing' }]],
+  ] as const)('rejects an order that %s, before any upload', async (_name, order) => {
+    await expect(
+      updateListing('listing-1', input, {
+        kept: [existingImage],
+        added: [{ processed: {} as never }],
+        removed: [removedImage],
+        order: [...order],
+      }),
+    ).rejects.toThrow('Kolejność zdjęć jest nieprawidłowa.')
+
+    expect(mockedUpload).not.toHaveBeenCalled()
+    expect(mockedUpdateDoc).not.toHaveBeenCalled()
+  })
+
+  it('re-tries a transient upload error while editing', async () => {
+    vi.useFakeTimers()
+
+    try {
+      mockedUpload.mockRejectedValueOnce(
+        new StorageError('Brak połączenia.', 'storage/retry-limit-exceeded'),
+      )
+
+      const pending = updateListing('listing-1', input, {
+        kept: [existingImage],
+        added: [{ processed: {} as never }],
+        removed: [removedImage],
+      })
+
+      await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS)
+      await pending
+
+      expect(mockedUpload).toHaveBeenCalledTimes(2)
+      expect(mockedUpdateDoc).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names the photo that failed and leaves the document untouched', async () => {
+    const uploaded = makeImage('new-a')
+    uploadsInSequence(uploaded)
+    mockedUpload.mockRejectedValueOnce(
+      new StorageError('Brak uprawnień.', 'storage/unauthorized'),
+    )
+
+    await expect(
+      updateListing('listing-1', input, {
+        kept: [existingImage],
+        added: [{ processed: {} as never }, { processed: {} as never }],
+        removed: [removedImage],
+      }),
+    ).rejects.toThrow('Nie udało się przesłać zdjęcia 2 z 2.')
+
+    expect(mockedUpdateDoc).not.toHaveBeenCalled()
+    expect(mockedDeleteFolder).not.toHaveBeenCalled()
+    expect(mockedDeleteImages).toHaveBeenCalledWith([uploaded.path, uploaded.thumbPath])
+  })
 })
 
 // ── setListingSold ─────────────────────────────────────────────
@@ -846,8 +965,61 @@ describe('deleteListing', () => {
   beforeEach(() => {
     vi.clearAllMocks()
 
+    mockedGetDoc.mockReset()
     mockedDeleteDoc.mockReset()
     mockedDeleteFolder.mockReset()
+
+    mockedGetDoc.mockResolvedValue(firestoreDoc('listing-1', VALID_DATA) as never)
+  })
+
+  it('deletes the photos of the stored document, also ones the page does not know', async () => {
+    // Edited in another tab: a photo was replaced after this page loaded.
+    const addedElsewhere = makeImage('img-new')
+    const removedElsewhere = makeImage('img-old')
+    mockedGetDoc.mockResolvedValueOnce(
+      firestoreDoc('listing-1', { ...VALID_DATA, images: [MOCK_IMAGE, addedElsewhere] }) as never,
+    )
+    mockedDeleteDoc.mockResolvedValueOnce(undefined)
+    mockedDeleteFolder.mockResolvedValueOnce(undefined)
+
+    await deleteListing({ ...listing, images: [MOCK_IMAGE, removedElsewhere] })
+
+    expect(mockedDeleteFolder).toHaveBeenCalledWith([MOCK_IMAGE, addedElsewhere, removedElsewhere])
+    expect(mockedGetDoc.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDeleteDoc.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('deletes nothing when the stored document cannot be read', async () => {
+    mockedGetDoc.mockReset()
+    mockedGetDoc.mockRejectedValueOnce({ code: 'unavailable' })
+
+    await expect(deleteListing(listing)).rejects.toThrow()
+
+    expect(mockedDeleteDoc).not.toHaveBeenCalled()
+    expect(mockedDeleteFolder).not.toHaveBeenCalled()
+  })
+
+  it('deletes nothing when a stored photo does not belong to the listing', async () => {
+    const foreign = { ...makeImage('img-x'), path: 'users/user-2/listings/listing-9/img-x.webp' }
+    mockedGetDoc.mockResolvedValueOnce(
+      firestoreDoc('listing-1', { ...VALID_DATA, images: [foreign] }) as never,
+    )
+
+    await expect(deleteListing(listing)).rejects.toThrow()
+
+    expect(mockedDeleteDoc).not.toHaveBeenCalled()
+    expect(mockedDeleteFolder).not.toHaveBeenCalled()
+  })
+
+  it('treats a document deleted meanwhile as deleted and cleans up the known photos', async () => {
+    mockedGetDoc.mockResolvedValueOnce(emptyDoc() as never)
+    mockedDeleteFolder.mockResolvedValueOnce(undefined)
+
+    await expect(deleteListing(listing)).resolves.toBeUndefined()
+
+    expect(mockedDeleteDoc).not.toHaveBeenCalled()
+    expect(mockedDeleteFolder).toHaveBeenCalledWith([MOCK_IMAGE])
   })
 
   it('deletes document then deletes files', async () => {

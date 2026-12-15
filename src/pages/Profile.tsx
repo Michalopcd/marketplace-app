@@ -1,9 +1,13 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { ACCOUNT_CONTENT as C } from '../components/account/accountContent'
 import { ProfileRepairNotice } from '../components/account/ProfileRepairNotice'
+import { CheckIcon } from '../components/icons/icons'
+import { DELETE_LISTING_CONTENT } from '../components/listing-form/listingFormContent'
 import { Container } from '../components/ui/Container'
 import { Eyebrow } from '../components/ui/Eyebrow'
 import { useAuth } from '../hooks/useAuth'
+import { isListingDeletedState } from '../utils/accountNotice'
 import { accountName } from '../utils/accountName'
 import { cn } from '../utils/cn'
 import { APP_NAME } from '../utils/constants'
@@ -11,6 +15,18 @@ import { APP_NAME } from '../utils/constants'
 export function Profile() {
   const { user, profileStatus } = useAuth()
   const dataTitleId = useId()
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  // "Ogłoszenie zostało usunięte" (Issue #40) for this visit only: kept in
+  // state, then dropped from the history entry so a reload doesn't repeat it.
+  const [listingDeleted] = useState(() => isListingDeletedState(location.state))
+
+  useEffect(() => {
+    if (isListingDeletedState(location.state)) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, navigate])
 
   if (!user) return null
 
@@ -28,6 +44,16 @@ export function Profile() {
             {C.title}
           </h1>
           <p className="mt-2.5 text-sm text-muted md:mt-3 md:text-[15px]">{C.lead}</p>
+
+          {listingDeleted && (
+            <p
+              role="status"
+              className="mt-5 flex items-center gap-2.5 rounded-xl border border-line bg-white px-4 py-3.5 text-sm font-semibold md:mt-6"
+            >
+              <CheckIcon size={18} className="shrink-0 text-forest" />
+              {DELETE_LISTING_CONTENT.deleted}
+            </p>
+          )}
 
           {showRepair && <ProfileRepairNotice />}
 

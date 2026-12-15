@@ -6,11 +6,13 @@ import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import { mockUsers } from '../data/mockUsers'
+import { initialAuthState, type AuthState } from '../redux/slices/authSlice'
 import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import * as listingsService from '../services/listingsService'
 import * as firebaseModule from '../services/firebase'
 import * as usersService from '../services/usersService'
+import type { Listing } from '../types/listing'
 import { toPublicUser } from '../utils/user'
 import { returnState, type ReturnState } from '../utils/returnLocation'
 import { ProductDetails } from './ProductDetails'
@@ -32,9 +34,10 @@ function renderDetails(
     listings = loaded,
     state,
     extra,
-  }: { listings?: ListingsState; state?: ReturnState; extra?: ReactNode } = {},
+    auth = initialAuthState,
+  }: { listings?: ListingsState; state?: ReturnState; extra?: ReactNode; auth?: AuthState } = {},
 ): { store: AppStore } {
-  const store = setupStore({ listings })
+  const store = setupStore({ listings, auth })
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[{ pathname: `/product/${id}`, state }]}>
@@ -284,6 +287,94 @@ describe('ProductDetails', () => {
 
       expect(await screen.findByText('Sprzedający niedostępny.')).toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title)
+    })
+  })
+
+  describe('owner actions (Issue #40)', () => {
+    const ownListing: Listing = {
+      ...coat,
+      id: 'fs-own-1',
+      userId: 'uid-owner',
+      images: coat.images,
+    }
+    const withOwnListing: ListingsState = {
+      ...loaded,
+      firestoreListings: { [ownListing.id]: ownListing },
+    }
+    const signedInAs = (uid: string): AuthState => ({
+      status: 'authenticated',
+      user: { uid, email: `${uid}@example.com`, displayName: 'Anna' },
+      error: null,
+      profileStatus: 'ready',
+    })
+
+    it('shows the owner card instead of buying, contact and favorites', () => {
+      renderDetails(ownListing.id, { listings: withOwnListing, auth: signedInAs('uid-owner') })
+
+      expect(screen.getByRole('region', { name: 'To Twoje ogłoszenie' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Edytuj ogłoszenie' })).toHaveAttribute(
+        'href',
+        '/listing/fs-own-1/edit',
+      )
+      expect(screen.getByRole('button', { name: 'Oznacz jako sprzedane' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Usuń ogłoszenie' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Kup teraz' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Napisz do sprzedającego' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Dodaj do ulubionych' })).not.toBeInTheDocument()
+    })
+
+    it('keeps the "Sprzedane" label in the gallery for the owner', () => {
+      renderDetails(ownListing.id, {
+        listings: { ...withOwnListing, firestoreListings: { [ownListing.id]: { ...ownListing, isSold: true } } },
+        auth: signedInAs('uid-owner'),
+      })
+
+      expect(screen.getByText('Sprzedane')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Przywróć do sprzedaży' })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['a guest', initialAuthState],
+      ['another user', signedInAs('uid-someone-else')],
+    ])('shows %s the buyer actions and no owner actions', (_who, auth) => {
+      renderDetails(ownListing.id, { listings: withOwnListing, auth })
+
+      expect(screen.getByRole('button', { name: 'Kup teraz' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Dodaj do ulubionych' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'To Twoje ogłoszenie' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Edytuj ogłoszenie' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Usuń ogłoszenie' })).not.toBeInTheDocument()
+    })
+
+    it('never offers owner actions on a sample listing, even to a matching id', () => {
+      renderDetails('listing-1', { auth: signedInAs(coat.userId) })
+
+      expect(screen.queryByRole('region', { name: 'To Twoje ogłoszenie' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Kup teraz' })).toBeInTheDocument()
+    })
+  })
+
+  describe('a failed Firestore read', () => {
+    it('shows the error with a retry instead of "Nie znaleziono"', async () => {
+      vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
+      const spy = vi
+        .spyOn(listingsService, 'getListing')
+        .mockRejectedValueOnce(new Error('Brak połączenia z bazą ogłoszeń.'))
+        .mockResolvedValueOnce(null)
+
+      renderDetails('fs-unknown')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Brak połączenia z bazą ogłoszeń.')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+        'Nie udało się wczytać ogłoszenia',
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
+      ).toBeInTheDocument()
+      expect(spy).toHaveBeenCalledTimes(2)
     })
   })
 })

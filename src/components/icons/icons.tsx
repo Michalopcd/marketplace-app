@@ -167,3 +167,39 @@ export function LogoutIcon(props: IconProps) {
     </IconBase>
   )
 }
+
+/* Owner actions (Issue #40, Makiety C). */
+
+export function PencilIcon(props: IconProps) {
+  return (
+    <IconBase size={18} {...props}>
+      <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+    </IconBase>
+  )
+}
+
+export function TagIcon(props: IconProps) {
+  return (
+    <IconBase size={18} {...props}>
+      <path d="M3 12V4h8l10 10-8 8L3 12Z" />
+      <circle cx="7.5" cy="8.5" r="1.2" />
+    </IconBase>
+  )
+}
+
+export function UndoIcon(props: IconProps) {
+  return (
+    <IconBase size={18} {...props}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </IconBase>
+  )
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <IconBase size={18} {...props}>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" strokeWidth={1.6} />
+    </IconBase>
+  )
+}

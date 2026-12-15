@@ -58,6 +58,11 @@ export const routes: RouteObject[] = [
             lazy: async () => ({ Component: (await import('./pages/CreateListing')).CreateListing }),
             hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
           },
+          {
+            path: 'listing/:id/edit',
+            lazy: async () => ({ Component: (await import('./pages/EditListing')).EditListing }),
+            hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+          },
         ],
       },
       { path: '*', element: <NotFound /> },

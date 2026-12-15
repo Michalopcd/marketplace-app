@@ -212,10 +212,23 @@ export interface ImageToUpload {
   processed: ProcessedImage
 }
 
+/**
+ * One position in the final photo list of an edited listing: a photo that
+ * stays (by id) or a new upload (by its index in `added`).
+ */
+export type ImageSlot =
+  | { kind: 'kept'; id: string }
+  | { kind: 'added'; index: number }
+
 export interface ImageChanges {
   kept: ListingImage[]
   added: ImageToUpload[]
   removed: ListingImage[]
+  /**
+   * The final order of the photos, as arranged in the form; the first one is
+   * the main photo. Without it, kept photos come first, then the new ones.
+   */
+  order?: ImageSlot[]
 }
 
 function validateFields(
@@ -490,6 +503,67 @@ function waitUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
 
     signal?.addEventListener('abort', done, { once: true })
   })
+}
+
+const INVALID_ORDER = 'Kolejność zdjęć jest nieprawidłowa.'
+
+/**
+ * Checks that `order` names every kept photo and every new upload exactly
+ * once, so the saved list can never drop or repeat a photo.
+ */
+function validateImageOrder(changes: ImageChanges): void {
+  const { order } = changes
+
+  if (order === undefined) return
+
+  const keptIds = new Set(changes.kept.map((image) => image.id))
+  const seenKept = new Set<string>()
+  const seenAdded = new Set<number>()
+
+  for (const slot of order) {
+    if (slot.kind === 'kept') {
+      if (!keptIds.has(slot.id) || seenKept.has(slot.id)) {
+        throw new Error(INVALID_ORDER)
+      }
+      seenKept.add(slot.id)
+    } else {
+      if (
+        !Number.isInteger(slot.index) ||
+        slot.index < 0 ||
+        slot.index >= changes.added.length ||
+        seenAdded.has(slot.index)
+      ) {
+        throw new Error(INVALID_ORDER)
+      }
+      seenAdded.add(slot.index)
+    }
+  }
+
+  if (
+    seenKept.size !== changes.kept.length ||
+    seenAdded.size !== changes.added.length
+  ) {
+    throw new Error(INVALID_ORDER)
+  }
+}
+
+/** The saved photo list: in `order` when given, otherwise kept then new. */
+function orderImages(
+  changes: ImageChanges,
+  uploaded: ListingImage[],
+): ListingImage[] {
+  if (changes.order === undefined) {
+    return [...changes.kept, ...uploaded]
+  }
+
+  const keptById = new Map(changes.kept.map((image) => [image.id, image]))
+
+  // validateImageOrder() guarantees that every slot resolves to a photo.
+  return changes.order.map((slot) =>
+    slot.kind === 'kept'
+      ? keptById.get(slot.id) as ListingImage
+      : uploaded[slot.index],
+  )
 }
 
 /**
@@ -790,6 +864,7 @@ export async function updateListing(
     existing.userId,
     id,
   )
+  validateImageOrder(imageChanges)
 
   const imageCount =
     imageChanges.kept.length +
@@ -807,27 +882,28 @@ export async function updateListing(
   const uploadedImages: ListingImage[] = []
   const uploadedPaths: string[] = []
 
-  try {
-    for (
-      let i = 0;
-      i < imageChanges.added.length;
-      i++
-    ) {
-      const imageProgress: UploadProgress = (percent) => {
-        onProgress?.(
-          Math.min(
-            99,
-            Math.round(
-              (
-                (i + percent / 100) /
-                imageChanges.added.length
-              ) * 100,
-            ),
+  // Sequential, with the same automatic re-tries as publishing (section 4.3).
+  for (
+    let i = 0;
+    i < imageChanges.added.length;
+    i++
+  ) {
+    const imageProgress: UploadProgress = (percent) => {
+      onProgress?.(
+        Math.min(
+          99,
+          Math.round(
+            (
+              (i + percent / 100) /
+              imageChanges.added.length
+            ) * 100,
           ),
-        )
-      }
+        ),
+      )
+    }
 
-      const result = await uploadListingImage(
+    try {
+      const result = await uploadWithRetries(
         existing.userId,
         id,
         imageChanges.added[i].processed,
@@ -840,18 +916,15 @@ export async function updateListing(
         result.image.path,
         result.image.thumbPath,
       )
+    } catch (error) {
+      return cleanupUploadedPaths(
+        uploadedPaths,
+        uploadFailure(error, i, imageChanges.added.length),
+      )
     }
-  } catch (error) {
-    return cleanupUploadedPaths(
-      uploadedPaths,
-      toListingError(error),
-    )
   }
 
-  const allImages = [
-    ...imageChanges.kept,
-    ...uploadedImages,
-  ]
+  const allImages = orderImages(imageChanges, uploadedImages)
 
   const updateData: Record<string, unknown> = {
     title: input.title.trim(),
@@ -970,13 +1043,58 @@ export class ListingPartiallyDeletedError extends Error {
   }
 }
 
+/**
+ * The photos to remove with a listing: those of the stored document, plus
+ * those the page still knows about. The page's copy can be out of date (the
+ * listing edited in another tab); without the stored list its new photos
+ * would stay in Storage. A photo already gone is skipped by the clean-up.
+ */
+function photosToDelete(
+  stored: ListingImage[],
+  known: ListingImage[],
+): ListingImage[] {
+  const storedIds = new Set(stored.map((image) => image.id))
+
+  return [
+    ...stored,
+    ...known.filter((image) => !storedIds.has(image.id)),
+  ]
+}
+
 export async function deleteListing(
   listing: Listing,
 ): Promise<void> {
   requireId(listing.id, 'ogłoszenie')
   requireId(listing.userId, 'użytkownik')
 
-  for (const image of listing.images) {
+  const db = getFirebaseDb()
+  const listingRef = doc(db, LISTINGS_COLLECTION, listing.id)
+
+  // Read first: nothing is deleted if the current photo list is unknown.
+  let snap
+
+  try {
+    snap = await getDoc(listingRef)
+  } catch (error) {
+    throw toListingError(error)
+  }
+
+  const stored = snap.exists()
+    ? docToListing(snap.id, snap.data())
+    : null
+
+  if (snap.exists() && !stored) {
+    throw new Error(
+      'Nieprawidłowe dane ogłoszenia w Firestore.',
+    )
+  }
+
+  const images = photosToDelete(
+    stored?.images ?? [],
+    listing.images,
+  )
+
+  for (const image of images) {
     validateImageBelongsToListing(
       image,
       listing.userId,
@@ -984,23 +1102,22 @@ export async function deleteListing(
     )
   }
 
-  const db = getFirebaseDb()
-
-  try {
-    await deleteDoc(
-      doc(db, LISTINGS_COLLECTION, listing.id),
-    )
-  } catch (error) {
-    throw toListingError(error)
+  // Already deleted (e.g. in another tab): only the photos are left to clean up.
+  if (stored) {
+    try {
+      await deleteDoc(listingRef)
+    } catch (error) {
+      throw toListingError(error)
+    }
   }
 
-  if (listing.images.length === 0) {
+  if (images.length === 0) {
     return
   }
 
   try {
     await deleteWithRetries(
-      listing.images,
+      images,
     )
   } catch (error) {
     console.error(
