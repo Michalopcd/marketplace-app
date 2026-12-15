@@ -324,6 +324,10 @@ function validateImageBelongsToListing(
   }
 }
 
+/** The form's photos no longer match the stored ones (changed in another tab or on another device). */
+const STALE_IMAGES =
+  'Zdjęcia ogłoszenia zmieniły się w innej karcie lub na innym urządzeniu. Odśwież stronę, aby zobaczyć aktualne zdjęcia.'
+
 function validateImageChanges(
   existing: ListingImage[],
   changes: ImageChanges,
@@ -372,18 +376,14 @@ function validateImageChanges(
       original.height !== image.height ||
       seen.has(image.id)
     ) {
-      throw new Error(
-        'Lista zdjęć ogłoszenia jest nieprawidłowa.',
-      )
+      throw new Error(STALE_IMAGES)
     }
 
     seen.add(image.id)
   }
 
   if (seen.size !== existing.length) {
-    throw new Error(
-      'Wszystkie obecne zdjęcia muszą zostać zachowane lub usunięte.',
-    )
+    throw new Error(STALE_IMAGES)
   }
 }
 

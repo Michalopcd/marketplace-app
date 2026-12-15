@@ -1,0 +1,284 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Page } from '@playwright/test'
+import { deleteApp, initializeApp } from 'firebase/app'
+import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from 'firebase/auth'
+import {
+  collection,
+  connectFirestoreEmulator,
+  doc,
+  getFirestore,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore'
+import { connectStorageEmulator, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
+import {
+  assertSafeEmulator,
+  createAccount,
+  deleteUserData,
+  EMULATOR_URL,
+  FIRESTORE_EMULATOR_URL,
+  PROJECT_ID,
+  readFile,
+  STORAGE_BUCKET,
+  STORAGE_EMULATOR_URL,
+  webpInfo,
+  type EmulatorAccount,
+} from '../emulator'
+import { closePages, expect, test as authTest } from './auth'
+
+/**
+ * Listing fixtures for E2E (Issue #41).
+ *
+ * - `ownListing`: a listing of `registeredUser` with two photos, written with
+ *   the Firebase SDK signed in as that user, so the real Security Rules apply
+ *   (no admin shortcut). `uniqueUser`'s teardown removes it with the
+ *   account's other data.
+ * - `otherUser`: a second account for permission checks; its own teardown
+ *   removes it and its data.
+ * Test photos are made while the test runs, never committed as binaries.
+ */
+export interface ListingPhoto {
+  id: string
+  path: string
+  thumbPath: string
+  url: string
+  thumbUrl: string
+  width: number
+  height: number
+}
+
+export interface OwnListing {
+  id: string
+  userId: string
+  title: string
+  images: ListingPhoto[]
+}
+
+const SAMPLE_PHOTOS = ['listing-1.webp', 'listing-10.webp'].map((name) =>
+  readFileSync(resolve(import.meta.dirname, '..', '..', 'public', 'images', 'listings', name)),
+)
+
+function hostAndPort(url: string): [string, number] {
+  const { hostname, port } = new URL(url)
+  return [hostname, Number(port)]
+}
+
+/** Writes a listing as `owner` through the SDK (rules apply), with a public profile first. */
+export async function createListingAs(owner: EmulatorAccount, title: string): Promise<OwnListing> {
+  assertSafeEmulator()
+  const app = initializeApp(
+    { apiKey: 'demo-api-key', projectId: PROJECT_ID, storageBucket: STORAGE_BUCKET },
+    `e2e-${randomUUID()}`,
+  )
+  try {
+    const auth = getAuth(app)
+    const db = getFirestore(app)
+    const storage = getStorage(app)
+    connectAuthEmulator(auth, EMULATOR_URL, { disableWarnings: true })
+    connectFirestoreEmulator(db, ...hostAndPort(FIRESTORE_EMULATOR_URL))
+    connectStorageEmulator(storage, ...hostAndPort(STORAGE_EMULATOR_URL))
+
+    const { user } = await signInWithEmailAndPassword(auth, owner.email, owner.password)
+
+    // The rules require a profile before the first listing (US-4.2).
+    await setDoc(doc(db, 'users', user.uid), {
+      name: owner.displayName,
+      avatarUrl: null,
+      bio: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+
+    const listingRef = doc(collection(db, 'listings'))
+    const images: ListingPhoto[] = []
+    for (const bytes of SAMPLE_PHOTOS) {
+      const id = randomUUID()
+      const path = `users/${user.uid}/listings/${listingRef.id}/${id}.webp`
+      const thumbPath = `users/${user.uid}/listings/${listingRef.id}/${id}_thumb.webp`
+      const main = await uploadBytes(ref(storage, path), bytes, { contentType: 'image/webp' })
+      const thumb = await uploadBytes(ref(storage, thumbPath), bytes, { contentType: 'image/webp' })
+      const { width, height } = webpInfo(bytes)
+      images.push({
+        id,
+        path,
+        thumbPath,
+        url: await getDownloadURL(main.ref),
+        thumbUrl: await getDownloadURL(thumb.ref),
+        width,
+        height,
+      })
+    }
+
+    await setDoc(listingRef, {
+      userId: user.uid,
+      title,
+      description: 'Ogłoszenie przygotowane przez test E2E (Issue #41).',
+      price: 120,
+      category: 'home',
+      condition: 'good',
+      isSold: false,
+      images,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+
+    return { id: listingRef.id, userId: user.uid, title, images }
+  } finally {
+    await deleteApp(app)
+  }
+}
+
+interface ListingFixtures {
+  ownListing: OwnListing
+  otherUser: EmulatorAccount
+}
+
+export const test = authTest.extend<ListingFixtures>({
+  ownListing: async ({ registeredUser }, use) => {
+    await use(await createListingAs(registeredUser, `Lampa biurkowa ${randomUUID().slice(0, 6)}`))
+    // registeredUser → uniqueUser teardown deletes the listing, its photos and the profile.
+  },
+
+  otherUser: async ({ context }, use) => {
+    const account = await createAccount({
+      email: `e2e-other-${randomUUID().replaceAll('-', '').slice(0, 16)}@example.test`,
+      password: 'Sekret!2026',
+      displayName: 'Inna Osoba',
+    })
+    await use(account)
+    await closePages(context)
+    await deleteUserData(account.localId)
+  },
+})
+
+export { expect }
+
+// ── Test photos, made in the page while the test runs ─────────────────────
+
+/** A JPEG of the given size, drawn on a canvas in the page (a gradient, so the encoder has work to do). */
+export async function makeJpeg(page: Page, width: number, height: number): Promise<Buffer> {
+  const base64 = await page.evaluate(
+    async ([w, h]) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('No 2D canvas')
+      const gradient = ctx.createLinearGradient(0, 0, w, h)
+      gradient.addColorStop(0, '#1f4d3a')
+      gradient.addColorStop(1, '#f1c27d')
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, w, h)
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9))
+      if (!blob) throw new Error('JPEG encoding failed')
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let binary = ''
+      for (const byte of bytes) binary += String.fromCharCode(byte)
+      return btoa(binary)
+    },
+    [width, height] as const,
+  )
+  return Buffer.from(base64, 'base64')
+}
+
+/** Text written into the EXIF of test photos; it must never reach Storage. */
+export const EXIF_MARKER = 'NOW-E2E-EXIF-MARKER'
+
+/**
+ * Adds an EXIF block (APP1) to a JPEG: an image description with
+ * EXIF_MARKER and GPS coordinates (50°3'N), as a phone camera would.
+ */
+export function withExif(jpeg: Buffer): Buffer {
+  const marker = Buffer.from(`${EXIF_MARKER}\0`, 'ascii')
+  const markerSize = marker.length + (marker.length % 2)
+  const tiff = Buffer.alloc(8 + 30 + markerSize + 30 + 24)
+  tiff.write('II', 0, 'ascii')
+  tiff.writeUInt16LE(42, 2)
+  tiff.writeUInt32LE(8, 4)
+
+  const markerAt = 8 + 30
+  const gpsAt = markerAt + markerSize
+  const rationalsAt = gpsAt + 30
+
+  // IFD0: ImageDescription and a pointer to the GPS IFD.
+  tiff.writeUInt16LE(2, 8)
+  tiff.writeUInt16LE(0x010e, 10)
+  tiff.writeUInt16LE(2, 12)
+  tiff.writeUInt32LE(marker.length, 14)
+  tiff.writeUInt32LE(markerAt, 18)
+  tiff.writeUInt16LE(0x8825, 22)
+  tiff.writeUInt16LE(4, 24)
+  tiff.writeUInt32LE(1, 26)
+  tiff.writeUInt32LE(gpsAt, 30)
+  tiff.writeUInt32LE(0, 34)
+  marker.copy(tiff, markerAt)
+
+  // GPS IFD: GPSLatitudeRef "N" and GPSLatitude 50/1, 3/1, 0/1.
+  tiff.writeUInt16LE(2, gpsAt)
+  tiff.writeUInt16LE(0x0001, gpsAt + 2)
+  tiff.writeUInt16LE(2, gpsAt + 4)
+  tiff.writeUInt32LE(2, gpsAt + 6)
+  tiff.write('N\0', gpsAt + 10, 'ascii')
+  tiff.writeUInt16LE(0x0002, gpsAt + 14)
+  tiff.writeUInt16LE(5, gpsAt + 16)
+  tiff.writeUInt32LE(3, gpsAt + 18)
+  tiff.writeUInt32LE(rationalsAt, gpsAt + 22)
+  tiff.writeUInt32LE(0, gpsAt + 26)
+  ;[50, 1, 3, 1, 0, 1].forEach((value, i) => tiff.writeUInt32LE(value, rationalsAt + i * 4))
+
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'ascii'), tiff])
+  const app1 = Buffer.alloc(4)
+  app1.writeUInt16BE(0xffe1, 0)
+  app1.writeUInt16BE(payload.length + 2, 2)
+
+  // Right after SOI and the JFIF (APP0) segment.
+  expect(jpeg.readUInt16BE(0)).toBe(0xffd8)
+  let insertAt = 2
+  if (jpeg.readUInt16BE(2) === 0xffe0) insertAt = 4 + jpeg.readUInt16BE(4)
+  return Buffer.concat([jpeg.subarray(0, insertAt), app1, payload, jpeg.subarray(insertAt)])
+}
+
+/** The start of an HEIC file (`ftypheic`): the app must refuse it with a clear message. */
+export function heicFile(): Buffer {
+  const bytes = Buffer.alloc(64)
+  bytes.writeUInt32BE(0x1c, 0)
+  bytes.write('ftypheic', 4, 'ascii')
+  return bytes
+}
+
+/** A "JPEG" just over the 5 MB input limit; only its size matters. */
+export function oversizedJpeg(): Buffer {
+  const bytes = Buffer.alloc(5 * 1024 * 1024 + 1024)
+  bytes.writeUInt32BE(0xffd8ffe0, 0)
+  return bytes
+}
+
+// ── Checks on what reached Storage ─────────────────────────────────────────
+
+export interface StoredPhoto {
+  contentType: string
+  width: number
+  height: number
+  chunks: string[]
+  /** EXIF_MARKER or the GPS IFD tag bytes found anywhere in the file. */
+  carriesExif: boolean
+}
+
+/** Downloads a stored photo from the Storage emulator and reads its header. */
+export async function storedPhoto(path: string): Promise<StoredPhoto> {
+  const { bytes, contentType } = await readFile(path)
+  const { width, height, chunks } = webpInfo(bytes)
+  const carriesExif =
+    bytes.includes(Buffer.from(EXIF_MARKER, 'ascii')) || bytes.includes(Buffer.from('Exif\0\0', 'ascii'))
+  return { contentType, width, height, chunks, carriesExif }
+}
+
+/** A listing document's `images` as typed photos. */
+export function photosOf(document: Record<string, unknown> | null): ListingPhoto[] {
+  expect(document, 'listing document').not.toBeNull()
+  const images = document?.images
+  expect(Array.isArray(images)).toBe(true)
+  return images as ListingPhoto[]
+}

@@ -849,6 +849,22 @@ describe('updateListing', () => {
     expect(mockedUpdateDoc).not.toHaveBeenCalled()
   })
 
+  // The form was opened before the photos changed elsewhere (another tab or device).
+  it.each([
+    ['a stored photo the form does not know', { kept: [existingImage], removed: [] }],
+    ['a photo the stored listing no longer has', {
+      kept: [existingImage, makeImage('gone')],
+      removed: [removedImage],
+    }],
+  ])('asks to reload the page for %s, before any upload', async (_name, photos) => {
+    await expect(
+      updateListing('listing-1', input, { ...photos, added: [{ processed: {} as never }] }),
+    ).rejects.toThrow(/Odśwież stronę/)
+
+    expect(mockedUpload).not.toHaveBeenCalled()
+    expect(mockedUpdateDoc).not.toHaveBeenCalled()
+  })
+
   it('re-tries a transient upload error while editing', async () => {
     vi.useFakeTimers()
 

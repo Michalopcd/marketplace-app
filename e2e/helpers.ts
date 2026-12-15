@@ -113,6 +113,26 @@ export const loc = {
   homeHeading: (page: Page) =>
     page.getByRole('heading', { name: /Daj rzeczom/, level: 1 }),
 
+  // ── Listing form, owner actions (Issue #41) ──────────────────────────
+  titleInput: (page: Page) => page.getByLabel('Tytuł', { exact: true }),
+  descriptionInput: (page: Page) => page.getByLabel('Opis', { exact: true }),
+  priceInput: (page: Page) => page.getByLabel('Cena (PLN)', { exact: true }),
+  categorySelect: (page: Page) => page.getByLabel('Kategoria', { exact: true }),
+  conditionSelect: (page: Page) => page.getByLabel('Stan', { exact: true }),
+  subcategorySelect: (page: Page) => page.getByLabel('Podkategoria', { exact: true }),
+  /** The hidden file input behind the drop zone. */
+  photoInput: (page: Page) => page.locator('input[type="file"]'),
+  publish: (page: Page) => page.getByRole('button', { name: 'Opublikuj ogłoszenie' }),
+  saveChanges: (page: Page) => page.getByRole('button', { name: 'Zapisz zmiany' }),
+
+  ownerCard: (page: Page) => page.getByRole('region', { name: 'To Twoje ogłoszenie' }),
+  editLink: (page: Page) => page.getByRole('link', { name: 'Edytuj ogłoszenie' }),
+  markSold: (page: Page) => page.getByRole('button', { name: 'Oznacz jako sprzedane' }),
+  markAvailable: (page: Page) => page.getByRole('button', { name: 'Przywróć do sprzedaży' }),
+  deleteListing: (page: Page) => page.getByRole('button', { name: 'Usuń ogłoszenie' }),
+  deleteDialog: (page: Page) => page.getByRole('dialog', { name: 'Usunąć ogłoszenie?' }),
+  confirmDelete: (page: Page) => page.getByRole('button', { name: 'Usuń na stałe' }),
+
   // ── Mobile drawer ────────────────────────────────────────────────────
   openMenu: (page: Page) =>
     page.getByRole('button', { name: 'Otwórz menu' }),

@@ -102,6 +102,22 @@ describe('ListingForm', () => {
     })
   })
 
+  // Regression (Issue #41, found by E2E): the summary appeared, the messages under the fields did not.
+  it('shows the message under each invalid field and focuses the first one', async () => {
+    render(<ListingForm onSubmit={vi.fn()} />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /opublikuj/i }))
+    })
+
+    expect(await screen.findByText('Podaj tytuł ogłoszenia.')).toBeInTheDocument()
+    expect(screen.getByText('Podaj opis ogłoszenia.')).toBeInTheDocument()
+    expect(screen.getByText('Podaj cenę.')).toBeInTheDocument()
+    expect(screen.getByText('Wybierz kategorię.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Tytuł')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Tytuł')).toHaveFocus()
+  })
+
   it('shows server error', () => {
     render(<ListingForm onSubmit={vi.fn()} serverError="Błąd serwera" />)
     expect(screen.getByText('Błąd serwera')).toBeInTheDocument()

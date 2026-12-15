@@ -1,3 +1,4 @@
+import { findAccountId, getDocument } from './emulator'
 import { expect, submitLogin, test } from './fixtures/auth'
 import { loc } from './helpers'
 
@@ -27,6 +28,15 @@ test.describe('Registration', () => {
 
     await page.reload()
     await expect(loc.profileData(page)).toContainText(uniqueUser.displayName)
+
+    // The public profile (Issue #41, US-4.9 scenario 8): exactly the public
+    // fields, and the e-mail nowhere in it.
+    const uid = (await findAccountId(uniqueUser.email)) ?? ''
+    await expect.poll(() => getDocument('users', uid)).not.toBeNull()
+    const profile = await getDocument('users', uid)
+    expect(Object.keys(profile ?? {}).sort()).toEqual(['avatarUrl', 'bio', 'createdAt', 'name', 'updatedAt'])
+    expect(profile).toMatchObject({ name: uniqueUser.displayName, avatarUrl: null, bio: '' })
+    expect(JSON.stringify(profile)).not.toContain(uniqueUser.email)
 
     await loc.accountButton(page).click()
     await loc.logoutButton(page).click()

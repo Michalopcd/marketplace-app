@@ -38,8 +38,6 @@ export const OWNER_ACTIONS = {
   markAvailable: 'Przywróć do sprzedaży',
   markingSold: 'Oznaczanie jako sprzedane…',
   markingAvailable: 'Przywracanie do sprzedaży…',
-  markedSold: 'Ogłoszenie oznaczono jako sprzedane.',
-  markedAvailable: 'Ogłoszenie znów jest na sprzedaż.',
   statusError: 'Nie udało się zmienić statusu ogłoszenia.',
 } as const
 

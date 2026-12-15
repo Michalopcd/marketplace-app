@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useRef } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useFormState, useWatch } from 'react-hook-form'
 import { listingFormSchema, type ListingFormInput, type ListingFormValues } from '../utils/listingSchemas'
 
 const DEFAULT_VALUES: ListingFormInput = {
@@ -25,6 +25,11 @@ export function useListingForm(options?: UseListingFormOptions) {
     reValidateMode: 'onChange',
     shouldFocusError: true,
   })
+
+  // Errors and submit state through their own subscription: with the React
+  // Compiler, reading `form.formState` here was memoised on the stable `form`
+  // object, so field messages never appeared after a failed submit (Issue #41).
+  const { errors, isSubmitting } = useFormState({ control: form.control })
 
   const category = useWatch({ control: form.control, name: 'category' })
   const subcategory = useWatch({ control: form.control, name: 'subcategory' })
@@ -55,9 +60,9 @@ export function useListingForm(options?: UseListingFormOptions) {
   return {
     form,
     register: form.register,
-    errors: form.formState.errors,
+    errors,
     handleSubmit: form.handleSubmit,
-    isSubmitting: form.formState.isSubmitting,
+    isSubmitting,
     category,
     subcategory: subcategory ?? '',
   }

@@ -21,6 +21,9 @@ export function Profile() {
   // "Ogłoszenie zostało usunięte" (Issue #40) for this visit only: kept in
   // state, then dropped from the history entry so a reload doesn't repeat it.
   const [listingDeleted] = useState(() => isListingDeletedState(location.state))
+  // The text goes in once that entry is replaced, into a live region already
+  // on the page: screen readers skip a region inserted with its text.
+  const showDeletedNotice = listingDeleted && !isListingDeletedState(location.state)
 
   useEffect(() => {
     if (isListingDeletedState(location.state)) {
@@ -45,15 +48,14 @@ export function Profile() {
           </h1>
           <p className="mt-2.5 text-sm text-muted md:mt-3 md:text-[15px]">{C.lead}</p>
 
-          {listingDeleted && (
-            <p
-              role="status"
-              className="mt-5 flex items-center gap-2.5 rounded-xl border border-line bg-white px-4 py-3.5 text-sm font-semibold md:mt-6"
-            >
-              <CheckIcon size={18} className="shrink-0 text-forest" />
-              {DELETE_LISTING_CONTENT.deleted}
-            </p>
-          )}
+          <div role="status">
+            {showDeletedNotice && (
+              <p className="mt-5 flex items-center gap-2.5 rounded-xl border border-line bg-white px-4 py-3.5 text-sm font-semibold md:mt-6">
+                <CheckIcon size={18} className="shrink-0 text-forest" />
+                {DELETE_LISTING_CONTENT.deleted}
+              </p>
+            )}
+          </div>
 
           {showRepair && <ProfileRepairNotice />}
 

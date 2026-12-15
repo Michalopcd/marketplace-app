@@ -163,16 +163,19 @@ describe('Profile', () => {
     it('announces "Ogłoszenie zostało usunięte" once', async () => {
       const router = renderAfterDelete(LISTING_DELETED_STATE)
 
-      expect(screen.getByText('Ogłoszenie zostało usunięte')).toHaveAttribute('role', 'status')
+      // The text sits inside the live region (always on the page, see the
+      // next test), so screen readers announce it when it is added.
+      const status = screen.getByRole('status')
+      expect(await within(status).findByText('Ogłoszenie zostało usunięte')).toBeInTheDocument()
       // Dropped from the history entry, so a reload or "Dalej" doesn't repeat it.
-      await waitFor(() => expect(router.state.location.state).toBeNull())
-      expect(screen.getByText('Ogłoszenie zostało usunięte')).toBeInTheDocument()
+      expect(router.state.location.state).toBeNull()
     })
 
-    it('shows nothing on a normal visit', () => {
+    it('keeps an empty live region on a normal visit, ready for the message', () => {
       renderAfterDelete(null)
 
       expect(screen.queryByText('Ogłoszenie zostało usunięte')).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
     })
   })
 })
