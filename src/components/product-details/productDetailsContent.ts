@@ -28,6 +28,21 @@ export const PRODUCT_DETAILS = {
   loading: 'Ładowanie ogłoszenia…',
 } as const
 
+/** Owner actions in PRODUCT DETAILS (Issue #40, Makiety C). */
+export const OWNER_ACTIONS = {
+  heading: 'To Twoje ogłoszenie',
+  activeNote: 'Kupujący widzą tu przyciski „Kup teraz” i „Napisz do sprzedającego”.',
+  soldNote: 'Oznaczone jako sprzedane. Kupujący widzą je z etykietą „Sprzedane” i nie mogą kupić.',
+  edit: 'Edytuj ogłoszenie',
+  markSold: 'Oznacz jako sprzedane',
+  markAvailable: 'Przywróć do sprzedaży',
+  markingSold: 'Oznaczanie jako sprzedane…',
+  markingAvailable: 'Przywracanie do sprzedaży…',
+  markedSold: 'Ogłoszenie oznaczono jako sprzedane.',
+  markedAvailable: 'Ogłoszenie znów jest na sprzedaż.',
+  statusError: 'Nie udało się zmienić statusu ogłoszenia.',
+} as const
+
 export const photoLabel = (index: number, total: number) => `Zdjęcie ${index + 1} z ${total}`
 export const thumbnailLabel = (index: number, total: number) =>
   `Pokaż zdjęcie ${index + 1} z ${total}`

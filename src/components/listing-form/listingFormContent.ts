@@ -2,7 +2,7 @@ export const LISTING_FORM_CONTENT = {
   heading: 'Dodaj ogłoszenie',
   headingEdit: 'Edytuj ogłoszenie',
   lead: 'Wypełnij formularz, aby wystawić przedmiot na sprzedaż.',
-  leadEdit: 'Zaktualizuj dane swojego ogłoszenia.',
+  leadEdit: 'Zmiany zobaczą wszyscy od razu po zapisaniu.',
 
   labels: {
     title: 'Tytuł',
@@ -79,4 +79,41 @@ export const LISTING_FORM_CONTENT = {
   submittingEdit: 'Zapisywanie…',
 
   errorSummary: 'Formularz zawiera błędy. Popraw zaznaczone pola.',
+} as const
+
+/** "Usuń ogłoszenie" dialog (Issue #40, Makiety C, D10). */
+export const DELETE_LISTING_CONTENT = {
+  trigger: 'Usuń ogłoszenie',
+  heading: 'Usunąć ogłoszenie?',
+  description: (title: string) =>
+    `„${title}” i wszystkie jego zdjęcia zostaną usunięte na stałe. Tej operacji nie można cofnąć.`,
+  cancel: 'Anuluj',
+  confirm: 'Usuń na stałe',
+  deleting: 'Usuwanie…',
+  deletingStatus: 'Usuwanie ogłoszenia i zdjęć…',
+  error: (reason: string) =>
+    `Nie udało się usunąć ogłoszenia. Nic nie zostało usunięte – ogłoszenie jest nadal widoczne. ${reason}`,
+  retry: 'Spróbuj ponownie',
+  /** Shown on "Moje konto" afterwards (role="status"). */
+  deleted: 'Ogłoszenie zostało usunięte',
+} as const
+
+/** "Edytuj ogłoszenie" page (Issue #40, Makiety C). */
+export const EDIT_LISTING_CONTENT = {
+  pageTitle: 'Edytuj ogłoszenie',
+  back: 'Wróć do ogłoszenia',
+  cancel: 'Anuluj',
+  loading: 'Ładowanie ogłoszenia…',
+  loadErrorTitle: 'Nie udało się wczytać ogłoszenia',
+  progressLabel: 'Postęp zapisywania',
+  uploading: 'Przesyłanie nowych zdjęć…',
+  saving: (percent: number) => `Zapisywanie zmian: ${percent}%`,
+  savingHint: 'Nie zamykaj karty, dopóki zmiany się nie zapiszą.',
+  saveError: (reason: string) =>
+    `Nie udało się zapisać zmian. Ogłoszenie ma wcześniejszą wersję. Twoje zmiany są nadal w formularzu. ${reason}`,
+  statusHeading: 'Status',
+  statusActive: (date: string) => `Na sprzedaż od ${date}.`,
+  statusSold: 'Oznaczone jako sprzedane.',
+  deleteHeading: 'Usuwanie',
+  deleteNote: 'Ogłoszenie i zdjęcia zostaną usunięte na stałe.',
 } as const

@@ -395,6 +395,64 @@ describe('create listing route (Issue #39)', () => {
   })
 })
 
+describe('edit listing route (Issue #40)', () => {
+  const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
+
+  function restoreSession(user: AuthUser) {
+    vi.mocked(subscribeToAuthChanges).mockImplementationOnce((callback) => {
+      callback(user)
+      return () => {}
+    })
+  }
+
+  it('loads /listing/:id/edit on demand, behind ProtectedRoute', () => {
+    const protectedRoute = (routes[0].children ?? []).find(
+      (child) => !child.path && child.children,
+    )
+    const editRoute = protectedRoute?.children?.find(
+      (child) => child.path === 'listing/:id/edit',
+    )
+    expect(editRoute?.lazy).toBeDefined()
+    expect(editRoute?.element).toBeUndefined()
+  })
+
+  it('sends a guest to LOGIN and back to the edit page after signing in', async () => {
+    vi.mocked(login).mockResolvedValue(anna)
+    const router = renderAt('/listing/listing-1/edit')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+
+    fireEvent.input(screen.getByLabelText('E-mail'), { target: { value: 'anna@example.com' } })
+    fireEvent.input(screen.getByLabelText('Hasło'), { target: { value: 'Secret123!' } })
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('form'))
+    })
+
+    await waitFor(
+      () => expect(router.state.location.pathname).toBe('/listing/listing-1/edit'),
+      { timeout: 5000 },
+    )
+  })
+
+  // A sample listing of someone else: the signed-in user is not its owner.
+  it('shows "Nie znaleziono" to a user who does not own the listing', async () => {
+    restoreSession(anna)
+    const router = renderAt('/listing/listing-1/edit')
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Nie znaleziono ogłoszenia' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Tytuł')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/listing/listing-1/edit')
+  })
+})
+
 describe('page loading state', () => {
   it('marks the page as busy while a lazy page loads after a link click', async () => {
     const [{ path, element, errorElement }] = routes

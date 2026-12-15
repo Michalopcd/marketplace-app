@@ -8,6 +8,7 @@ import {
   fetchListings,
   initialListingsState,
   listingRemoved,
+  listingSoldChanged,
   listingUpserted,
   listingsReducer,
   selectAvailableListings,
@@ -241,6 +242,28 @@ describe('firestoreListings reducers', () => {
   it('listingRemoved removes a listing from firestoreListings', () => {
     const withListing = listingsReducer(initialListingsState, listingUpserted(firestoreListing))
     const state = listingsReducer(withListing, listingRemoved('fs-1'))
+    expect(state.firestoreListings['fs-1']).toBeUndefined()
+  })
+
+  it('listingSoldChanged changes only the status of the stored listing', () => {
+    const edited = { ...firestoreListing, title: 'Zmieniony tytuł' }
+    const withListing = listingsReducer(initialListingsState, listingUpserted(edited))
+    const state = listingsReducer(
+      withListing,
+      listingSoldChanged({ id: 'fs-1', isSold: true, updatedAt: '2026-02-01T00:00:00Z' }),
+    )
+    expect(state.firestoreListings['fs-1']).toEqual({
+      ...edited,
+      isSold: true,
+      updatedAt: '2026-02-01T00:00:00Z',
+    })
+  })
+
+  it('listingSoldChanged does not bring back a listing removed meanwhile', () => {
+    const state = listingsReducer(
+      initialListingsState,
+      listingSoldChanged({ id: 'fs-1', isSold: true, updatedAt: '2026-02-01T00:00:00Z' }),
+    )
     expect(state.firestoreListings['fs-1']).toBeUndefined()
   })
 

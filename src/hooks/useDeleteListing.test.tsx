@@ -122,37 +122,96 @@ describe('useDeleteListing', () => {
     ).not.toBeNull()
   })
 
-  it('removes listing from Redux after partial deletion', async () => {
-    const partialError =
-      new ListingPartiallyDeletedError(
-        new Error('Storage unavailable'),
-      )
+  it('treats a partial deletion as a success: the document is gone', async () => {
+    mockedDelete.mockRejectedValueOnce(
+      new ListingPartiallyDeletedError(new Error('Storage unavailable')),
+    )
 
-    mockedDelete.mockRejectedValueOnce(partialError)
+    const { result, store } = renderDelete()
+    const onDeleted = vi.fn()
+
+    let outcome: unknown
+
+    await act(async () => {
+      outcome = await result.current.execute(LISTING, { onDeleted })
+    })
+
+    expect(outcome).toEqual({ filesLeft: true })
+    expect(onDeleted).toHaveBeenCalledWith({ filesLeft: true })
+    // No "nie udało się usunąć" for a listing that no longer exists.
+    expect(result.current.error).toBeNull()
+    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
+    expect(result.current.isLoading).toBe(false)
+  })
+
+  it('reports a full deletion with no files left', async () => {
+    mockedDelete.mockResolvedValueOnce(undefined)
+
+    const { result } = renderDelete()
+
+    let outcome: unknown
+
+    await act(async () => {
+      outcome = await result.current.execute(LISTING)
+    })
+
+    expect(outcome).toEqual({ filesLeft: false })
+  })
+
+  it('runs onDeleted before the listing leaves the store', async () => {
+    mockedDelete.mockResolvedValueOnce(undefined)
+
+    const { result, store } = renderDelete()
+    let presentDuringCallback: boolean | null = null
+
+    await act(async () => {
+      await result.current.execute(LISTING, {
+        onDeleted: async () => {
+          presentDuringCallback =
+            selectFirestoreListing(store.getState(), 'del-1') !== null
+        },
+      })
+    })
+
+    expect(presentDuringCallback).toBe(true)
+    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
+  })
+
+  it('does not call onDeleted when the document could not be deleted', async () => {
+    mockedDelete.mockRejectedValueOnce(new Error('Brak połączenia'))
+
+    const { result } = renderDelete()
+    const onDeleted = vi.fn()
+
+    await act(async () => {
+      await expect(
+        result.current.execute(LISTING, { onDeleted }),
+      ).rejects.toThrow('Brak połączenia')
+    })
+
+    expect(onDeleted).not.toHaveBeenCalled()
+  })
+
+  it('allows a retry after a failure', async () => {
+    mockedDelete
+      .mockRejectedValueOnce(new Error('Brak połączenia'))
+      .mockResolvedValueOnce(undefined)
 
     const { result, store } = renderDelete()
 
-    let caughtError: unknown
-
     await act(async () => {
-      try {
-        await result.current.execute(LISTING)
-      } catch (error) {
-        caughtError = error
-      }
+      await result.current.execute(LISTING).catch(() => {})
     })
 
-    expect(caughtError).toBe(partialError)
+    expect(result.current.error).toBe('Brak połączenia')
 
-    expect(result.current.error).toBe(
-      'Ogłoszenie zostało usunięte, ale nie udało się usunąć jego zdjęć.',
-    )
+    await act(async () => {
+      await result.current.execute(LISTING)
+    })
 
-    expect(
-      selectFirestoreListing(store.getState(), 'del-1'),
-    ).toBeNull()
-
-    expect(result.current.isLoading).toBe(false)
+    expect(result.current.error).toBeNull()
+    expect(mockedDelete).toHaveBeenCalledTimes(2)
+    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
   })
 
   it('blocks concurrent calls', async () => {
@@ -167,7 +226,7 @@ describe('useDeleteListing', () => {
 
     const { result } = renderDelete()
 
-    let firstPromise!: Promise<void>
+    let firstPromise!: Promise<unknown>
 
     // Start the first operation synchronously without
     // opening an unawaited async act() scope.

@@ -31,6 +31,14 @@ describe('buttonClassName', () => {
     )
   })
 
+  it('supports outlined and solid danger variants with the shared shape', () => {
+    const outlined = buttonClassName({ variant: 'danger' }).split(' ')
+    const solid = buttonClassName({ variant: 'dangerSolid' }).split(' ')
+
+    expect(outlined).toEqual(expect.arrayContaining(['rounded-lg', 'border-danger', 'text-danger', 'min-h-12']))
+    expect(solid).toEqual(expect.arrayContaining(['rounded-lg', 'bg-danger', 'text-white', 'min-h-12']))
+  })
+
   it('supports secondary variant', () => {
     const result = buttonClassName({ variant: 'secondary' })
 

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { setupStore } from '../redux/store'
+import { LISTING_DELETED_STATE } from '../utils/accountNotice'
 import { describe, expect, it, vi } from 'vitest'
 import { anna, signedIn } from '../test/authTestUtils'
 import { renderWithProviders } from '../test/renderWithProviders'
@@ -141,5 +145,34 @@ describe('Profile', () => {
     })
     expect(mockEnsureUserProfile).toHaveBeenCalledWith(anna.uid, 'Anna')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('after deleting a listing (Issue #40)', () => {
+    function renderAfterDelete(state: unknown) {
+      const router = createMemoryRouter([{ path: '/profile', element: <Profile /> }], {
+        initialEntries: [{ pathname: '/profile', state }],
+      })
+      render(
+        <Provider store={setupStore({ auth: signedIn })}>
+          <RouterProvider router={router} />
+        </Provider>,
+      )
+      return router
+    }
+
+    it('announces "Ogłoszenie zostało usunięte" once', async () => {
+      const router = renderAfterDelete(LISTING_DELETED_STATE)
+
+      expect(screen.getByText('Ogłoszenie zostało usunięte')).toHaveAttribute('role', 'status')
+      // Dropped from the history entry, so a reload or "Dalej" doesn't repeat it.
+      await waitFor(() => expect(router.state.location.state).toBeNull())
+      expect(screen.getByText('Ogłoszenie zostało usunięte')).toBeInTheDocument()
+    })
+
+    it('shows nothing on a normal visit', () => {
+      renderAfterDelete(null)
+
+      expect(screen.queryByText('Ogłoszenie zostało usunięte')).not.toBeInTheDocument()
+    })
   })
 })

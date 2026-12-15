@@ -140,6 +140,48 @@ describe('buildImageChanges', () => {
     expect(result.removed[0].id).toBe('b')
   })
 
+  it('records the form order with new and existing photos mixed', () => {
+    const originals = [makeListingImage('a'), makeListingImage('b'), makeListingImage('c')]
+    const current = [
+      makeExistingFile(originals[2]),
+      makeNewFile('new-1'),
+      makeExistingFile(originals[0]),
+      makeNewFile('new-2'),
+    ]
+
+    expect(buildImageChanges(current, originals).order).toEqual([
+      { kind: 'kept', id: 'c' },
+      { kind: 'added', index: 0 },
+      { kind: 'kept', id: 'a' },
+      { kind: 'added', index: 1 },
+    ])
+  })
+
+  it('records a new photo as the main one when it is first', () => {
+    const originals = [makeListingImage('a')]
+    const current = [makeNewFile('new-1'), makeExistingFile(originals[0])]
+
+    expect(buildImageChanges(current, originals).order).toEqual([
+      { kind: 'added', index: 0 },
+      { kind: 'kept', id: 'a' },
+    ])
+  })
+
+  it('leaves skipped duplicates and unknown photos out of the order', () => {
+    const originals = [makeListingImage('a')]
+    const current = [
+      makeExistingFile(originals[0]),
+      makeExistingFile(originals[0]),
+      makeExistingFile(makeListingImage('unknown-id')),
+      makeNewFile('new-1'),
+    ]
+
+    expect(buildImageChanges(current, originals).order).toEqual([
+      { kind: 'kept', id: 'a' },
+      { kind: 'added', index: 0 },
+    ])
+  })
+
   it('all removed, all new', () => {
     const originals = [makeListingImage('a')]
     const current = [makeNewFile('new-1')]

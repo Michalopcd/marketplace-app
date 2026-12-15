@@ -5,6 +5,7 @@ import { BuyNowButton } from '../components/product-details/BuyNowButton'
 import { ContactSellerButton } from '../components/product-details/ContactSellerButton'
 import { FavoriteButton } from '../components/product-details/FavoriteButton'
 import { Gallery } from '../components/product-details/Gallery'
+import { OwnerActions } from '../components/product-details/OwnerActions'
 import { ProductDetailsSkeleton } from '../components/product-details/ProductDetailsSkeleton'
 import {
   PRODUCT_DETAILS,
@@ -17,10 +18,12 @@ import { ButtonLink } from '../components/ui/ButtonLink'
 import { Container } from '../components/ui/Container'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { useAuth } from '../hooks/useAuth'
 import { useListing } from '../hooks/useListing'
 import { useSeller } from '../hooks/useSeller'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
 import { selectIsFavorite, toggleFavorite } from '../redux/slices/favoritesSlice'
+import { selectFirestoreListing } from '../redux/slices/listingsSlice'
 import type { Listing } from '../types/listing'
 import { APP_NAME, CATEGORY_LABELS, CONDITION_LABELS, FASHION_SUBCATEGORY_LABELS } from '../utils/constants'
 import { formatDate, formatPrice } from '../utils/formatting'
@@ -73,7 +76,7 @@ function Breadcrumb({ listing }: { listing: Listing }) {
   )
 }
 
-function ProductView({ listing }: { listing: Listing }) {
+function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean }) {
   const dispatch = useAppDispatch()
   const isFavorite = useAppSelector((state) => selectIsFavorite(state, listing.id))
   const seller = useSeller(listing.userId)
@@ -117,7 +120,11 @@ function ProductView({ listing }: { listing: Listing }) {
           <li className="text-xs text-muted">{addedOn(formatDate(listing.createdAt))}</li>
         </ul>
 
-        {/* Main action first ("Kup teraz"), then contact, then favorites (mockup v3). */}
+        {/* The owner manages the listing instead of buying it (Issue #40, Makiety C). */}
+        {isOwner ? (
+          <OwnerActions listing={listing} />
+        ) : (
+        /* Main action first ("Kup teraz"), then contact, then favorites (mockup v3). */
         <div className="mt-7 grid gap-2.5">
           {listing.isSold ? (
             <>
@@ -137,6 +144,7 @@ function ProductView({ listing }: { listing: Listing }) {
             onToggle={() => dispatch(toggleFavorite(listing.id))}
           />
         </div>
+        )}
 
         <section aria-labelledby={descriptionId} className="mt-8 border-t border-line pt-6">
           <h2
@@ -159,7 +167,15 @@ function ProductView({ listing }: { listing: Listing }) {
 /** PRODUCT DETAILS (`/product/:id`, Issue #14): gallery, details, seller, favorites. */
 export function ProductDetails() {
   const { id } = useParams()
-  const { listing, isLoading, error, retry, isNotFound } = useListing(id)
+  const { listing, isLoading, error, firestoreError, retry, isNotFound } = useListing(id)
+  const { user } = useAuth()
+  // Only listings stored in Firestore can be managed: sample data is read-only (P4).
+  const isStoredListing = useAppSelector(
+    (state) => listing !== null && selectFirestoreListing(state, listing.id) !== null,
+  )
+  // A read that failed is not a missing listing (only the owner of a
+  // Firestore listing could tell, and only after it loads).
+  const loadError = error ?? firestoreError
   const { state } = useLocation()
   const returnTo = getReturnTo(state)
 
@@ -180,10 +196,10 @@ export function ProductDetails() {
 
       {isLoading ? (
         <ProductDetailsSkeleton />
-      ) : error ? (
+      ) : loadError ? (
         <>
           <h1 className="sr-only">{PRODUCT_DETAILS.loadErrorTitle}</h1>
-          <ErrorMessage message={error} onRetry={retry} />
+          <ErrorMessage message={loadError} onRetry={retry} />
         </>
       ) : isNotFound || !listing ? (
         <EmptyState
@@ -199,7 +215,11 @@ export function ProductDetails() {
         />
       ) : (
         // Keyed by listing: another product starts fresh (gallery photo, announcements, notes).
-        <ProductView key={listing.id} listing={listing} />
+        <ProductView
+          key={listing.id}
+          listing={listing}
+          isOwner={isStoredListing && user !== null && user.uid === listing.userId}
+        />
       )}
     </Container>
   )

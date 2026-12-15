@@ -1,6 +1,7 @@
 import { cn } from '../../utils/cn'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'text'
+/** `danger` / `dangerSolid`: destructive actions only, e.g. deleting a listing (Makiety C). */
+export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'dangerSolid'
 /** `lg` is reserved for a page's single main action (e.g. "Kup teraz"). */
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
@@ -24,6 +25,11 @@ const variants: Record<ButtonVariant, string> = {
   secondary:
     'rounded-lg border border-forest bg-transparent text-forest hover:bg-mint',
   text: 'border-b border-field pb-1 text-forest hover:border-forest',
+  // --color-danger on white: 6.3:1 for text, well above 3:1 for the border.
+  danger:
+    'rounded-lg border border-danger bg-white text-danger hover:bg-danger/8',
+  dangerSolid:
+    'rounded-lg border border-danger bg-danger text-white hover:brightness-90',
 }
 
 const sizes: Record<ButtonSize, string> = {

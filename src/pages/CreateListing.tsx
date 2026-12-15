@@ -9,6 +9,7 @@ import { Container } from '../components/ui/Container'
 import { PageLoader } from '../components/ui/PageLoader'
 import { useAuth } from '../hooks/useAuth'
 import { useCreateListing } from '../hooks/useCreateListing'
+import { usePreventUnload } from '../hooks/usePreventUnload'
 import { APP_NAME } from '../utils/constants'
 import { productPath } from '../utils/paths'
 
@@ -61,16 +62,7 @@ export function CreateListing() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [blocker])
 
-  useEffect(() => {
-    if (!isLoading) return
-
-    function handleBeforeUnload(e: BeforeUnloadEvent) {
-      e.preventDefault()
-    }
-
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [isLoading])
+  usePreventUnload(isLoading)
 
   const handleSubmit = useCallback(
     async (data: ListingFormData) => {

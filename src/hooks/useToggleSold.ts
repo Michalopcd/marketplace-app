@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAppDispatch } from '../redux/hooks'
-import { listingUpserted } from '../redux/slices/listingsSlice'
+import { listingSoldChanged } from '../redux/slices/listingsSlice'
 import { setListingSold } from '../services/listingsService'
 import type { Listing } from '../types/listing'
+import { useMountedRef } from './useMountedRef'
 
 export interface UseToggleSoldResult {
   execute: (listing: Listing) => Promise<void>
@@ -16,6 +17,7 @@ export function useToggleSold(): UseToggleSoldResult {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lockRef = useRef(false)
+  const mountedRef = useMountedRef()
 
   const execute = useCallback(
     async (listing: Listing): Promise<void> => {
@@ -31,23 +33,24 @@ export function useToggleSold(): UseToggleSoldResult {
 
       try {
         await setListingSold(listing.id, newIsSold)
+        // Only the status: `listing` may be older than the store by now.
         dispatch(
-          listingUpserted({
-            ...listing,
+          listingSoldChanged({
+            id: listing.id,
             isSold: newIsSold,
             updatedAt: new Date().toISOString(),
           }),
         )
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Coś poszło nie tak.'
-        setError(message)
+        if (mountedRef.current) setError(message)
         throw err
       } finally {
-        setIsLoading(false)
+        if (mountedRef.current) setIsLoading(false)
         lockRef.current = false
       }
     },
-    [dispatch],
+    [dispatch, mountedRef],
   )
 
   const reset = useCallback(() => {

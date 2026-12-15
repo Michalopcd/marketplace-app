@@ -1,8 +1,9 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ComponentProps } from 'react'
 import { buttonClassName, type ButtonStyleOptions } from './buttonStyles'
 import { LoadingSpinner } from './LoadingSpinner'
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
+/** `ComponentProps<'button'>` includes `ref` (React 19), e.g. to focus a dialog's button. */
+type ButtonProps = ComponentProps<'button'> &
   ButtonStyleOptions & {
     /** Disables the button and shows a spinner while loading. */
     isLoading?: boolean
