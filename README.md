@@ -84,10 +84,18 @@ Konfiguracja webowa Firebase nie jest sekretem, ale trzymamy ją wyłącznie w `
 ```bash
 npm test               # Vitest (testy jednostkowe i komponentów)
 npm run test:coverage  # Vitest z raportem pokrycia
-npm run test:e2e       # Playwright E2E na Firebase Auth Emulator
+npm run test:rules     # Security Rules i testy integracyjne na emulatorach Firestore i Storage
+npm run test:e2e       # Playwright E2E na emulatorach Auth, Firestore i Storage
 ```
 
-### Testy E2E (Playwright + Firebase Auth Emulator)
+### Testy reguł i integracyjne (`npm run test:rules`)
+
+**Wymagania:** JDK 11+ i działające emulatory (`npm run emulators` w osobnym terminalu).
+
+- `tests/rules/` – Firestore i Storage Security Rules przez `@firebase/rules-unit-testing`. Każde uruchomienie używa osobnego projektu emulatora (`demo-now-marketplace-rules-…`), więc czyszczenie po testach nie dotyka danych aplikacji.
+- `tests/integration/` – serwisy aplikacji (`listingsService`, `storageService`) na prawdziwych emulatorach: tworzenie z anulowaniem, edycja, status „sprzedane”, usuwanie ze zdjęciami i blokada dla innego użytkownika. Każdy test zakłada własne konta i usuwa tylko ich dane (`tests/integration/emulatorAdmin.ts`).
+
+### Testy E2E (Playwright + emulatory Auth, Firestore i Storage)
 
 **Wymagania:** Node.js, JDK 11+ (emulatory Firestore i Storage) i przeglądarka Playwright (`npx playwright install chromium`, jednorazowo).
 
@@ -99,9 +107,10 @@ npm run test:e2e       # Playwright E2E na Firebase Auth Emulator
 | Vite w trybie `e2e` | `http://127.0.0.1:5174` | czyta `.env.e2e`; zawsze osobny proces, nigdy Twój `npm run dev` z portu 5173 |
 
 - **Brak produkcyjnego Firebase.** `.env.e2e` (w repozytorium, bez sekretów) włącza emulator; Vite stawia go wyżej niż `.env.local`, więc prawdziwe klucze z `.env.local` są w testach pomijane.
-- **Izolacja danych.** Każdy test ma własne konto (`e2e/fixtures/auth.ts`): unikalny e-mail z numeru workera, skrótu id testu, powtórzenia, ponowienia i losowego sufiksu. Konta `registeredUser` są zakładane przez REST emulatora, a po teście fixture usuwa wyłącznie własne konto. Testy nigdy nie usuwają wszystkich kont, bo emulator może być współdzielony z innym przebiegiem; `e2e/global-setup.ts` tylko sprawdza połączenie. Każdy test ma osobny kontekst przeglądarki, więc sesja Firebase nie przechodzi między testami.
-- **Zabezpieczenie.** Helpery z `e2e/emulator.ts` działają tylko dla adresów lokalnych (`127.0.0.1`/`localhost`), portów `9099`/`8080`/`9199` i projektu `demo-now-marketplace`.
-- **Projekty:** `desktop` (1440×900, wszystkie specy poza mobilnym; `auth-a11y.spec.ts` sprawdza dodatkowo 375, 768 i 1440 px) oraz `mobile` (375×812, `mobile.spec.ts`).
+- **Izolacja danych.** Każdy test ma własne konto (`e2e/fixtures/auth.ts`): unikalny e-mail z numeru workera, skrótu id testu, powtórzenia, ponowienia i losowego sufiksu. Konta `registeredUser` są zakładane przez REST emulatora. Po teście fixture usuwa wyłącznie dane własnego konta (`deleteUserData` w `e2e/emulator.ts`): profil `/users/{uid}`, ogłoszenia z jego `userId`, pliki w `users/{uid}/` i samo konto. Testy nigdy nie czyszczą całej bazy ani całego bucketu, bo emulator może być współdzielony z innym przebiegiem; `e2e/global-setup.ts` tylko sprawdza połączenie. Każdy test ma osobny kontekst przeglądarki, więc sesja Firebase nie przechodzi między testami.
+- **Zabezpieczenie.** Helpery z `e2e/emulator.ts` działają tylko dla adresów lokalnych (`127.0.0.1`/`localhost`), portów `9099`/`8080`/`9199`, projektu `demo-now-marketplace` i jego bucketu, a identyfikatory muszą być prostymi id (bez `/`, `..`, pustych wartości). Sprawdza to `e2e/emulator-guards.spec.ts`, także to, że sprzątanie jednego konta nie rusza danych innego konta o podobnym id.
+- **Ogłoszenia (Sprint 4).** `e2e/listing-create.spec.ts` (dodawanie z 2 zdjęciami, walidacja, powrót po logowaniu), `listing-owner.spec.ts` (edycja i kolejność zdjęć, „sprzedane”, usuwanie, inny użytkownik) i `listing-mobile.spec.ts` (375 px). Zdjęcia testowe powstają w trakcie testu (canvas w przeglądarce, dopisany EXIF z GPS), bez plików binarnych w repozytorium. Testy sprawdzają pliki zapisane w emulatorze Storage: WebP, wymiary 1200×900 / 400×300 z zachowaniem proporcji i brak EXIF/GPS. `ownListing` (`e2e/fixtures/listings.ts`) zapisuje ogłoszenie przez SDK Firebase jako właściciel, więc działają prawdziwe Security Rules.
+- **Projekty:** `desktop` (1440×900, wszystkie specy poza mobilnymi; `auth-a11y.spec.ts` sprawdza dodatkowo 375, 768 i 1440 px) oraz `mobile` (375×812, pliki `*mobile.spec.ts`).
 
 Przydatne warianty:
 
@@ -112,6 +121,7 @@ npx playwright show-report                        # raport HTML ostatniego przeb
 ```
 
 **Problemy:**
+- *Pojedyncze testy kończą się „Could not reach Cloud Firestore backend” albo przekroczeniem czasu* – na komputerze deweloperskim z Windows emulatory w trakcie przebiegu E2E co jakiś czas nie odpowiadają przez ok. 10 s, także zwykłemu klientowi Node niezwiązanemu z aplikacją (szczegóły i pomiary: `docs/audits/sprint-4-audit.md`, sekcja 4). Uruchom testy ponownie albo zrestartuj emulatory; zapisy Firestore z przeglądarki czekają wtedy na połączenie.
 - *Testy równoległe (`--workers` > 1) utykają na `page.goto`* – domyślnie suita działa na 1 workerze. Na komputerze deweloperskim z Windows pomiary pokazały, że przy kilku przeglądarkach naraz lokalne połączenia TCP (`127.0.0.1`) zatrzymują się w taktach ok. 10 s – także do serwera kontrolnego niezwiązanego z aplikacją – więc strony nie zdążają się załadować; dotyczy to również testów Sprintu 2. Pomiary nie wskazały błędu w aplikacji, Vite, emulatorze ani testach. Źródła opóźnień w systemie nie potwierdzono: na tym komputerze działają programy filtrujące ruch sieciowy (Avast, ExpressVPN), ale ich udziału nie zweryfikowano. Szczegóły: `docs/audits/sprint-3-audit.md`, sekcja 4. Izolację danych sprawdza wtedy `--repeat-each=3` na 1 workerze.
 - *Port 5174 jest zajęty* – zostało poprzednie uruchomienie Vite w trybie `e2e`; zamknij je i uruchom testy ponownie.
 - *Port 9099/8080/9199 jest zajęty przez inny proces niż emulator* – zwolnij port; działające emulatory `npm run emulators` są używane ponownie.

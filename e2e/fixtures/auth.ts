@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
-import { createAccount, deleteAccount, findAccountId, type EmulatorAccount } from '../emulator'
+import type { BrowserContext, Page } from '@playwright/test'
+import { createAccount, deleteUserData, findAccountId, type EmulatorAccount } from '../emulator'
 import { loc } from '../helpers'
 import { test as base, expect } from './base'
 
@@ -10,8 +10,10 @@ import { test as base, expect } from './base'
  * Isolation: every test gets its own e-mail, built from the worker, a hash of the
  * test id, repeat and retry numbers plus a random suffix, so no two tests ever share an
  * account, whatever the order, parallelism or repetition. After the test the
- * fixture deletes only its own account. Each test already has its own browser
- * context (own localStorage and IndexedDB), so a Firebase session never leaks.
+ * fixture deletes only its own account and what it owns (Issue #41): profile
+ * `/users/{uid}`, listings with its `userId` and files under `users/{uid}/`.
+ * Each test already has its own browser context (own localStorage and
+ * IndexedDB), so a Firebase session never leaks.
  */
 export interface TestUser {
   email: string
@@ -32,7 +34,7 @@ interface AuthFixtures {
 const PASSWORD = 'Sekret!2026'
 
 export const test = base.extend<AuthFixtures>({
-  uniqueUser: async ({}, use, testInfo) => {
+  uniqueUser: async ({ context }, use, testInfo) => {
     // Only [a-z0-9-] and about 45 characters: the test id is hashed to 8 hex
     // characters instead of being used whole, e.g. e2e-w1-1a2b3c4d-e0-r0-9f8e7d6c@example.test.
     const id = [
@@ -46,9 +48,10 @@ export const test = base.extend<AuthFixtures>({
 
     await use(user)
 
-    // The test may have registered it through the UI: delete only that account.
+    // The test may have registered it through the UI: delete only that account and its data.
+    await closePages(context)
     const localId = await findAccountId(user.email)
-    if (localId) await deleteAccount(localId)
+    if (localId) await deleteUserData(localId)
   },
 
   registeredUser: async ({ uniqueUser }, use) => {
@@ -71,6 +74,15 @@ export const test = base.extend<AuthFixtures>({
 })
 
 export { expect }
+
+/**
+ * Closes the test's pages before its data is removed (Issue #41). An open page
+ * still holds a valid ID token: seeing its profile gone, the app would create
+ * it again (the repair flow from #35) right after the clean-up.
+ */
+export async function closePages(context: BrowserContext): Promise<void> {
+  for (const page of context.pages()) await page.close()
+}
 
 /** Signs in through the LOGIN form, which must already be on screen. */
 export async function submitLogin(page: Page, user: Pick<TestUser, 'email' | 'password'>): Promise<void> {

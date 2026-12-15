@@ -169,15 +169,15 @@ Firestore i Storage nie mają wspólnej transakcji. Każda operacja jest więc u
 | Kolejność | Issue | Tytuł | User story | Zależy od | Branch | Status |
 |---|---|---|---|---|---|---|
 | 1 | #32 | `[Sprint 4] Mockups: create, edit & delete listing (Makiety C)` | US-4.0 | – | – (zadanie projektowe) | zaakceptowane |
-| 2 | #33 | `[Sprint 4] Firestore & Storage emulators setup` | US-4.1 | #32, JDK (P5) | `feature/issue-33-firestore-storage-emulators` | do zrobienia |
-| 3 | #34 | `[Sprint 4] Listings & users data model with Security Rules and rules tests` | US-4.2 | #33 | `feature/issue-34-data-model-security-rules` | do zrobienia |
-| 4 | #35 | `[Sprint 4] Public user profile in /users with repair flow` | US-4.3 | #34 | `feature/issue-35-user-profile-repair` | do zrobienia |
-| 5 | #36 | `[Sprint 4] Image processing & Cloud Storage services` | US-4.5 | #34 | `feature/issue-36-image-storage-services` | do zrobienia |
-| 6 | #37 | `[Sprint 4] Listings CRUD service on Firestore` | US-4.4 | #34, #36 | `feature/issue-37-listings-crud-service` | do zrobienia |
-| 7 | #38 | `[Sprint 4] ListingForm & ImageUpload components` | US-4.6 | #32, #34 | `feature/issue-38-listing-form` | do zrobienia |
-| 8 | #39 | `[Sprint 4] CREATE LISTING page` | US-4.7 | #35, #37, #38 | `feature/issue-39-create-listing-page` | do zrobienia |
-| 9 | #40 | `[Sprint 4] EDIT LISTING, delete, mark as sold & owner actions` | US-4.8 | #39 | `feature/issue-40-edit-delete-owner-actions` | do zrobienia |
-| 10 | #41 | `[Sprint 4] E2E & security tests, Sprint 4 audit` | US-4.9 | #40 | `feature/issue-41-e2e-security-audit` | do zrobienia |
+| 2 | #33 | `[Sprint 4] Firestore & Storage emulators setup` | US-4.1 | #32, JDK (P5) | `feature/issue-33-firestore-storage-emulators` | zrobione (PR #42) |
+| 3 | #34 | `[Sprint 4] Listings & users data model with Security Rules and rules tests` | US-4.2 | #33 | `feature/issue-34-data-model-security-rules` | zrobione (PR #43) |
+| 4 | #35 | `[Sprint 4] Public user profile in /users with repair flow` | US-4.3 | #34 | `feature/issue-35-user-profile-repair` | zrobione (PR #44) |
+| 5 | #36 | `[Sprint 4] Image processing & Cloud Storage services` | US-4.5 | #34 | `feature/issue-36-image-storage-services` | zrobione (PR #45) |
+| 6 | #37 | `[Sprint 4] Listings CRUD service on Firestore` | US-4.4 | #34, #36 | `feature/issue-37-listings-crud-service` | zrobione (PR #46) |
+| 7 | #38 | `[Sprint 4] ListingForm & ImageUpload components` | US-4.6 | #32, #34 | `feature/issue-38-listing-form` | zrobione (PR #47) |
+| 8 | #39 | `[Sprint 4] CREATE LISTING page` | US-4.7 | #35, #37, #38 | `feature/issue-39-create-listing-page` | zrobione (PR #48) |
+| 9 | #40 | `[Sprint 4] EDIT LISTING, delete, mark as sold & owner actions` | US-4.8 | #39 | `feature/issue-40-edit-delete-owner-actions` | zrobione (PR #49) |
+| 10 | #41 | `[Sprint 4] E2E & security tests, Sprint 4 audit` | US-4.9 | #40 | `feature/issue-41-e2e-security-audit` | w przeglądzie (zmiany niezatwierdzone; wyniki i ograniczenia w `docs/audits/sprint-4-audit.md`) |
 
 ```
 #32 Makiety C ─► #33 Emulatory ─► #34 Model + Rules ─┬─► #35 Profil /users ────────────────────┐

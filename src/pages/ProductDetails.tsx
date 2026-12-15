@@ -124,26 +124,26 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
         {isOwner ? (
           <OwnerActions listing={listing} />
         ) : (
-        /* Main action first ("Kup teraz"), then contact, then favorites (mockup v3). */
-        <div className="mt-7 grid gap-2.5">
-          {listing.isSold ? (
-            <>
-              <BuyNowButton disabledReasonId={soldNoteId} />
-              <p id={soldNoteId} className="bg-surface px-3.5 py-3 text-[13px]">
-                {PRODUCT_DETAILS.soldNote}
-              </p>
-            </>
-          ) : (
-            <>
-              <BuyNowButton />
-              <ContactSellerButton />
-            </>
-          )}
-          <FavoriteButton
-            isFavorite={isFavorite}
-            onToggle={() => dispatch(toggleFavorite(listing.id))}
-          />
-        </div>
+          // Main action first ("Kup teraz"), then contact, then favorites (mockup v3).
+          <div className="mt-7 grid gap-2.5">
+            {listing.isSold ? (
+              <>
+                <BuyNowButton disabledReasonId={soldNoteId} />
+                <p id={soldNoteId} className="bg-surface px-3.5 py-3 text-[13px]">
+                  {PRODUCT_DETAILS.soldNote}
+                </p>
+              </>
+            ) : (
+              <>
+                <BuyNowButton />
+                <ContactSellerButton />
+              </>
+            )}
+            <FavoriteButton
+              isFavorite={isFavorite}
+              onToggle={() => dispatch(toggleFavorite(listing.id))}
+            />
+          </div>
         )}
 
         <section aria-labelledby={descriptionId} className="mt-8 border-t border-line pt-6">
