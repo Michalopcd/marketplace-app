@@ -1,0 +1,93 @@
+# Firebase Rules and Playwright E2E tests on the local Firebase emulators (Issue #50).
+#
+# Safety: everything runs against the emulators of the "demo-now-marketplace" project.
+# The "demo-" prefix keeps the emulators from reaching any real Firebase project,
+# `.env.e2e` (committed, no secrets) points the app at the emulators, and
+# `e2e/global-setup.ts` refuses non-local hosts. This workflow uses no secrets.
+name: Rules & E2E
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules-and-e2e:
+    runs-on: ubuntu-latest
+    # Guards the whole job against a hung runner; test timeouts stay as configured.
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Java 21 (Firestore and Storage emulators)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Firebase emulator downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Firebase Rules and integration tests (emulators)
+        run: >-
+          npx firebase emulators:exec
+          --only auth,firestore,storage
+          --project demo-now-marketplace
+          "npm run test:rules"
+
+      # The emulators write their logs to the working directory; keep this run's
+      # logs apart before Playwright starts the emulators again.
+      - name: Keep emulator logs of the rules tests
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p ci-logs/rules
+          mv ./*-debug.log ci-logs/rules/ 2>/dev/null || true
+
+      # Playwright starts the emulators and Vite (`--mode e2e`) itself; on CI it never
+      # reuses a running server (playwright.config.ts).
+      - name: Playwright E2E (1 worker, each test 3 times)
+        run: npx playwright test --workers=1 --repeat-each=3 --reporter=line,html
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Upload test results and emulator logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-and-emulator-logs
+          path: |
+            test-results/
+            ci-logs/
+            ./*-debug.log
+          if-no-files-found: ignore
+          retention-days: 14
