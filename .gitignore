@@ -14,6 +14,16 @@ coverage
 *.tsbuildinfo
 *.local
 
+# Local Firebase Emulator data of npm run dev:local (Issue #63)
+/.emulator-data/
+/.emulator-tmp/
+/.emulator-backup/
+# Staging and replaced copies of scripts/emulatorData.mjs
+/.emulator-data.*/
+/.emulator-backup.*/
+# Temporary folders of an interrupted emulator export
+/firebase-export-*/
+
 # Playwright (Issue #15)
 /test-results/
 /playwright-report/

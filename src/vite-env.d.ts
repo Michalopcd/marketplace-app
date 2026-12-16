@@ -12,6 +12,7 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_EMULATOR_URL?: string
   readonly VITE_FIRESTORE_EMULATOR_URL?: string
   readonly VITE_STORAGE_EMULATOR_URL?: string
+  readonly VITE_EMULATOR_PROJECT_ID?: string
 }
 
 interface ImportMeta {

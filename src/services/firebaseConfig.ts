@@ -15,6 +15,8 @@ export interface FirebaseEnv {
   VITE_AUTH_EMULATOR_URL?: string
   VITE_FIRESTORE_EMULATOR_URL?: string
   VITE_STORAGE_EMULATOR_URL?: string
+  /** Optional demo project for the emulators, e.g. `npm run dev:local` (Issue #63). */
+  VITE_EMULATOR_PROJECT_ID?: string
 }
 
 export interface FirebaseSetup {
@@ -48,6 +50,9 @@ const REQUIRED_KEYS = [
   'VITE_FIREBASE_PROJECT_ID',
   'VITE_FIREBASE_APP_ID',
 ] as const satisfies readonly (keyof FirebaseEnv)[]
+
+/** Lowercase letters, digits and dashes after `demo-`; never a real project id. */
+const DEMO_PROJECT_PATTERN = /^demo-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
@@ -102,10 +107,30 @@ function resolveEmulatorUrl(env: FirebaseEnv, key: EmulatorUrlKey, defaultUrl: s
   return url.origin
 }
 
+/**
+ * Demo options for the emulators. `VITE_EMULATOR_PROJECT_ID` picks another `demo-` project,
+ * so `npm run dev:local` keeps its data apart from the E2E project (Issue #63).
+ */
+function resolveDemoOptions(env: FirebaseEnv): FirebaseOptions {
+  const projectId = read(env, 'VITE_EMULATOR_PROJECT_ID')
+  if (projectId === undefined) return { ...DEMO_FIREBASE_OPTIONS }
+  if (!DEMO_PROJECT_PATTERN.test(projectId)) {
+    throw new Error(
+      'VITE_EMULATOR_PROJECT_ID must start with "demo-" and contain only lowercase letters, digits and dashes.',
+    )
+  }
+  return {
+    ...DEMO_FIREBASE_OPTIONS,
+    projectId,
+    authDomain: `${projectId}.firebaseapp.com`,
+    storageBucket: `${projectId}.firebasestorage.app`,
+  }
+}
+
 export function resolveFirebaseSetup(env: FirebaseEnv): FirebaseSetup {
   if (read(env, 'VITE_USE_AUTH_EMULATOR') === 'true') {
     return {
-      options: { ...DEMO_FIREBASE_OPTIONS },
+      options: resolveDemoOptions(env),
       emulatorUrl: resolveEmulatorUrl(env, 'VITE_AUTH_EMULATOR_URL', DEFAULT_AUTH_EMULATOR_URL),
       firestoreEmulatorUrl: resolveEmulatorUrl(env, 'VITE_FIRESTORE_EMULATOR_URL', DEFAULT_FIRESTORE_EMULATOR_URL),
       storageEmulatorUrl: resolveEmulatorUrl(env, 'VITE_STORAGE_EMULATOR_URL', DEFAULT_STORAGE_EMULATOR_URL),
