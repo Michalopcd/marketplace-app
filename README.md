@@ -32,7 +32,7 @@ Ogłoszenia pochodzą na razie z danych demonstracyjnych (`src/data/`). Firestor
 
 ```bash
 npm install
-npm run dev
+npm run dev:local   # aplikacja + lokalne emulatory Firebase z trwałym zapisem danych
 ```
 
 See [Project Roadmap](docs/roadmap.md) for detailed setup instructions (coming soon).
@@ -41,7 +41,52 @@ See [Project Roadmap](docs/roadmap.md) for detailed setup instructions (coming s
 
 Logowanie i rejestracja korzystają z **Firebase Authentication** (e-mail + hasło). Cały kontakt z Firebase odbywa się w `src/services/` (`firebase.ts`, `authService.ts`); reszta aplikacji dostaje tylko obiekt `AuthUser`.
 
-### Wariant A: lokalne emulatory
+### Zalecane: `npm run dev:local` (Issue #63)
+
+Jedno polecenie uruchamia emulatory Auth, Firestore i Storage oraz aplikację. Dane (konta, profile, ogłoszenia, zdjęcia) zostają między restartami.
+
+**Wymagania:** Node.js i JDK 11+ (patrz niżej). Nie trzeba `.env.local` ani konta Firebase.
+
+```powershell
+npm run dev:local
+```
+
+Aplikacja: **http://127.0.0.1:5173/** (adres wypisuje Vite po starcie).
+
+| | `npm run dev` | `npm run dev:local` | `npm run test:e2e` |
+|---|---|---|---|
+| Firebase | według `.env.local` | emulatory | emulatory |
+| Projekt | Twój z `.env.local` | `demo-now-marketplace-local` | `demo-now-marketplace` |
+| Auth / Firestore / Storage | – | 9098 / 8081 / 9198 | 9099 / 8080 / 9199 |
+| Hub / logi emulatorów | – | 4401 / 4501 | 4400 / 4500 |
+| Aplikacja | :5173 | 127.0.0.1:5173 | 127.0.0.1:5174 |
+| Dane | – | `.emulator-data/`, trwałe | w pamięci, każdy test sprząta własne |
+
+- **Uruchamianie:** `scripts/dev-local.mjs` (bez dodatkowych bibliotek) startuje `firebase emulators:start`, a gdy hub zgłosi gotowość Auth, Firestore i Storage – Vite w trybie `emulators`.
+- **Konfiguracja:** `firebase.local.json` (te same `firestore.rules` i `storage.rules`, inne porty) i `.env.emulators` (w repozytorium, bez sekretów). Vite w trybie `emulators` stawia `.env.emulators` wyżej niż `.env.local`, a tryb emulatora pomija wszystkie `VITE_FIREBASE_*`, więc prawdziwy projekt z `.env.local` nie jest tu używany. Prefiks `demo-` w `VITE_EMULATOR_PROJECT_ID` jest wymagany: inny identyfikator aplikacja odrzuca przy starcie.
+- **Izolacja od E2E:** inne porty, inny projekt i osobny katalog tymczasowy. Emulator Storage trzyma pliki w `<TEMP>/firebase/storage/blobs` i przy zatrzymaniu usuwa cały ten katalog, dlatego skrypt ustawia `TEMP`/`TMP`/`TMPDIR` na `.emulator-tmp/` dla siebie i wszystkich procesów potomnych. Oba środowiska mogą działać naraz, a helpery E2E (`e2e/emulator.ts`) przyjmują wyłącznie projekt `demo-now-marketplace` na portach 9099/8080/9199, więc testy nigdy nie zobaczą ani nie usuną danych developerskich.
+- **Dane:** folder `.emulator-data/` w katalogu projektu. Pierwsze uruchomienie bez tego folderu startuje z pustą bazą; folder powstaje przy pierwszym zatrzymaniu. Przed każdym startem skrypt kopiuje `.emulator-data/` do `.emulator-backup/` (stan z poprzedniego zatrzymania) – tylko kompletny eksport, przez katalog pośredni i po porównaniu plików; poprzednia kopia jest usuwana dopiero, gdy nowa jest na miejscu (`scripts/emulatorData.mjs`, testy: `scripts/emulatorData.test.mjs`). `.emulator-data/`, `.emulator-tmp/`, `.emulator-backup/`, ich katalogi pośrednie (`.emulator-data.*`, `.emulator-backup.*`) i `firebase-export-*/` są w `.gitignore`.
+
+**Bezpieczne zatrzymanie:** naciśnij **Ctrl+C raz** i poczekaj na komunikat `[dev:local] Stopped. It is now safe to close this window.` (zwykle 2–5 s). Na Windows PowerShell pokazuje znak zachęty wcześniej, bo `npm` kończy się od razu, a skrypt pracuje dalej – nie zamykaj okna przed tym komunikatem.
+
+Na Windows Firebase CLI często nie może przenieść gotowego eksportu na miejsce `.emulator-data/` (`EPERM: operation not permitted, rename …`) – po usunięciu starego folderu. Skrypt to wykrywa: kopiuje eksport z `firebase-export-…` przez katalog pośredni do `.emulator-data/`, porównuje pliki i dopiero wtedy usuwa ten katalog tymczasowy (komunikat `copied it to .emulator-data/ instead`). Niekompletny `.emulator-data/` zostaje odłożony jako `.emulator-data.incomplete-…`, a przy błędzie kopiowania eksport zostaje w `firebase-export-…` (skrypt podaje ścieżkę i kończy się kodem 1).
+
+Dane **nie zostaną zapisane**, jeśli:
+- naciśniesz Ctrl+C drugi raz (natychmiastowe zatrzymanie bez eksportu),
+- zamkniesz okno terminala lub zakończysz proces w Menedżerze zadań,
+- emulator ulegnie awarii (np. `OutOfMemoryError` w `firestore-debug.log`).
+
+W takim przypadku dane sprzed bieżącej sesji są w `.emulator-backup/`.
+
+Zapisywany jest stan z chwili zatrzymania; zmiany od ostatniego zapisu przepadają tylko w powyższych przypadkach. Kopia zapasowa: skopiuj `.emulator-data/` przy zatrzymanym środowisku. Przywrócenie: przy zatrzymanym środowisku skopiuj zawartość `.emulator-backup/` (lub własnej kopii) do `.emulator-data/` i uruchom `npm run dev:local`. Pełny reset: usuń `.emulator-data/` przy zatrzymanym środowisku (dane przepadną bezpowrotnie).
+
+**Typowe problemy:**
+- *`Port 5173 is in use`* – działa inny `npm run dev`/`dev:local`; zamknij go (`--strictPort` nie pozwala Vite przejść na inny port, bo zmieniłby się adres aplikacji).
+- *`Could not start ... port 9098/8081/9198/4401/4501/9151 taken`* – zostało poprzednie uruchomienie `dev:local`. Sprawdź proces: `Get-NetTCPConnection -LocalPort 8081 -State Listen` i zamknij go; nie zamykaj w ten sposób emulatorów E2E (9099/8080/9199).
+- *Po restarcie aplikacja pokazuje „Zaloguj się”* – sesja z poprzedniego uruchomienia emulatora wygasa; konto zostaje, zaloguj się ponownie.
+- *`Error: Process java is not found`* – zainstaluj JDK (patrz niżej).
+
+### Wariant A: emulatory uruchamiane ręcznie (współdzielone z E2E)
 
 **Wymagania:** Java Development Kit (JDK) 11+ – wymagana przez emulatory Firestore i Storage. Zainstaluj np. `winget install EclipseAdoptium.Temurin.21.JDK` i sprawdź: `java -version`.
 
@@ -58,7 +103,7 @@ Logowanie i rejestracja korzystają z **Firebase Authentication** (e-mail + has�
    npm run dev
    ```
 
-Emulatory uruchamiają Auth, Firestore i Storage (`--only auth,firestore,storage`, Emulator UI wyłączone). Używają projektu `demo-now-marketplace`: prefiks `demo-` gwarantuje, że nic nie trafia do prawdziwego projektu Firebase. Dane z emulatorów znikają po ich zatrzymaniu.
+Emulatory uruchamiają Auth, Firestore i Storage (`--only auth,firestore,storage`, Emulator UI wyłączone). Używają projektu `demo-now-marketplace`: prefiks `demo-` gwarantuje, że nic nie trafia do prawdziwego projektu Firebase. Dane z emulatorów znikają po ich zatrzymaniu, a testy E2E używają tych samych emulatorów – do codziennej pracy wybierz `npm run dev:local`.
 
 | Emulator | Port | Uwagi |
 |---|---|---|

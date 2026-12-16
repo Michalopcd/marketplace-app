@@ -13,7 +13,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:rules": "vitest run --config vitest.rules.config.ts",
-    "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-now-marketplace"
+    "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-now-marketplace",
+    "dev:local": "node scripts/dev-local.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",

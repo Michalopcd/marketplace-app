@@ -88,6 +88,50 @@ describe('resolveFirebaseSetup - Emulators', () => {
     expect(options.apiKey).not.toBe('api-key')
   })
 
+  describe('separate demo project (Issue #63)', () => {
+    it('uses VITE_EMULATOR_PROJECT_ID for the project, auth domain and bucket', () => {
+      const { options } = resolveFirebaseSetup({
+        VITE_USE_AUTH_EMULATOR: 'true',
+        VITE_EMULATOR_PROJECT_ID: 'demo-now-marketplace-local',
+      })
+      expect(options).toEqual({
+        ...DEMO_FIREBASE_OPTIONS,
+        projectId: 'demo-now-marketplace-local',
+        authDomain: 'demo-now-marketplace-local.firebaseapp.com',
+        storageBucket: 'demo-now-marketplace-local.firebasestorage.app',
+      })
+    })
+
+    it('still ignores real project values next to it', () => {
+      const { options } = resolveFirebaseSetup({
+        ...realEnv,
+        VITE_USE_AUTH_EMULATOR: 'true',
+        VITE_EMULATOR_PROJECT_ID: 'demo-now-marketplace-local',
+      })
+      expect(options.projectId).toBe('demo-now-marketplace-local')
+      expect(options.apiKey).toBe(DEMO_FIREBASE_OPTIONS.apiKey)
+    })
+
+    it('falls back to the default demo project when it is blank', () => {
+      const { options } = resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_EMULATOR_PROJECT_ID: '  ' })
+      expect(options.projectId).toBe(DEMO_PROJECT_ID)
+    })
+
+    it.each(['now-marketplace', 'my-real-project', 'demo-', 'demo-Now', 'demo-a/b', 'demo-a.b'])(
+      'refuses %s, so the emulators can never reach a real project',
+      (projectId) => {
+        expect(() =>
+          resolveFirebaseSetup({ VITE_USE_AUTH_EMULATOR: 'true', VITE_EMULATOR_PROJECT_ID: projectId }),
+        ).toThrow(/VITE_EMULATOR_PROJECT_ID/)
+      },
+    )
+
+    it('is ignored outside emulator mode', () => {
+      const setup = resolveFirebaseSetup({ ...realEnv, VITE_EMULATOR_PROJECT_ID: 'demo-x' })
+      expect(setup.options.projectId).toBe(realEnv.VITE_FIREBASE_PROJECT_ID)
+    })
+  })
+
   it.each([
     ['http://localhost:9199', 'http://localhost:9199'],
     ['http://127.0.0.1:9099', 'http://127.0.0.1:9099'],
