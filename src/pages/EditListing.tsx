@@ -18,8 +18,6 @@ import { useListing } from '../hooks/useListing'
 import { useMountedRef } from '../hooks/useMountedRef'
 import { usePreventUnload } from '../hooks/usePreventUnload'
 import { useUpdateListing } from '../hooks/useUpdateListing'
-import { useAppSelector } from '../redux/hooks'
-import { selectFirestoreListing } from '../redux/slices/listingsSlice'
 import type { Listing } from '../types/listing'
 import { APP_NAME } from '../utils/constants'
 import { formatDate } from '../utils/formatting'
@@ -173,13 +171,9 @@ export function EditListing() {
   const { id } = useParams()
   const { user } = useAuth()
   const { listing, isLoading, error, firestoreError, retry } = useListing(id)
-  const isStoredListing = useAppSelector(
-    (state) => id !== undefined && selectFirestoreListing(state, id) !== null,
-  )
-
   const loadError = error ?? firestoreError
   const editable =
-    listing !== null && isStoredListing && user !== null && user.uid === listing.userId
+    listing !== null && user !== null && user.uid === listing.userId
 
   return (
     <div className="bg-cream">

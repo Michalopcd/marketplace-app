@@ -1,61 +1,62 @@
-import { expect, test } from './fixtures/base'
+import { randomUUID } from 'node:crypto'
+import { createListingAs, expect, test } from './fixtures/listings'
 import { loc } from './helpers'
 
 /**
- * Scenario 2 (Issue #15): deep-link with filters → page reload preserves state
- * → navigate to product → browser Back preserves URL and results.
+ * Scenario 2 (Issue #15, real data since #54): deep-link with filters → page
+ * reload preserves state → navigate to product → browser Back preserves URL
+ * and results.
  *
- * Data: fashion/women sorted by price-asc → 7 listings.
- * Cheapest is listing-2 "Jeansy z wysokim stanem" (89,99 zł).
+ * Data: three fashion/women listings and one fashion/men listing created by
+ * the test, all titled with a token only this test uses; the cheapest
+ * women's listing comes first.
  */
-
-const DEEP_LINK =
-  '/marketplace?category=fashion&subcategory=women&sortBy=price-asc'
-
 test.describe('Deep-link with filters', () => {
   test('preserves filter state through reload and browser Back', async ({
     page,
+    registeredUser,
   }) => {
+    const token = `link${randomUUID().slice(0, 6)}`
+    const women = { category: 'fashion', subcategory: 'women' } as const
+    await createListingAs(registeredUser, `Sukienka lniana ${token}`, { ...women, price: 120 })
+    const cheapest = await createListingAs(registeredUser, `Jeansy z wysokim stanem ${token}`, {
+      ...women,
+      price: 89.99,
+    })
+    await createListingAs(registeredUser, `Płaszcz wełniany ${token}`, { ...women, price: 239 })
+    await createListingAs(registeredUser, `Koszula męska ${token}`, {
+      category: 'fashion',
+      subcategory: 'men',
+      price: 60,
+    })
+
+    const deepLink = `/marketplace?query=${token}&category=fashion&subcategory=women&sortBy=price-asc`
+
     // ── Open deep-link ─────────────────────────────────────────────────
-    await page.goto(DEEP_LINK, { waitUntil: 'domcontentloaded' })
+    await page.goto(deepLink, { waitUntil: 'domcontentloaded' })
 
-    // Heading reflects the subcategory.
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Kobiety' }),
-    ).toBeVisible()
-
-    // Filter sidebar shows "Moda" checked.
     const sidebar = loc.filtersSidebar(page)
-    await expect(
-      sidebar.getByRole('radio', { name: 'Moda', exact: true }),
-    ).toBeChecked()
-
-    // Sort shows the right value.
+    await expect(sidebar.getByRole('radio', { name: 'Moda', exact: true })).toBeChecked()
     await expect(loc.sortSelect(page)).toHaveValue('price-asc')
 
-    // 7 fashion/women cards (all available, none sold).
     const cards = loc.productCards(page)
-    await expect(cards).toHaveCount(7)
-
-    // First card is the cheapest: listing-2.
-    await expect(cards.first()).toContainText('Jeansy z wysokim stanem')
+    await expect(cards).toHaveCount(3)
+    await expect(cards.first()).toContainText(`Jeansy z wysokim stanem ${token}`)
 
     // ── Reload → same state ────────────────────────────────────────────
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page).toHaveURL(DEEP_LINK)
-    await expect(cards).toHaveCount(7)
-    await expect(cards.first()).toContainText('Jeansy z wysokim stanem')
-    await expect(
-      sidebar.getByRole('radio', { name: 'Moda', exact: true }),
-    ).toBeChecked()
+    await expect(page).toHaveURL(deepLink)
+    await expect(cards).toHaveCount(3)
+    await expect(cards.first()).toContainText(`Jeansy z wysokim stanem ${token}`)
+    await expect(sidebar.getByRole('radio', { name: 'Moda', exact: true })).toBeChecked()
     await expect(loc.sortSelect(page)).toHaveValue('price-asc')
 
     // ── Navigate to product, then go back ──────────────────────────────
     await cards.first().getByRole('link').first().click()
-    await expect(page).toHaveURL(/\/product\/listing-2/)
+    await expect(page).toHaveURL(`/product/${cheapest.id}`)
 
     await page.goBack()
-    await expect(page).toHaveURL(DEEP_LINK)
-    await expect(cards).toHaveCount(7)
+    await expect(page).toHaveURL(deepLink)
+    await expect(cards).toHaveCount(3)
   })
 })

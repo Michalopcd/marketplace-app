@@ -1,34 +1,57 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
 import {
-  fetchListings,
+  LISTINGS_OFFLINE_ERROR,
+  listingsListenerNeeded,
+  listingsRetryRequested,
+  selectListings,
   selectListingsError,
+  selectListingsIsFromCache,
   selectListingsStatus,
 } from '../redux/slices/listingsSlice'
 
 export interface ListingsRequest {
-  /** True until the first fetch settles (`idle` counts, so there is no flash of empty state). */
+  /** True until the first snapshot arrives (`idle` counts, so there is no flash of empty state). */
   isLoading: boolean
   error: string | null
+  /**
+   * Listings are shown from the local cache (no server connection): they may be
+   * out of date and update by themselves once the connection is back.
+   */
+  isStale: boolean
   retry: () => void
 }
 
 /**
- * Loads listings once per app session and exposes the request state.
- * Safe to call from several components: the thunk skips duplicate in-flight requests.
+ * State of the app-wide listings listener (`useListingsSubscription`, in
+ * RootLayout – Issue #54). Calling it marks the listener as needed, which starts
+ * it on the first page that shows listings. Safe to call from any number of
+ * components; `retry` asks the listener to subscribe again.
  */
 export function useListingsRequest(): ListingsRequest {
   const dispatch = useAppDispatch()
   const status = useAppSelector(selectListingsStatus)
   const error = useAppSelector(selectListingsError)
+  const isFromCache = useAppSelector(selectListingsIsFromCache)
+  const hasListings = useAppSelector((state) => selectListings(state).length > 0)
 
+  const isSettled = status === 'succeeded'
+  // An empty cache says nothing about the catalogue: never shown as "no listings".
+  const isOfflineWithoutData = isSettled && isFromCache && !hasListings
+
+  // This page shows listings: start the app's listener if it isn't running yet.
   useEffect(() => {
-    if (status === 'idle') void dispatch(fetchListings())
-  }, [status, dispatch])
+    dispatch(listingsListenerNeeded())
+  }, [dispatch])
+
+  const retry = useCallback(() => {
+    dispatch(listingsRetryRequested())
+  }, [dispatch])
 
   return {
     isLoading: status === 'idle' || status === 'loading',
-    error: status === 'failed' ? error : null,
-    retry: () => void dispatch(fetchListings()),
+    error: status === 'failed' ? error : isOfflineWithoutData ? LISTINGS_OFFLINE_ERROR : null,
+    isStale: isSettled && isFromCache && hasListings,
+    retry,
   }
 }

@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { mockListings } from '../data/mockListings'
-import { initialListingsState } from '../redux/slices/listingsSlice'
+import {
+  FETCH_LISTINGS_ERROR,
+  initialListingsState,
+  selectListingsRetryCount,
+} from '../redux/slices/listingsSlice'
 import { setupStore, type AppStore } from '../redux/store'
-import * as listingsService from '../services/listingsService'
 import { FEATURED_COUNT, useFeaturedListings } from './useFeaturedListings'
 
 function renderFeatured(store: AppStore, count?: number) {
@@ -16,30 +19,21 @@ function renderFeatured(store: AppStore, count?: number) {
   return renderHook(() => useFeaturedListings(count), { wrapper })
 }
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+const loadedStore = () =>
+  setupStore({
+    listings: { ...initialListingsState, status: 'succeeded', items: [...mockListings] },
+  })
 
 describe('useFeaturedListings', () => {
-  it('starts loading and fetches listings when nothing is loaded yet', async () => {
-    const spy = vi
-      .spyOn(listingsService, 'getListings')
-      .mockResolvedValue([...mockListings])
+  it('is loading until the listener delivers the first snapshot', () => {
     const { result } = renderFeatured(setupStore())
 
     expect(result.current.isLoading).toBe(true)
     expect(result.current.listings).toEqual([])
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(result.current.listings).toHaveLength(FEATURED_COUNT)
   })
 
   it('returns the newest available listings, skipping sold ones', () => {
-    const store = setupStore({
-      listings: { ...initialListingsState, status: 'succeeded', items: [...mockListings] },
-    })
-    const { result } = renderFeatured(store)
+    const { result } = renderFeatured(loadedStore())
 
     const expected = mockListings
       .filter((listing) => !listing.isSold)
@@ -47,43 +41,25 @@ describe('useFeaturedListings', () => {
       .slice(0, FEATURED_COUNT)
 
     expect(result.current.listings.map((l) => l.id)).toEqual(expected.map((l) => l.id))
-    expect(result.current.isLoading).toBe(false)
-    expect(result.current.error).toBeNull()
-  })
-
-  it('does not refetch when listings are already loaded', () => {
-    const spy = vi.spyOn(listingsService, 'getListings')
-    const store = setupStore({
-      listings: { ...initialListingsState, status: 'succeeded', items: [...mockListings] },
-    })
-    renderFeatured(store)
-
-    expect(spy).not.toHaveBeenCalled()
+    expect(result.current).toMatchObject({ isLoading: false, error: null, isStale: false })
   })
 
   it('respects a custom count', () => {
-    const store = setupStore({
-      listings: { ...initialListingsState, status: 'succeeded', items: [...mockListings] },
-    })
-    const { result } = renderFeatured(store, 2)
+    const { result } = renderFeatured(loadedStore(), 2)
 
     expect(result.current.listings).toHaveLength(2)
   })
 
-  it('exposes the error and refetches on retry', async () => {
-    const spy = vi
-      .spyOn(listingsService, 'getListings')
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce([...mockListings])
-    const { result } = renderFeatured(setupStore())
+  it('exposes the listener error and asks for a new subscription on retry', () => {
+    const store = setupStore({
+      listings: { ...initialListingsState, status: 'failed', error: FETCH_LISTINGS_ERROR },
+    })
+    const { result } = renderFeatured(store)
 
-    await waitFor(() => expect(result.current.error).toBe('Nie udało się pobrać ogłoszeń.'))
-    expect(result.current.isLoading).toBe(false)
+    expect(result.current).toMatchObject({ isLoading: false, error: FETCH_LISTINGS_ERROR })
 
     act(() => result.current.retry())
 
-    await waitFor(() => expect(result.current.listings).toHaveLength(FEATURED_COUNT))
-    expect(result.current.error).toBeNull()
-    expect(spy).toHaveBeenCalledTimes(2)
+    expect(selectListingsRetryCount(store.getState())).toBe(1)
   })
 })

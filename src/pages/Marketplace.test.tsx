@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
+import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import {
   initialListingsState,
+  LISTINGS_OFFLINE_ERROR,
   type ListingsState,
 } from '../redux/slices/listingsSlice'
-import * as listingsService from '../services/listingsService'
+import { fakeListingsListener } from '../test/fakeListingsListener'
+import { ListingsListener } from '../test/ListingsListener'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { MARKETPLACE_PAGE_SIZE } from '../utils/constants'
 import { formatOfferCount } from '../utils/formatting'
@@ -42,9 +45,12 @@ function BackProbe() {
 function renderMarketplace(
   route = '/marketplace',
   listings: ListingsState = loaded,
+  /** Mount the app's listings listener too (drive it with `fakeListingsListener`). */
+  withListener = false,
 ) {
   return renderWithProviders(
     <>
+      {withListener && <ListingsListener />}
       <Marketplace />
       <LocationProbe />
       <BackProbe />
@@ -233,9 +239,6 @@ describe('Marketplace', () => {
 
   describe('request states', () => {
     it('shows skeletons and hides the count while loading', () => {
-      vi.spyOn(listingsService, 'getListings').mockReturnValue(
-        new Promise(() => {}),
-      )
       renderMarketplace('/marketplace', initialListingsState)
 
       expect(screen.getByText('Ładowanie produktów…')).toBeInTheDocument()
@@ -243,25 +246,70 @@ describe('Marketplace', () => {
       expect(resultCount()).toBeEmptyDOMElement()
     })
 
-    it('shows the error and retries', async () => {
-      const spy = vi
-        .spyOn(listingsService, 'getListings')
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce([...mockListings])
-      renderMarketplace('/marketplace', initialListingsState)
+    it('shows a listener error and subscribes again on retry', () => {
+      const listener = fakeListingsListener()
+      renderMarketplace('/marketplace', initialListingsState, true)
+      listener.fail()
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Nie udało się pobrać ogłoszeń.',
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Usługa jest chwilowo niedostępna. Spróbuj ponownie.',
       )
       expect(resultCount()).toBeEmptyDOMElement()
 
       fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+      expect(listener.spy).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Ładowanie produktów…')).toBeInTheDocument()
 
-      await waitFor(() => expect(cards()).toHaveLength(FIRST_PAGE))
-      expect(spy).toHaveBeenCalledTimes(2)
+      listener.emit(mockListings)
+      expect(cards()).toHaveLength(FIRST_PAGE)
     })
 
-    it('shows an empty catalogue without a link to a missing page', () => {
+    it('drops the listings when the listener fails, instead of showing them as current', () => {
+      const listener = fakeListingsListener()
+      renderMarketplace('/marketplace', initialListingsState, true)
+      listener.emit(mockListings)
+      expect(cards()).toHaveLength(FIRST_PAGE)
+
+      listener.fail()
+
+      expect(cards()).toHaveLength(0)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
+
+    it('shows new, changed and deleted listings without a reload', () => {
+      const listener = fakeListingsListener()
+      const [first, second] = available
+      renderMarketplace('/marketplace', initialListingsState, true)
+
+      listener.emit([first])
+      expect(cards()).toHaveLength(1)
+
+      listener.emit([first, second])
+      expect(within(results()).getByRole('link', { name: second.title })).toBeInTheDocument()
+
+      listener.emit([{ ...first, title: 'Zmieniony tytuł' }, second])
+      expect(within(results()).getByRole('link', { name: 'Zmieniony tytuł' })).toBeInTheDocument()
+
+      listener.emit([second])
+      expect(cards()).toHaveLength(1)
+      expect(within(results()).queryByRole('link', { name: 'Zmieniony tytuł' })).toBeNull()
+    })
+
+    it('keeps the search applied when new listings arrive', () => {
+      const listener = fakeListingsListener()
+      renderMarketplace('/marketplace?query=p%C5%82aszcz', initialListingsState, true)
+      listener.emit(mockListings)
+      const matching = cards().length
+      expect(matching).toBeGreaterThan(0)
+
+      const other = available.find((listing) => !/płaszcz/i.test(listing.title))
+      if (!other) throw new Error('fixture needs a listing without "płaszcz"')
+      listener.emit([...mockListings, { ...other, id: 'new-listing' }])
+
+      expect(cards()).toHaveLength(matching)
+    })
+
+    it('shows an empty catalogue with a link to add the first listing', () => {
       renderMarketplace('/marketplace', { ...loaded, items: [] })
 
       expect(
@@ -269,8 +317,27 @@ describe('Marketplace', () => {
           name: 'Jeszcze nic tu nie ma',
         }),
       ).toBeInTheDocument()
-      expect(within(results()).queryByRole('link')).not.toBeInTheDocument()
-      expect(within(results()).queryByRole('button')).not.toBeInTheDocument()
+      expect(
+        within(results()).getByRole('link', { name: 'Dodaj pierwsze ogłoszenie' }),
+      ).toHaveAttribute('href', '/listing/create')
+    })
+
+    it('says that cached listings may be out of date', () => {
+      renderMarketplace('/marketplace', { ...loaded, isFromCache: true })
+
+      expect(
+        screen.getAllByRole('status').some((el) => el.textContent === STALE_DATA_MESSAGE),
+      ).toBe(true)
+      expect(cards()).toHaveLength(FIRST_PAGE)
+    })
+
+    it('shows a connection error, not an empty catalogue, for an empty cache', () => {
+      renderMarketplace('/marketplace', { ...loaded, items: [], isFromCache: true })
+
+      expect(screen.getByRole('alert')).toHaveTextContent(LISTINGS_OFFLINE_ERROR)
+      expect(
+        within(results()).queryByRole('heading', { name: 'Jeszcze nic tu nie ma' }),
+      ).not.toBeInTheDocument()
     })
   })
 
@@ -494,7 +561,6 @@ describe('Marketplace', () => {
     })
 
     it('has no pagination footer while loading', () => {
-      vi.spyOn(listingsService, 'getListings').mockReturnValue(new Promise(() => {}))
       renderMarketplace('/marketplace', initialListingsState)
 
       expect(loadMoreButton()).not.toBeInTheDocument()

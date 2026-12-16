@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, useLocation } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { mockListings } from '../data/mockListings'
-import { initialListingsState } from '../redux/slices/listingsSlice'
+import {
+  FETCH_LISTINGS_ERROR,
+  initialListingsState,
+  LISTINGS_OFFLINE_ERROR,
+  selectListingsRetryCount,
+} from '../redux/slices/listingsSlice'
 import { setupStore, type AppStore } from '../redux/store'
-import * as listingsService from '../services/listingsService'
 import { useMarketplaceListings } from './useMarketplaceListings'
 
 const loadedStore = () =>
@@ -28,20 +32,18 @@ function renderMarketplace(store: AppStore, route = '/marketplace') {
 
 const available = mockListings.filter((listing) => !listing.isSold)
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
-
 describe('useMarketplaceListings', () => {
-  it('loads listings, then returns the available ones newest first', async () => {
-    const spy = vi.spyOn(listingsService, 'getListings').mockResolvedValue([...mockListings])
+  it('is loading until the listener delivers the first snapshot', () => {
     const { result } = renderMarketplace(setupStore())
 
     expect(result.current.isLoading).toBe(true)
     expect(result.current.listings).toEqual([])
+  })
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(spy).toHaveBeenCalledTimes(1)
+  it('returns the available listings newest first', () => {
+    const { result } = renderMarketplace(loadedStore())
+
+    expect(result.current.isLoading).toBe(false)
     expect(result.current.listings.map((l) => l.id)).toEqual(
       available.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map((l) => l.id),
     )
@@ -109,20 +111,42 @@ describe('useMarketplaceListings', () => {
     expect(result.current.listings.every((l) => l.category === 'electronics')).toBe(true)
   })
 
-  it('exposes the error and refetches on retry', async () => {
-    const spy = vi
-      .spyOn(listingsService, 'getListings')
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce([...mockListings])
-    const { result } = renderMarketplace(setupStore())
+  it('exposes the listener error and asks for a new subscription on retry', () => {
+    const store = setupStore({
+      listings: { ...initialListingsState, status: 'failed', error: FETCH_LISTINGS_ERROR },
+    })
+    const { result } = renderMarketplace(store)
 
-    await waitFor(() => expect(result.current.error).toBe('Nie udało się pobrać ogłoszeń.'))
+    expect(result.current.error).toBe(FETCH_LISTINGS_ERROR)
     expect(result.current.listings).toEqual([])
 
     act(() => result.current.retry())
 
-    await waitFor(() => expect(result.current.listings).toHaveLength(available.length))
-    expect(result.current.error).toBeNull()
-    expect(spy).toHaveBeenCalledTimes(2)
+    expect(selectListingsRetryCount(store.getState())).toBe(1)
+  })
+
+  it('flags cached listings as possibly out of date', () => {
+    const store = setupStore({
+      listings: {
+        ...initialListingsState,
+        status: 'succeeded',
+        items: [...mockListings],
+        isFromCache: true,
+      },
+    })
+    const { result } = renderMarketplace(store)
+
+    expect(result.current).toMatchObject({ isStale: true, error: null })
+    expect(result.current.listings).toHaveLength(available.length)
+  })
+
+  it('reports an empty cache as a connection error, not as an empty catalogue', () => {
+    const store = setupStore({
+      listings: { ...initialListingsState, status: 'succeeded', items: [], isFromCache: true },
+    })
+    const { result } = renderMarketplace(store)
+
+    expect(result.current.error).toBe(LISTINGS_OFFLINE_ERROR)
+    expect(result.current.isStale).toBe(false)
   })
 })

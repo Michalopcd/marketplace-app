@@ -12,7 +12,7 @@ import { FEATURED_SECTION } from './homeContent'
 const HEADING_ID = 'featured-heading'
 
 /** "Świeżo dodane" – newest listings on a cream band, with loading/error/empty states. */
-export function FeaturedSection({ listings, isLoading, error, retry }: FeaturedListings) {
+export function FeaturedSection({ listings, isLoading, error, isStale, retry }: FeaturedListings) {
   return (
     <section aria-labelledby={HEADING_ID} className="bg-cream py-[62px] md:py-[94px]">
       <Container>
@@ -27,6 +27,7 @@ export function FeaturedSection({ listings, isLoading, error, retry }: FeaturedL
           listings={listings}
           isLoading={isLoading}
           error={error}
+          isStale={isStale}
           onRetry={retry}
           skeletonCount={FEATURED_COUNT}
           emptyTitle={FEATURED_SECTION.emptyTitle}

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Listing } from '../../types/listing'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { STALE_DATA_MESSAGE, StaleDataNotice } from '../ui/StaleDataNotice'
 import { ProductCard } from './ProductCard'
 import { ProductCardSkeleton } from './ProductCardSkeleton'
 
@@ -10,6 +11,8 @@ interface ProductGridProps {
   isLoading?: boolean
   /** User-facing error message; replaces the grid when set. */
   error?: string | null
+  /** The listings come from the local cache only: a notice says they may be out of date. */
+  isStale?: boolean
   onRetry?: () => void
   skeletonCount?: number
   emptyTitle?: string
@@ -29,11 +32,15 @@ const gridColumns = (withSidebar: boolean) =>
   `${gridBaseClassName} ${withSidebar ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-4'}`
 
 export function ProductGrid(props: ProductGridProps) {
+  const showStale = Boolean(props.isStale) && !props.isLoading && !props.error
+
   return (
     <>
       <p role="status" className="sr-only">
-        {props.isLoading ? 'Ładowanie produktów…' : ''}
+        {props.isLoading ? 'Ładowanie produktów…' : showStale ? STALE_DATA_MESSAGE : ''}
       </p>
+
+      {showStale && <StaleDataNotice announcedElsewhere />}
 
       <ProductGridContent {...props} />
     </>
