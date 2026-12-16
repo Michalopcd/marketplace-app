@@ -7,6 +7,7 @@ import {
   DEFAULT_LISTING_FILTERS,
   filterListings,
   getPriceRangeError,
+  normalizeSearchText,
   sortListings,
 } from './listingFilters'
 
@@ -84,6 +85,38 @@ describe('DEFAULT_LISTING_FILTERS', () => {
   })
 })
 
+describe('normalizeSearchText (Issue #55)', () => {
+  it('removes Polish diacritics', () => {
+    expect(normalizeSearchText('ąćęńóśźż')).toBe('acenoszz')
+    expect(normalizeSearchText('skórzana')).toBe('skorzana')
+  })
+
+  it('lowercases, including Polish capitals', () => {
+    expect(normalizeSearchText('Rower MIEJSKI')).toBe('rower miejski')
+    expect(normalizeSearchText('ĄĆĘŃÓŚŹŻ')).toBe('acenoszz')
+  })
+
+  it('turns Ł and ł into l (they have no Unicode decomposition)', () => {
+    expect(normalizeSearchText('Łódź')).toBe('lodz')
+    expect(normalizeSearchText('ł')).toBe('l')
+    expect(normalizeSearchText('Ł')).toBe('l')
+  })
+
+  it('normalizes ŻÓŁW to zolw', () => {
+    expect(normalizeSearchText('ŻÓŁW')).toBe('zolw')
+  })
+
+  it('returns an empty string for an empty or blank text', () => {
+    expect(normalizeSearchText('')).toBe('')
+    expect(normalizeSearchText('   ')).toBe('')
+    expect(normalizeSearchText('\t\n ')).toBe('')
+  })
+
+  it('collapses repeated whitespace between words', () => {
+    expect(normalizeSearchText('  torba   skórzana \t czarna ')).toBe('torba skorzana czarna')
+  })
+})
+
 describe('filterListings', () => {
   it('returns every listing without constraints', () => {
     expect(ids(filterListings(sample, DEFAULT_LISTING_FILTERS))).toEqual(['a', 'b', 'c', 'd'])
@@ -103,8 +136,32 @@ describe('filterListings', () => {
       expect(filterListings(sample, withFilters({ query: '   ' }))).toHaveLength(4)
     })
 
-    it('does not search the description', () => {
-      expect(filterListings(sample, withFilters({ query: 'testowego' }))).toEqual([])
+    it('searches the description too (Issue #55)', () => {
+      const bag = listing({ id: 'e', title: 'Torba', description: 'Skórzana, z długim paskiem.' })
+      expect(ids(filterListings([...sample, bag], withFilters({ query: 'paskiem' })))).toEqual(['e'])
+    })
+
+    it('ignores Polish diacritics in the query and the listing (Issue #55)', () => {
+      const turtle = listing({ id: 'e', title: 'Żółw z pluszu', description: 'Miękki.' })
+      const bag = listing({ id: 'f', title: 'Torba', description: 'Skórzana, ŁADNA.' })
+      const listings = [...sample, turtle, bag]
+
+      expect(ids(filterListings(listings, withFilters({ query: 'zolw' })))).toEqual(['e'])
+      expect(ids(filterListings(listings, withFilters({ query: 'ŻÓŁW' })))).toEqual(['e'])
+      expect(ids(filterListings(listings, withFilters({ query: 'skorzana' })))).toEqual(['f'])
+      expect(ids(filterListings(listings, withFilters({ query: 'ladna' })))).toEqual(['f'])
+      expect(ids(filterListings(listings, withFilters({ query: 'welniany' })))).toEqual(['a'])
+      expect(ids(filterListings(listings, withFilters({ query: 'sluchawki' })))).toEqual(['c'])
+    })
+
+    it('matches a query typed with repeated spaces', () => {
+      const bag = listing({ id: 'e', title: 'Torba skórzana', description: 'Czarna.' })
+      expect(ids(filterListings([bag], withFilters({ query: 'torba   skorzana' })))).toEqual(['e'])
+    })
+
+    it('does not match across the title and the description', () => {
+      const bag = listing({ id: 'e', title: 'Torba', description: 'Skórzana.' })
+      expect(filterListings([bag], withFilters({ query: 'torba skorzana' }))).toEqual([])
     })
 
     it('returns an empty list when nothing matches', () => {

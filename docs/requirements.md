@@ -138,7 +138,7 @@ Zasady:
 
 ### 4.5 Wyszukiwanie i filtrowanie
 
-- Wyszukiwanie po nazwie produktu
+- Wyszukiwanie po nazwie i opisie produktu – bez rozróżniania wielkości liter i polskich znaków (np. „zolw” znajduje „żółw”); Issue #55
 - Filtrowanie według kategorii
 - Filtrowanie według podkategorii Mody (Kobiety, Mężczyźni, Dzieci)
 - Filtrowanie według przedziału cenowego

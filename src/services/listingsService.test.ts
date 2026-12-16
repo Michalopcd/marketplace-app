@@ -223,6 +223,36 @@ describe('subscribeToListings', () => {
     expect(snapshot.docs[0].data).toHaveBeenCalledWith({ serverTimestamps: 'estimate' })
   })
 
+  it('skips documents outside the data model without ending the listener (Issue #55)', () => {
+    const { captured, unsubscribe } = captureListener()
+    const onNext = vi.fn()
+    const onError = vi.fn()
+
+    subscribeToListings(onNext, onError)
+    captured.next?.(
+      querySnapshot([
+        { id: 'ok', data: VALID_DATA },
+        { id: 'unknown-category', data: { ...VALID_DATA, category: 'cars' } },
+        { id: 'unknown-condition', data: { ...VALID_DATA, condition: 'broken' } },
+        { id: 'fashion-no-sub', data: { ...VALID_DATA, category: 'fashion' } },
+        { id: 'fashion-bad-sub', data: { ...VALID_DATA, category: 'fashion', subcategory: 'pets' } },
+        { id: 'sub-outside-fashion', data: { ...VALID_DATA, subcategory: 'women' } },
+        { id: 'bad-images', data: { ...VALID_DATA, images: [null] } },
+        { id: 'fashion-ok', data: { ...VALID_DATA, category: 'fashion', subcategory: 'kids' } },
+      ]),
+    )
+
+    expect(onNext).toHaveBeenCalledWith({
+      listings: [
+        expect.objectContaining({ id: 'ok' }),
+        expect.objectContaining({ id: 'fashion-ok', subcategory: 'kids' }),
+      ],
+      fromCache: false,
+    })
+    expect(onError).not.toHaveBeenCalled()
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
   it('reports an empty collection as an empty list', () => {
     const { captured } = captureListener()
     const onNext = vi.fn()

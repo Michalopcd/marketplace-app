@@ -15,14 +15,33 @@ export const DEFAULT_LISTING_FILTERS: Readonly<ListingFilters> = Object.freeze({
   sortBy: 'newest',
 })
 
-const normalizeText = (text: string) => text.trim().toLocaleLowerCase(LOCALE)
+/** Ł and ł have no Unicode decomposition, so NFD alone keeps them. */
+const STROKED_L = /ł/g
+
+/**
+ * Search form of a text (Issue #55): trimmed, single-spaced, lower case and without diacritics,
+ * so "zolw" finds "Żółw" and "skorzana" finds "skórzana".
+ */
+export function normalizeSearchText(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase(LOCALE)
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(STROKED_L, 'l')
+}
+
+const matchesQuery = (listing: Listing, query: string) =>
+  normalizeSearchText(listing.title).includes(query) ||
+  normalizeSearchText(listing.description).includes(query)
 
 function matchesFilters(
   listing: Listing,
   { category, subcategory, condition, minPrice, maxPrice }: ListingFilters,
   query: string,
 ): boolean {
-  if (query && !normalizeText(listing.title).includes(query)) return false
+  if (query && !matchesQuery(listing, query)) return false
   if (category && listing.category !== category) return false
   // Subcategories exist only in fashion (CLAUDE.md → Model danych); "fashion" alone means all of it.
   if (category === 'fashion' && subcategory && listing.subcategory !== subcategory) {
@@ -34,12 +53,12 @@ function matchesFilters(
   return true
 }
 
-/** Listings matching every constraint (AND). Search looks at the title only. */
+/** Listings matching every constraint (AND). Search looks at the title and the description. */
 export function filterListings(
   listings: readonly Listing[],
   filters: ListingFilters,
 ): Listing[] {
-  const query = normalizeText(filters.query)
+  const query = normalizeSearchText(filters.query)
   return listings.filter((listing) => matchesFilters(listing, filters, query))
 }
 
