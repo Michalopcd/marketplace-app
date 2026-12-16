@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import { mockUsers } from '../data/mockUsers'
 import { initialAuthState, type AuthState } from '../redux/slices/authSlice'
+import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import * as listingsService from '../services/listingsService'
-import * as firebaseModule from '../services/firebase'
 import * as usersService from '../services/usersService'
 import type { Listing } from '../types/listing'
+import { fakeListingsListener } from '../test/fakeListingsListener'
+import { ListingsListener } from '../test/ListingsListener'
 import { toPublicUser } from '../utils/user'
 import { returnState, type ReturnState } from '../utils/returnLocation'
 import { ProductDetails } from './ProductDetails'
@@ -229,7 +231,6 @@ describe('ProductDetails', () => {
 
   describe('request states', () => {
     it('shows a skeleton while the listings load', () => {
-      vi.spyOn(listingsService, 'getListings').mockReturnValue(new Promise(() => {}))
       renderDetails('listing-1', { listings: initialListingsState })
 
       // (the LocationProbe <output> is a status too, so match the announcement by its text)
@@ -237,44 +238,78 @@ describe('ProductDetails', () => {
       expect(screen.queryByRole('heading', { name: 'Nie znaleziono ogłoszenia' })).not.toBeInTheDocument()
     })
 
-    it('loads the listing on a direct visit', async () => {
-      vi.spyOn(listingsService, 'getListings').mockResolvedValue([...mockListings])
-      renderDetails('listing-5', { listings: initialListingsState })
+    it('shows the listing from the first snapshot on a direct visit, without another read', () => {
+      const listener = fakeListingsListener()
+      const read = vi.spyOn(listingsService, 'getListing')
+      renderDetails('listing-5', { listings: initialListingsState, extra: <ListingsListener /> })
+      expect(screen.queryByRole('heading', { name: 'Nie znaleziono ogłoszenia' })).toBeNull()
+
+      listener.emit(mockListings)
 
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Kurtka jeansowa vintage' }),
+        screen.getByRole('heading', { level: 1, name: 'Kurtka jeansowa vintage' }),
+      ).toBeInTheDocument()
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('updates the open listing when it changes elsewhere', () => {
+      const listener = fakeListingsListener()
+      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
+      listener.emit(mockListings)
+
+      listener.emit(mockListings.map((l) => (l.id === coat.id ? { ...l, title: 'Nowy tytuł' } : l)))
+
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nowy tytuł')
+    })
+
+    it('says "Nie znaleziono" when the open listing is deleted elsewhere', () => {
+      const listener = fakeListingsListener()
+      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
+      listener.emit(mockListings)
+
+      listener.emit(mockListings.filter((l) => l.id !== coat.id))
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
     })
 
-    it('shows the error and retries', async () => {
-      const spy = vi
-        .spyOn(listingsService, 'getListings')
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce([...mockListings])
-      renderDetails('listing-1', { listings: initialListingsState })
+    it('says that a listing shown from the cache may be out of date', () => {
+      renderDetails('listing-1', { listings: { ...loaded, isFromCache: true } })
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się pobrać ogłoszeń.')
+      expect(screen.getByText(STALE_DATA_MESSAGE)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title)
+    })
+
+    it('shows the error and retries', () => {
+      const listener = fakeListingsListener()
+      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
+      listener.fail()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Usługa jest chwilowo niedostępna. Spróbuj ponownie.',
+      )
       // A failed request is not a missing listing: the page heading must not say so.
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
         'Nie udało się wczytać ogłoszenia',
       )
       fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+      expect(listener.spy).toHaveBeenCalledTimes(2)
+      listener.emit(mockListings)
 
-      await waitFor(() =>
-        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title),
-      )
-      expect(spy).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title)
     })
 
-    it('explains an unknown listing and links to the marketplace', async () => {
-      vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
-      vi.spyOn(listingsService, 'getListing').mockResolvedValue(null)
+    it('explains an unknown listing and links to the marketplace', () => {
+      const read = vi.spyOn(listingsService, 'getListing')
 
       renderDetails('listing-404')
 
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
+        screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
+      // The server snapshot already answered: no extra read of the document.
+      expect(read).not.toHaveBeenCalled()
       expect(screen.getByRole('link', { name: 'Przejdź do Marketplace' })).toHaveAttribute(
         'href',
         '/marketplace',
@@ -299,7 +334,7 @@ describe('ProductDetails', () => {
     }
     const withOwnListing: ListingsState = {
       ...loaded,
-      firestoreListings: { [ownListing.id]: ownListing },
+      items: [...mockListings, ownListing],
     }
     const signedInAs = (uid: string): AuthState => ({
       status: 'authenticated',
@@ -325,7 +360,7 @@ describe('ProductDetails', () => {
 
     it('keeps the "Sprzedane" label in the gallery for the owner', () => {
       renderDetails(ownListing.id, {
-        listings: { ...withOwnListing, firestoreListings: { [ownListing.id]: { ...ownListing, isSold: true } } },
+        listings: { ...loaded, items: [...mockListings, { ...ownListing, isSold: true }] },
         auth: signedInAs('uid-owner'),
       })
 
@@ -346,23 +381,16 @@ describe('ProductDetails', () => {
       expect(screen.queryByRole('button', { name: 'Usuń ogłoszenie' })).not.toBeInTheDocument()
     })
 
-    it('never offers owner actions on a sample listing, even to a matching id', () => {
-      renderDetails('listing-1', { auth: signedInAs(coat.userId) })
-
-      expect(screen.queryByRole('region', { name: 'To Twoje ogłoszenie' })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Kup teraz' })).toBeInTheDocument()
-    })
   })
 
-  describe('a failed Firestore read', () => {
+  describe('a failed direct read (only the cache answered)', () => {
     it('shows the error with a retry instead of "Nie znaleziono"', async () => {
-      vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
       const spy = vi
         .spyOn(listingsService, 'getListing')
         .mockRejectedValueOnce(new Error('Brak połączenia z bazą ogłoszeń.'))
         .mockResolvedValueOnce(null)
 
-      renderDetails('fs-unknown')
+      renderDetails('fs-unknown', { listings: { ...loaded, isFromCache: true } })
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Brak połączenia z bazą ogłoszeń.')
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(

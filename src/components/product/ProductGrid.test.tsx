@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../../data/mockListings'
+import { STALE_DATA_MESSAGE } from '../ui/StaleDataNotice'
 import { ProductGrid } from './ProductGrid'
 
 const sample = mockListings.slice(0, 4)
@@ -17,6 +18,21 @@ function renderGrid(props: ComponentProps<typeof ProductGrid>) {
 }
 
 describe('ProductGrid', () => {
+  it('announces cached listings as possibly out of date, once', () => {
+    renderGrid({ listings: sample, isStale: true })
+
+    expect(screen.getByRole('status')).toHaveTextContent(STALE_DATA_MESSAGE)
+    // The visible copy is hidden from AT, so screen readers don't read the message twice.
+    expect(screen.getAllByText(STALE_DATA_MESSAGE)).toHaveLength(2)
+    expect(screen.getByRole('list')).toBeInTheDocument()
+  })
+
+  it('shows no stale notice with an error', () => {
+    renderGrid({ listings: [], isStale: true, error: 'Błąd' })
+
+    expect(screen.queryByText(STALE_DATA_MESSAGE)).not.toBeInTheDocument()
+  })
+
   it('renders one list item per listing', () => {
     renderGrid({ listings: sample })
 

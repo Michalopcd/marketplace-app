@@ -1,0 +1,164 @@
+- generic [ref=f1e3]:
+  - link "Przejdź do treści" [ref=f1e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - link "NÓW Marketplace - strona główna" [ref=f1e7] [cursor=pointer]:
+        - /url: /
+        - text: NÓW
+      - generic [ref=f1e8]:
+        - link "Ulubione" [ref=f1e9] [cursor=pointer]:
+          - /url: /favorites
+        - link "Sprzedaj" [ref=f1e14] [cursor=pointer]:
+          - /url: /listing/create
+    - navigation "Kategorie" [ref=f1e17]:
+      - list [ref=f1e19]:
+        - listitem [ref=f1e20]:
+          - link "Wszystkie produkty" [ref=f1e21] [cursor=pointer]:
+            - /url: /marketplace
+        - listitem [ref=f1e22]:
+          - link "Kobiety" [ref=f1e23] [cursor=pointer]:
+            - /url: /marketplace?category=fashion&subcategory=women
+        - listitem [ref=f1e24]:
+          - link "Mężczyźni" [ref=f1e25] [cursor=pointer]:
+            - /url: /marketplace?category=fashion&subcategory=men
+        - listitem [ref=f1e26]:
+          - link "Dzieci" [ref=f1e27] [cursor=pointer]:
+            - /url: /marketplace?category=fashion&subcategory=kids
+        - listitem [ref=f1e28]:
+          - link "Elektronika" [ref=f1e29] [cursor=pointer]:
+            - /url: /marketplace?category=electronics
+        - listitem [ref=f1e30]:
+          - link "Dom" [ref=f1e31] [cursor=pointer]:
+            - /url: /marketplace?category=home
+        - listitem [ref=f1e32]:
+          - link "Sport" [ref=f1e33] [cursor=pointer]:
+            - /url: /marketplace?category=sports
+        - listitem [ref=f1e34]:
+          - link "Inne" [ref=f1e35] [cursor=pointer]:
+            - /url: /marketplace?category=other
+  - main [ref=f1e36]:
+    - generic [ref=f1e37]:
+      - paragraph [ref=f1e38]: Marketplace
+      - heading "Wszystkie produkty" [level=1] [ref=f1e40]
+      - search "Wyszukaj produkty" [ref=f1e41]:
+        - generic [ref=f1e42]:
+          - generic [ref=f1e46]: Szukaj produktów
+          - searchbox "Szukaj produktów" [ref=f1e47]
+        - button "Szukaj" [ref=f1e48] [cursor=pointer]
+      - status [ref=f1e53]
+    - generic [ref=f1e55]:
+      - complementary "Filtry" [ref=f1e56]:
+        - generic [ref=f1e57]:
+          - heading "Filtry" [level=2] [ref=f1e58]
+          - button "Wyczyść filtry" [disabled] [ref=f1e59]:
+            - text: Wyczyść
+            - generic [ref=f1e60]: filtry
+        - generic [ref=f1e61]:
+          - group "Kategoria" [ref=f1e62]:
+            - generic [ref=f1e64] [cursor=pointer]:
+              - radio "Wszystkie" [checked] [ref=f1e65]
+              - generic [ref=f1e66]: Wszystkie
+            - generic [ref=f1e68] [cursor=pointer]:
+              - radio "Moda" [ref=f1e69]
+              - generic [ref=f1e70]: Moda
+            - generic [ref=f1e72] [cursor=pointer]:
+              - radio "Elektronika" [ref=f1e73]
+              - generic [ref=f1e74]: Elektronika
+            - generic [ref=f1e76] [cursor=pointer]:
+              - radio "Dom" [ref=f1e77]
+              - generic [ref=f1e78]: Dom
+            - generic [ref=f1e80] [cursor=pointer]:
+              - radio "Sport" [ref=f1e81]
+              - generic [ref=f1e82]: Sport
+            - generic [ref=f1e84] [cursor=pointer]:
+              - radio "Inne" [ref=f1e85]
+              - generic [ref=f1e86]: Inne
+          - group "Cena (zł)" [ref=f1e87]:
+            - generic [ref=f1e90]:
+              - generic [ref=f1e91]:
+                - generic [ref=f1e92]: Cena minimalna
+                - textbox "Cena minimalna" [ref=f1e93]:
+                  - /placeholder: Od
+                - generic [aria-hidden] [ref=f1e94]: zł
+              - generic [aria-hidden] [ref=f1e95]: "-"
+              - generic [ref=f1e96]:
+                - generic [ref=f1e97]: Cena maksymalna
+                - textbox "Cena maksymalna" [ref=f1e98]:
+                  - /placeholder: Do
+                - generic [aria-hidden] [ref=f1e99]: zł
+          - group "Stan" [ref=f1e100]:
+            - generic [ref=f1e102] [cursor=pointer]:
+              - radio "Dowolny" [checked] [ref=f1e103]
+              - generic [ref=f1e104]: Dowolny
+            - generic [ref=f1e105] [cursor=pointer]:
+              - radio "Nowy" [ref=f1e106]
+              - generic [ref=f1e107]: Nowy
+            - generic [ref=f1e108] [cursor=pointer]:
+              - radio "Jak nowy" [ref=f1e109]
+              - generic [ref=f1e110]: Jak nowy
+            - generic [ref=f1e111] [cursor=pointer]:
+              - radio "Dobry" [ref=f1e112]
+              - generic [ref=f1e113]: Dobry
+            - generic [ref=f1e114] [cursor=pointer]:
+              - radio "Zadowalający" [ref=f1e115]
+              - generic [ref=f1e116]: Zadowalający
+      - generic [ref=f1e117]:
+        - generic [ref=f1e119]:
+          - generic [ref=f1e120]: Sortuj
+          - combobox "Sortuj" [ref=f1e122] [cursor=pointer]:
+            - option "Najnowsze" [selected]
+            - 'option "Cena: od najniższej"'
+            - 'option "Cena: od najwyższej"'
+        - region "Lista produktów" [ref=f1e123]:
+          - heading "Lista produktów" [level=2] [ref=f1e124]
+          - status [ref=f1e125]: Ładowanie produktów…
+  - contentinfo [ref=f1e167]:
+    - generic [ref=f1e168]:
+      - generic [ref=f1e169]:
+        - link "NÓW Marketplace - strona główna" [ref=f1e170] [cursor=pointer]:
+          - /url: /
+          - text: NÓW
+        - paragraph [ref=f1e171]: Dobre rzeczy zostają z nami na dłużej.
+      - navigation "Kupuj" [ref=f1e172]:
+        - heading "Kupuj" [level=2] [ref=f1e173]
+        - list [ref=f1e174]:
+          - listitem [ref=f1e175]:
+            - link "Wszystkie produkty" [ref=f1e176] [cursor=pointer]:
+              - /url: /marketplace
+          - listitem [ref=f1e177]:
+            - link "Kobiety" [ref=f1e178] [cursor=pointer]:
+              - /url: /marketplace?category=fashion&subcategory=women
+          - listitem [ref=f1e179]:
+            - link "Mężczyźni" [ref=f1e180] [cursor=pointer]:
+              - /url: /marketplace?category=fashion&subcategory=men
+          - listitem [ref=f1e181]:
+            - link "Dzieci" [ref=f1e182] [cursor=pointer]:
+              - /url: /marketplace?category=fashion&subcategory=kids
+          - listitem [ref=f1e183]:
+            - link "Elektronika" [ref=f1e184] [cursor=pointer]:
+              - /url: /marketplace?category=electronics
+          - listitem [ref=f1e185]:
+            - link "Dom" [ref=f1e186] [cursor=pointer]:
+              - /url: /marketplace?category=home
+          - listitem [ref=f1e187]:
+            - link "Sport" [ref=f1e188] [cursor=pointer]:
+              - /url: /marketplace?category=sports
+          - listitem [ref=f1e189]:
+            - link "Inne" [ref=f1e190] [cursor=pointer]:
+              - /url: /marketplace?category=other
+      - navigation "Twoje konto" [ref=f1e191]:
+        - heading "Twoje konto" [level=2] [ref=f1e192]
+        - list [ref=f1e193]:
+          - listitem [ref=f1e194]:
+            - link "Zaloguj się" [ref=f1e195] [cursor=pointer]:
+              - /url: /auth/login
+          - listitem [ref=f1e196]:
+            - link "Ulubione" [ref=f1e197] [cursor=pointer]:
+              - /url: /favorites
+          - listitem [ref=f1e198]:
+            - link "Sprzedaj" [ref=f1e199] [cursor=pointer]:
+              - /url: /listing/create
+    - generic [ref=f1e200]:
+      - paragraph [ref=f1e201]: © 2026 NÓW Marketplace
+      - paragraph [ref=f1e202]: Polska / PLN

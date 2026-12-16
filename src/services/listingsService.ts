@@ -6,14 +6,16 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  type Query,
   type Timestamp,
+  type Unsubscribe,
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { mockListings } from '../data/mockListings'
 import type { Listing, ListingImage } from '../types/listing'
 import { ListingError, toListingError } from '../utils/listingErrors'
 import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../utils/storageErrors'
@@ -25,19 +27,6 @@ import {
   type UploadProgress,
 } from './storageService'
 import type { ProcessedImage } from './imageService'
-
-export const MOCK_LATENCY_MS = 300
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-export async function getListings(
-  latencyMs: number = MOCK_LATENCY_MS,
-): Promise<Listing[]> {
-  await wait(latencyMs)
-  return structuredClone([...mockListings])
-}
 
 const LISTINGS_COLLECTION = 'listings'
 const MAX_DELETE_RETRIES = 2
@@ -660,6 +649,102 @@ export async function getUserListings(
   } catch (error) {
     throw toListingError(error)
   }
+}
+
+// ── REAL-TIME ──────────────────────────────────────────────────
+
+/** One delivery of a listings listener (Issue #54). */
+export interface ListingsSnapshot {
+  listings: Listing[]
+  /**
+   * True when the data comes from the local cache, not the server (e.g. while
+   * offline): it may be out of date until the server answers.
+   */
+  fromCache: boolean
+}
+
+export type ListingsSnapshotHandler = (snapshot: ListingsSnapshot) => void
+export type ListingsErrorHandler = (error: ListingError) => void
+
+/**
+ * Shared listener: maps documents (invalid ones skipped, as in `getUserListings`)
+ * and reports errors as `ListingError`. Firestore itself reconnects after a
+ * dropped connection; an error ends the listener, so callers subscribe again
+ * to retry.
+ */
+function listenToListings(
+  buildQuery: () => Query,
+  onNext: ListingsSnapshotHandler,
+  onError: ListingsErrorHandler,
+): Unsubscribe {
+  let listenerQuery: Query
+  try {
+    listenerQuery = buildQuery()
+  } catch (error) {
+    // No Firestore (e.g. no emulator configured): reported like a listener
+    // error, but never synchronously and never after unsubscribing.
+    let active = true
+    queueMicrotask(() => {
+      if (active) onError(toListingError(error))
+    })
+    return () => {
+      active = false
+    }
+  }
+
+  return onSnapshot(
+    listenerQuery,
+    // Cache/server changes are reported too, so the UI knows when the data is current again.
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      onNext({
+        listings: snapshot.docs
+          // A listing being saved has no server timestamps yet: estimate them,
+          // so it shows at once instead of being skipped as invalid.
+          .map((item) => docToListing(item.id, item.data({ serverTimestamps: 'estimate' })))
+          .filter((item): item is Listing => item !== null),
+        fromCache: snapshot.metadata.fromCache,
+      })
+    },
+    (error) => onError(toListingError(error)),
+  )
+}
+
+/**
+ * Listens to all listings (HOME, MARKETPLACE, PRODUCT DETAILS – Issue #54).
+ * Filtering and sorting stay on the client (MVP, Issue #55).
+ *
+ * @returns A function that stops the listener.
+ */
+export function subscribeToListings(
+  onNext: ListingsSnapshotHandler,
+  onError: ListingsErrorHandler,
+): Unsubscribe {
+  return listenToListings(
+    () => collection(getFirebaseDb(), LISTINGS_COLLECTION),
+    onNext,
+    onError,
+  )
+}
+
+/**
+ * Listens to one user's listings ("Moje ogłoszenia", used by the PROFILE page in #57).
+ *
+ * @throws Error synchronously when `userId` is not a valid id.
+ * @returns A function that stops the listener.
+ */
+export function subscribeToUserListings(
+  userId: string,
+  onNext: ListingsSnapshotHandler,
+  onError: ListingsErrorHandler,
+): Unsubscribe {
+  requireId(userId, 'użytkownik')
+
+  return listenToListings(
+    () => query(collection(getFirebaseDb(), LISTINGS_COLLECTION), where('userId', '==', userId)),
+    onNext,
+    onError,
+  )
 }
 
 // ── CREATE ─────────────────────────────────────────────────────

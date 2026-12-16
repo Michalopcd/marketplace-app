@@ -7,7 +7,6 @@ import { mockListings } from '../data/mockListings'
 import type { AuthState } from '../redux/slices/authSlice'
 import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
 import { setupStore } from '../redux/store'
-import * as firebaseModule from '../services/firebase'
 import * as listingsService from '../services/listingsService'
 import { LocationProbe } from '../test/LocationProbe'
 import type { Listing, ListingImage } from '../types/listing'
@@ -66,8 +65,7 @@ function withListing(listing: Listing | null): ListingsState {
   return {
     ...initialListingsState,
     status: 'succeeded',
-    items: [...mockListings],
-    firestoreListings: listing ? { [listing.id]: listing } : {},
+    items: listing ? [...mockListings, listing] : [...mockListings],
   }
 }
 
@@ -285,30 +283,23 @@ describe('EditListing', () => {
       expect(screen.queryByRole('link', { name: 'Wróć do ogłoszenia' })).not.toBeInTheDocument()
     })
 
-    it('for a sample listing, even when the ids match', () => {
-      const sample = mockListings[0]
-      renderEdit(sample.id, { auth: signedInAs(sample.userId) })
-
-      expect(notFound()).toBeInTheDocument()
-    })
-
-    it('for a listing that does not exist', async () => {
-      vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
-      mockedGetListing.mockResolvedValueOnce(null)
+    it('for a listing that does not exist', () => {
       renderEdit('fs-missing', { listings: withListing(null) })
 
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
+        screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
+      // The server snapshot already answered: no extra read of the document.
+      expect(mockedGetListing).not.toHaveBeenCalled()
     })
   })
 
   it('shows a read error with a retry, not "Nie znaleziono"', async () => {
-    vi.spyOn(firebaseModule, 'isFirestoreAvailable').mockReturnValue(true)
+    // Only the local cache answered, so the document is read on its own.
     mockedGetListing
       .mockRejectedValueOnce(new Error('Brak połączenia z bazą ogłoszeń.'))
       .mockResolvedValueOnce(LISTING)
-    renderEdit('fs-1', { listings: withListing(null) })
+    renderEdit('fs-1', { listings: { ...withListing(null), isFromCache: true } })
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Brak połączenia z bazą ogłoszeń.')
     expect(notFound()).not.toBeInTheDocument()

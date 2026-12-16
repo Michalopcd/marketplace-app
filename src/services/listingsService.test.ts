@@ -1,17 +1,17 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mockListings } from '../data/mockListings'
 import type { Listing, ListingImage } from '../types/listing'
 import {
   createListing,
   deleteListing,
   getListing,
-  getListings,
   getUserListings,
   isListingCreationCancelled,
   ListingCreationCancelledError,
   MAX_UPLOAD_RETRIES,
   setListingSold,
+  subscribeToListings,
+  subscribeToUserListings,
   UPLOAD_RETRY_DELAY_MS,
   updateListing,
   type CreateListingInput,
@@ -48,6 +48,7 @@ vi.mock('firebase/firestore', () => {
 
     getDoc: vi.fn(),
     getDocs: vi.fn(),
+    onSnapshot: vi.fn(),
     setDoc: vi.fn(),
     updateDoc: vi.fn(),
     deleteDoc: vi.fn(),
@@ -84,6 +85,9 @@ const {
 
 const mockedGetDoc = vi.mocked(firestore.getDoc)
 const mockedGetDocs = vi.mocked(firestore.getDocs)
+const mockedOnSnapshot = vi.mocked(firestore.onSnapshot)
+const mockedWhere = vi.mocked(firestore.where)
+const { getFirebaseDb } = await import('./firebase')
 const mockedSetDoc = vi.mocked(firestore.setDoc)
 const mockedUpdateDoc = vi.mocked(firestore.updateDoc)
 const mockedDeleteDoc = vi.mocked(firestore.deleteDoc)
@@ -148,44 +152,176 @@ const VALID_DATA: Record<string, unknown> = {
   updatedAt: mockTimestamp,
 }
 
-// ── getListings ────────────────────────────────────────────────
+// ── subscribeToListings / subscribeToUserListings ──────────────
 
-describe('getListings (mock)', () => {
-  it('resolves with all mock listings', async () => {
-    const listings = await getListings(0)
+/** A query snapshot as `onSnapshot` delivers it; `data()` records the options it got. */
+function querySnapshot(
+  docs: { id: string; data: Record<string, unknown> }[],
+  fromCache = false,
+) {
+  return {
+    metadata: { fromCache, hasPendingWrites: false },
+    docs: docs.map(({ id, data }) => ({ id, data: vi.fn(() => data) })),
+  }
+}
 
-    expect(listings).toEqual(mockListings)
+type SnapshotNext = (snapshot: ReturnType<typeof querySnapshot>) => void
+type SnapshotError = (error: unknown) => void
+
+/** Captures the options and callbacks the service passes to `onSnapshot`. */
+function captureListener() {
+  const unsubscribe = vi.fn()
+  const captured: { next?: SnapshotNext; error?: SnapshotError; options?: unknown } = {}
+  mockedOnSnapshot.mockImplementationOnce(((
+    _query: unknown,
+    options: unknown,
+    next: SnapshotNext,
+    error: SnapshotError,
+  ) => {
+    captured.options = options
+    captured.next = next
+    captured.error = error
+    return unsubscribe
+  }) as never)
+  return { captured, unsubscribe }
+}
+
+describe('subscribeToListings', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedOnSnapshot.mockReset()
   })
 
-  it('returns a copy so callers cannot mutate the mock source', async () => {
-    const listings = await getListings(0)
+  it('listens to the listings collection, metadata changes included', () => {
+    const { captured } = captureListener()
 
-    listings[0].title = 'Changed'
-    listings.pop()
+    subscribeToListings(vi.fn(), vi.fn())
 
-    expect(mockListings[0].title).not.toBe('Changed')
+    expect(firestore.collection).toHaveBeenCalledWith(expect.anything(), 'listings')
+    expect(captured.options).toEqual({ includeMetadataChanges: true })
+  })
 
-    expect(await getListings(0)).toHaveLength(
-      mockListings.length,
+  it('maps valid documents, skips invalid ones and reports the cache flag', () => {
+    const { captured } = captureListener()
+    const onNext = vi.fn()
+
+    subscribeToListings(onNext, vi.fn())
+    const snapshot = querySnapshot(
+      [
+        { id: 'l1', data: VALID_DATA },
+        { id: 'bad', data: { ...VALID_DATA, price: 'free' } },
+      ],
+      true,
+    )
+    captured.next?.(snapshot)
+
+    expect(onNext).toHaveBeenCalledWith({
+      listings: [expect.objectContaining({ id: 'l1', title: 'Test' })],
+      fromCache: true,
+    })
+    // Pending server timestamps are estimated, so a listing still being saved shows at once.
+    expect(snapshot.docs[0].data).toHaveBeenCalledWith({ serverTimestamps: 'estimate' })
+  })
+
+  it('reports an empty collection as an empty list', () => {
+    const { captured } = captureListener()
+    const onNext = vi.fn()
+
+    subscribeToListings(onNext, vi.fn())
+    captured.next?.(querySnapshot([]))
+
+    expect(onNext).toHaveBeenCalledWith({ listings: [], fromCache: false })
+  })
+
+  it('turns listener errors into ListingError messages', () => {
+    const { captured } = captureListener()
+    const onError = vi.fn()
+
+    subscribeToListings(vi.fn(), onError)
+    captured.error?.({ code: 'unavailable' })
+
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'ListingError',
+        code: 'unavailable',
+        message: 'Usługa jest chwilowo niedostępna. Spróbuj ponownie.',
+      }),
     )
   })
 
-  it('returns a deep copy of mock listings', async () => {
-    const listings = await getListings(0)
-    const originalUrl = mockListings[0].images[0]?.url
+  it('returns the Firestore unsubscribe function', () => {
+    const { unsubscribe } = captureListener()
 
-    listings[0].images[0] = {
-      id: 'x',
-      path: 'x',
-      thumbPath: 'x',
-      url: 'changed.jpg',
-      thumbUrl: 'changed.jpg',
-      width: 1,
-      height: 1,
-    }
+    const stop = subscribeToListings(vi.fn(), vi.fn())
+    stop()
 
-    expect(mockListings[0].images[0]?.url).toBe(
-      originalUrl,
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a missing Firestore setup as an error, asynchronously', async () => {
+    vi.mocked(getFirebaseDb).mockImplementationOnce(() => {
+      throw new Error('Firestore is only available in emulator mode')
+    })
+    const onError = vi.fn()
+
+    subscribeToListings(vi.fn(), onError)
+
+    expect(onError).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'ListingError' }))
+    expect(mockedOnSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('does not report the setup error after unsubscribing', async () => {
+    vi.mocked(getFirebaseDb).mockImplementationOnce(() => {
+      throw new Error('no emulator')
+    })
+    const onError = vi.fn()
+
+    const stop = subscribeToListings(vi.fn(), onError)
+    stop()
+    await Promise.resolve()
+
+    expect(onError).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscribeToUserListings', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedOnSnapshot.mockReset()
+  })
+
+  it("queries only the user's listings and maps them", () => {
+    const { captured } = captureListener()
+    const onNext = vi.fn()
+
+    subscribeToUserListings('user-1', onNext, vi.fn())
+    captured.next?.(querySnapshot([{ id: 'l1', data: VALID_DATA }]))
+
+    expect(mockedWhere).toHaveBeenCalledWith('userId', '==', 'user-1')
+    expect(onNext).toHaveBeenCalledWith({
+      listings: [expect.objectContaining({ id: 'l1', userId: 'user-1' })],
+      fromCache: false,
+    })
+  })
+
+  it('rejects an invalid user id before touching Firestore', () => {
+    expect(() => subscribeToUserListings('../x', vi.fn(), vi.fn())).toThrow(
+      'Nieprawidłowy identyfikator: użytkownik.',
+    )
+    expect(mockedOnSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('reports listener errors', () => {
+    const { captured } = captureListener()
+    const onError = vi.fn()
+
+    subscribeToUserListings('user-1', vi.fn(), onError)
+    captured.error?.({ code: 'permission-denied' })
+
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'permission-denied' }),
     )
   })
 })

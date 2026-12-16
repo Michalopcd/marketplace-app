@@ -17,13 +17,13 @@ import { Badge } from '../components/ui/Badge'
 import { ButtonLink } from '../components/ui/ButtonLink'
 import { Container } from '../components/ui/Container'
 import { EmptyState } from '../components/ui/EmptyState'
+import { StaleDataNotice } from '../components/ui/StaleDataNotice'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { useAuth } from '../hooks/useAuth'
 import { useListing } from '../hooks/useListing'
 import { useSeller } from '../hooks/useSeller'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
 import { selectIsFavorite, toggleFavorite } from '../redux/slices/favoritesSlice'
-import { selectFirestoreListing } from '../redux/slices/listingsSlice'
 import type { Listing } from '../types/listing'
 import { APP_NAME, CATEGORY_LABELS, CONDITION_LABELS, FASHION_SUBCATEGORY_LABELS } from '../utils/constants'
 import { formatDate, formatPrice } from '../utils/formatting'
@@ -167,12 +167,8 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
 /** PRODUCT DETAILS (`/product/:id`, Issue #14): gallery, details, seller, favorites. */
 export function ProductDetails() {
   const { id } = useParams()
-  const { listing, isLoading, error, firestoreError, retry, isNotFound } = useListing(id)
+  const { listing, isLoading, error, firestoreError, isStale, retry, isNotFound } = useListing(id)
   const { user } = useAuth()
-  // Only listings stored in Firestore can be managed: sample data is read-only (P4).
-  const isStoredListing = useAppSelector(
-    (state) => listing !== null && selectFirestoreListing(state, listing.id) !== null,
-  )
   // A read that failed is not a missing listing (only the owner of a
   // Firestore listing could tell, and only after it loads).
   const loadError = error ?? firestoreError
@@ -193,6 +189,8 @@ export function ProductDetails() {
         </Link>
         {listing && <Breadcrumb listing={listing} />}
       </div>
+
+      {isStale && listing !== null && !isLoading && <StaleDataNotice />}
 
       {isLoading ? (
         <ProductDetailsSkeleton />
@@ -218,7 +216,7 @@ export function ProductDetails() {
         <ProductView
           key={listing.id}
           listing={listing}
-          isOwner={isStoredListing && user !== null && user.uid === listing.userId}
+          isOwner={user !== null && user.uid === listing.userId}
         />
       )}
     </Container>

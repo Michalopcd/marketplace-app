@@ -6,6 +6,7 @@ export const MARKETPLACE = {
   resultsHeading: 'Lista produktów',
   emptyTitle: 'Jeszcze nic tu nie ma',
   emptyDescription: 'Nowe perełki pojawią się wkrótce. Zajrzyj do nas niedługo.',
+  emptyAction: 'Dodaj pierwsze ogłoszenie',
   noResultsTitle: 'Brak wyników',
   noResultsFiltersDescription: 'Nie znaleźliśmy produktów spełniających wybrane kryteria.',
   resetAction: 'Wyczyść wyszukiwanie i filtry',

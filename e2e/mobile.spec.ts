@@ -1,12 +1,16 @@
-import { expect, test } from './fixtures/base'
+import { randomUUID } from 'node:crypto'
 import { logIn, test as authTest } from './fixtures/auth'
+import { createListingsAs, expect, test } from './fixtures/listings'
 import { loc } from './helpers'
 
 /**
- * Scenario 3 (Issue #15): mobile viewport (375×812).
+ * Scenario 3 (Issue #15, real data since #54): mobile viewport (375×812).
  *
  * A — Filters drawer: open, pick a category, apply, verify results.
- * B — Load more: 24 available items, page size 20, one "load more" click.
+ * B — Load more: 22 matching listings, page size 20, one "load more" tap.
+ *
+ * The listings are created in Firestore by the test (no sample data – D3) and
+ * titled with a token only this test uses, so other emulator data never counts.
  *
  * This file is matched only by the `mobile` Playwright project (375×812)
  * and ignored by `desktop` via `testIgnore: /mobile\.spec/`.
@@ -15,8 +19,16 @@ import { loc } from './helpers'
 test.describe('Mobile browsing', () => {
   test('opens the filters drawer, selects a category and applies', async ({
     page,
+    registeredUser,
   }) => {
-    await page.goto('/marketplace', { waitUntil: 'domcontentloaded' })
+    const token = `mob${randomUUID().slice(0, 6)}`
+    await createListingsAs(registeredUser, [
+      { title: `Słuchawki ${token}`, fields: { category: 'electronics', photos: 1 } },
+      { title: `Głośnik ${token}`, fields: { category: 'electronics', photos: 1 } },
+      { title: `Wazon ${token}`, fields: { category: 'home', photos: 1 } },
+    ])
+    await page.goto(`/marketplace?query=${token}`, { waitUntil: 'domcontentloaded' })
+    await expect(loc.productCards(page)).toHaveCount(3)
 
     // Sidebar is hidden on mobile (max-lg:hidden).
     await expect(loc.filtersSidebar(page)).not.toBeVisible()
@@ -33,21 +45,30 @@ test.describe('Mobile browsing', () => {
     await loc.showResults(page).click()
     await expect(dialog).not.toBeVisible()
 
-    // URL reflects the filter and results are narrowed to 5 electronics items.
+    // URL reflects the filter and results are narrowed to the 2 electronics items.
     await expect(page).toHaveURL(/category=electronics/)
-    await expect(loc.productCards(page)).toHaveCount(5)
+    await expect(loc.productCards(page)).toHaveCount(2)
   })
 
-  test('loads more products on tap', async ({ page }) => {
-    await page.goto('/marketplace', { waitUntil: 'domcontentloaded' })
+  test('loads more products on tap', async ({ page, registeredUser }) => {
+    test.setTimeout(120_000) // 22 listings with a photo each are created first.
+    const token = `wiecej${randomUUID().slice(0, 6)}`
+    await createListingsAs(
+      registeredUser,
+      Array.from({ length: 22 }, (_, i) => ({
+        title: `Książka ${i + 1} ${token}`,
+        fields: { category: 'other' as const, photos: 1 },
+      })),
+    )
+    await page.goto(`/marketplace?query=${token}`, { waitUntil: 'domcontentloaded' })
 
     // Initial page: 20 cards (PAGE_SIZE), "load more" visible.
     await expect(loc.productCards(page)).toHaveCount(20)
     await expect(loc.loadMore(page)).toBeVisible()
 
-    // Tap "load more" → all 24 available items shown.
+    // Tap "load more" → all 22 matching items shown.
     await loc.loadMore(page).click()
-    await expect(loc.productCards(page)).toHaveCount(24)
+    await expect(loc.productCards(page)).toHaveCount(22)
 
     // No more items to load.
     await expect(loc.loadMore(page)).not.toBeVisible()

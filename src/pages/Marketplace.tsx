@@ -13,6 +13,7 @@ import type { SearchBarHandle } from '../components/marketplace/SearchBar'
 import { SortSelect } from '../components/marketplace/SortSelect'
 import { ProductGrid } from '../components/product/ProductGrid'
 import { Button } from '../components/ui/Button'
+import { ButtonLink } from '../components/ui/ButtonLink'
 import { Container } from '../components/ui/Container'
 import { EmptyState } from '../components/ui/EmptyState'
 import { useLoadMore } from '../hooks/useLoadMore'
@@ -20,6 +21,7 @@ import { useMarketplaceListings } from '../hooks/useMarketplaceListings'
 import { MARKETPLACE_PAGE_SIZE } from '../utils/constants'
 import { DEFAULT_LISTING_FILTERS } from '../utils/listingFilters'
 import { getMarketplaceHeading } from '../utils/marketplaceHeading'
+import { PATHS } from '../utils/paths'
 
 const RESULTS_HEADING_ID = 'marketplace-results-heading'
 
@@ -33,6 +35,7 @@ export function Marketplace() {
     listings,
     isLoading,
     error,
+    isStale,
     retry,
     filters,
     setFilters,
@@ -141,10 +144,15 @@ export function Marketplace() {
                   listings={pagination.visibleItems}
                   isLoading={isLoading}
                   error={error}
+                  isStale={isStale}
                   onRetry={retry}
-                  // No action: the "add listing" page doesn't exist yet (Sprint 4).
                   emptyTitle={MARKETPLACE.emptyTitle}
                   emptyDescription={MARKETPLACE.emptyDescription}
+                  emptyAction={
+                    <ButtonLink to={PATHS.createListing} variant="secondary">
+                      {MARKETPLACE.emptyAction}
+                    </ButtonLink>
+                  }
                 />
               )}
 

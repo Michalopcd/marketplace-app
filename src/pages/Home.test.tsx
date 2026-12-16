@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import { mockListings } from '../data/mockListings'
 import { FEATURED_COUNT } from '../hooks/useFeaturedListings'
-import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
-import * as listingsService from '../services/listingsService'
+import {
+  initialListingsState,
+  LISTINGS_OFFLINE_ERROR,
+  type ListingsState,
+} from '../redux/slices/listingsSlice'
+import { fakeListingsListener } from '../test/fakeListingsListener'
+import { ListingsListener } from '../test/ListingsListener'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { formatOfferCount } from '../utils/formatting'
 import { Home } from './Home'
@@ -107,7 +113,6 @@ describe('Home', () => {
     })
 
     it('hides offer counts while loading', () => {
-      vi.spyOn(listingsService, 'getListings').mockReturnValue(new Promise(() => {}))
       renderWithProviders(<Home />)
       const section = screen.getByRole('region', { name: 'Przeglądaj kategorie' })
 
@@ -119,7 +124,6 @@ describe('Home', () => {
 
   describe('featured listings states', () => {
     it('shows a loading status with skeletons before data arrives', () => {
-      vi.spyOn(listingsService, 'getListings').mockReturnValue(new Promise(() => {}))
       renderWithProviders(<Home />)
 
       expect(within(featuredRegion()).getByRole('status')).toHaveTextContent(
@@ -143,24 +147,68 @@ describe('Home', () => {
       expect(within(featuredRegion()).queryByText('Sprzedane')).not.toBeInTheDocument()
     })
 
-    it('shows an error with a retry that refetches and recovers', async () => {
-      const spy = vi
-        .spyOn(listingsService, 'getListings')
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce([...mockListings])
-      renderWithProviders(<Home />)
+    it('shows a listener error with a retry that subscribes again and recovers', () => {
+      const listener = fakeListingsListener()
+      renderWithProviders(
+        <>
+          <ListingsListener />
+          <Home />
+        </>,
+      )
+      listener.fail()
 
-      const alert = await within(featuredRegion()).findByRole('alert')
-      expect(alert).toHaveTextContent('Nie udało się pobrać ogłoszeń.')
+      const alert = within(featuredRegion()).getByRole('alert')
+      expect(alert).toHaveTextContent('Usługa jest chwilowo niedostępna. Spróbuj ponownie.')
 
       fireEvent.click(within(alert).getByRole('button', { name: 'Spróbuj ponownie' }))
+      expect(listener.spy).toHaveBeenCalledTimes(2)
+      listener.emit(mockListings)
 
-      await waitFor(() =>
-        expect(within(featuredRegion()).getAllByRole('article')).toHaveLength(
-          FEATURED_COUNT,
-        ),
+      expect(within(featuredRegion()).getAllByRole('article')).toHaveLength(FEATURED_COUNT)
+    })
+
+    it('shows a listing added elsewhere without a reload', () => {
+      const listener = fakeListingsListener()
+      renderWithProviders(
+        <>
+          <ListingsListener />
+          <Home />
+        </>,
       )
-      expect(spy).toHaveBeenCalledTimes(2)
+      listener.emit([])
+      expect(
+        within(featuredRegion()).getByRole('heading', { name: 'Jeszcze nic tu nie ma' }),
+      ).toBeInTheDocument()
+
+      listener.emit([newestAvailable[0]])
+
+      expect(
+        within(featuredRegion()).getByRole('link', { name: newestAvailable[0].title }),
+      ).toBeInTheDocument()
+    })
+
+    it('says that cached listings may be out of date', () => {
+      renderWithProviders(<Home />, {
+        preloadedState: { listings: { ...loaded, isFromCache: true } },
+      })
+
+      expect(within(featuredRegion()).getByRole('status')).toHaveTextContent(
+        STALE_DATA_MESSAGE,
+      )
+      expect(within(featuredRegion()).getAllByRole('article')).toHaveLength(FEATURED_COUNT)
+    })
+
+    it('shows a connection error instead of an empty catalogue for an empty cache', () => {
+      renderWithProviders(<Home />, {
+        preloadedState: { listings: { ...loaded, items: [], isFromCache: true } },
+      })
+
+      expect(within(featuredRegion()).getByRole('alert')).toHaveTextContent(
+        LISTINGS_OFFLINE_ERROR,
+      )
+      expect(
+        within(featuredRegion()).queryByRole('heading', { name: 'Jeszcze nic tu nie ma' }),
+      ).not.toBeInTheDocument()
     })
 
     it('shows an empty state with a call to action when there are no listings', () => {

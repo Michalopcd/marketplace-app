@@ -7,10 +7,14 @@ import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from 'fireba
 import {
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
+  getDoc,
   getFirestore,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  type Firestore,
 } from 'firebase/firestore'
 import { connectStorageEmulator, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import {
@@ -37,6 +41,8 @@ import { closePages, expect, test as authTest } from './auth'
  *   account's other data.
  * - `otherUser`: a second account for permission checks; its own teardown
  *   removes it and its data.
+ * - `createListingAs` / `updateListingAs` / `deleteListingAs`: changes made
+ *   by the owner from another client (Issue #54), e.g. while a page listens.
  * Test photos are made while the test runs, never committed as binaries.
  */
 export interface ListingPhoto {
@@ -65,8 +71,26 @@ function hostAndPort(url: string): [string, number] {
   return [hostname, Number(port)]
 }
 
-/** Writes a listing as `owner` through the SDK (rules apply), with a public profile first. */
-export async function createListingAs(owner: EmulatorAccount, title: string): Promise<OwnListing> {
+/** Listing fields a test may set; the defaults are those of `ownListing` (Issue #41). */
+export interface ListingFields {
+  description?: string
+  price?: number
+  category?: 'fashion' | 'electronics' | 'home' | 'sports' | 'other'
+  /** Required with `fashion`, absent otherwise (Firestore Rules). */
+  subcategory?: 'women' | 'men' | 'kids'
+  condition?: 'new' | 'like-new' | 'good' | 'fair'
+  /** Number of photos (sample photos repeat), 1–10. */
+  photos?: number
+}
+
+interface OwnerClient {
+  uid: string
+  db: Firestore
+  storage: ReturnType<typeof getStorage>
+}
+
+/** Runs `work` signed in as `owner` in a separate SDK client, so the real Security Rules apply. */
+async function asOwner<T>(owner: EmulatorAccount, work: (client: OwnerClient) => Promise<T>): Promise<T> {
   assertSafeEmulator()
   const app = initializeApp(
     { apiKey: 'demo-api-key', projectId: PROJECT_ID, storageBucket: STORAGE_BUCKET },
@@ -81,53 +105,109 @@ export async function createListingAs(owner: EmulatorAccount, title: string): Pr
     connectStorageEmulator(storage, ...hostAndPort(STORAGE_EMULATOR_URL))
 
     const { user } = await signInWithEmailAndPassword(auth, owner.email, owner.password)
+    return await work({ uid: user.uid, db, storage })
+  } finally {
+    await deleteApp(app)
+  }
+}
 
-    // The rules require a profile before the first listing (US-4.2).
-    await setDoc(doc(db, 'users', user.uid), {
+/** Writes a listing as `owner` through the SDK (rules apply), with a public profile first. */
+export async function createListingAs(
+  owner: EmulatorAccount,
+  title: string,
+  fields: ListingFields = {},
+): Promise<OwnListing> {
+  return asOwner(owner, (client) => writeListing(client, owner, title, fields))
+}
+
+/** Several listings of `owner` from one SDK client (e.g. more than a MARKETPLACE page). */
+export async function createListingsAs(
+  owner: EmulatorAccount,
+  listings: readonly { title: string; fields?: ListingFields }[],
+): Promise<OwnListing[]> {
+  return asOwner(owner, async (client) => {
+    const created: OwnListing[] = []
+    for (const { title, fields = {} } of listings) {
+      created.push(await writeListing(client, owner, title, fields))
+    }
+    return created
+  })
+}
+
+async function writeListing(
+  { uid, db, storage }: OwnerClient,
+  owner: EmulatorAccount,
+  title: string,
+  fields: ListingFields,
+): Promise<OwnListing> {
+  // The rules require a profile before the first listing (US-4.2); created once,
+  // since a second create would change `createdAt`, which the rules refuse.
+  const profile = doc(db, 'users', uid)
+  if (!(await getDoc(profile)).exists()) {
+    await setDoc(profile, {
       name: owner.displayName,
       avatarUrl: null,
       bio: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
-
-    const listingRef = doc(collection(db, 'listings'))
-    const images: ListingPhoto[] = []
-    for (const bytes of SAMPLE_PHOTOS) {
-      const id = randomUUID()
-      const path = `users/${user.uid}/listings/${listingRef.id}/${id}.webp`
-      const thumbPath = `users/${user.uid}/listings/${listingRef.id}/${id}_thumb.webp`
-      const main = await uploadBytes(ref(storage, path), bytes, { contentType: 'image/webp' })
-      const thumb = await uploadBytes(ref(storage, thumbPath), bytes, { contentType: 'image/webp' })
-      const { width, height } = webpInfo(bytes)
-      images.push({
-        id,
-        path,
-        thumbPath,
-        url: await getDownloadURL(main.ref),
-        thumbUrl: await getDownloadURL(thumb.ref),
-        width,
-        height,
-      })
-    }
-
-    await setDoc(listingRef, {
-      userId: user.uid,
-      title,
-      description: 'Ogłoszenie przygotowane przez test E2E (Issue #41).',
-      price: 120,
-      category: 'home',
-      condition: 'good',
-      isSold: false,
-      images,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-
-    return { id: listingRef.id, userId: user.uid, title, images }
-  } finally {
-    await deleteApp(app)
   }
+
+  const listingRef = doc(collection(db, 'listings'))
+  const images: ListingPhoto[] = []
+  const photos = Array.from(
+    { length: fields.photos ?? SAMPLE_PHOTOS.length },
+    (_, index) => SAMPLE_PHOTOS[index % SAMPLE_PHOTOS.length],
+  )
+  for (const bytes of photos) {
+    const id = randomUUID()
+    const path = `users/${uid}/listings/${listingRef.id}/${id}.webp`
+    const thumbPath = `users/${uid}/listings/${listingRef.id}/${id}_thumb.webp`
+    const main = await uploadBytes(ref(storage, path), bytes, { contentType: 'image/webp' })
+    const thumb = await uploadBytes(ref(storage, thumbPath), bytes, { contentType: 'image/webp' })
+    const { width, height } = webpInfo(bytes)
+    images.push({
+      id,
+      path,
+      thumbPath,
+      url: await getDownloadURL(main.ref),
+      thumbUrl: await getDownloadURL(thumb.ref),
+      width,
+      height,
+    })
+  }
+
+  await setDoc(listingRef, {
+    userId: uid,
+    title,
+    description: fields.description ?? 'Ogłoszenie przygotowane przez test E2E (Issue #41).',
+    price: fields.price ?? 120,
+    category: fields.category ?? 'home',
+    ...(fields.subcategory ? { subcategory: fields.subcategory } : {}),
+    condition: fields.condition ?? 'good',
+    isSold: false,
+    images,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+
+  return { id: listingRef.id, userId: uid, title, images }
+}
+
+/** Changes a listing as its owner from another client (rules apply). */
+export async function updateListingAs(
+  owner: EmulatorAccount,
+  listingId: string,
+  changes: { title?: string; price?: number; isSold?: boolean },
+): Promise<void> {
+  await asOwner(owner, ({ db }) =>
+    updateDoc(doc(db, 'listings', listingId), { ...changes, updatedAt: serverTimestamp() }),
+  )
+}
+
+/** Deletes a listing document as its owner from another client; the photos go with the account's teardown. */
+export async function deleteListingAs(owner: EmulatorAccount, listingId: string): Promise<void> {
+  await asOwner(owner, ({ db }) => deleteDoc(doc(db, 'listings', listingId)))
 }
 
 interface ListingFixtures {

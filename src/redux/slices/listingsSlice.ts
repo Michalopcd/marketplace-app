@@ -1,5 +1,4 @@
-import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import { getListings } from '../../services/listingsService'
+import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { Listing, ListingId } from '../../types/listing'
 import {
   CATEGORY_ENTRIES,
@@ -9,55 +8,106 @@ import {
 
 export type RequestStatus = 'idle' | 'loading' | 'succeeded' | 'failed'
 
+/**
+ * Listings from Firestore, kept current by one real-time listener (Issue #54,
+ * decision D3: no sample data in the app). `items` is the single source of
+ * truth for HOME, MARKETPLACE, PRODUCT DETAILS and the owner pages.
+ */
 export interface ListingsState {
   items: Listing[]
-  firestoreListings: Record<ListingId, Listing>
   status: RequestStatus
   error: string | null
+  /** The last snapshot came from the local cache (e.g. offline): it may be out of date. */
+  isFromCache: boolean
+  /** The listener whose results the store accepts; results of any other are ignored. */
+  subscriptionId: string | null
+  /** Bumped by "Spróbuj ponownie" so the listener hook subscribes again. */
+  retryCount: number
+  /**
+   * A page that shows listings has been opened: from then on the listener runs.
+   * Pages without listings (e.g. LOGIN) never open a Firestore connection.
+   */
+  isListenerNeeded: boolean
 }
 
 export const initialListingsState: ListingsState = {
   items: [],
-  firestoreListings: {},
   status: 'idle',
   error: null,
+  isFromCache: false,
+  subscriptionId: null,
+  retryCount: 0,
+  isListenerNeeded: false,
 }
 
 export const FETCH_LISTINGS_ERROR = 'Nie udało się pobrać ogłoszeń.'
+
+/** Shown instead of an empty catalogue when only the (empty) local cache answered. */
+export const LISTINGS_OFFLINE_ERROR =
+  'Brak połączenia z serwerem. Sprawdź połączenie z internetem i spróbuj ponownie.'
 
 /* Selectors are typed against the slice so the slice doesn't import the store (no cycles). */
 interface StateWithListings {
   listings: ListingsState
 }
 
-export const fetchListings = createAsyncThunk<
-  Listing[],
-  void,
-  { state: StateWithListings; rejectValue: string }
->(
-  'listings/fetchAll',
-  async (_, { rejectWithValue }) => {
-    try {
-      return await getListings()
-    } catch {
-      return rejectWithValue(FETCH_LISTINGS_ERROR)
-    }
-  },
-  {
-    // Skip duplicate requests (e.g. StrictMode double effects) so a stale response can't win.
-    condition: (_, { getState }) => getState().listings.status !== 'loading',
-  },
-)
+interface SnapshotPayload {
+  subscriptionId: string
+  listings: Listing[]
+  fromCache: boolean
+}
+
+interface FailurePayload {
+  subscriptionId: string
+  error: string
+}
 
 const listingsSlice = createSlice({
   name: 'listings',
   initialState: initialListingsState,
   reducers: {
+    listingsSubscriptionStarted(state, action: PayloadAction<string>) {
+      state.subscriptionId = action.payload
+      state.status = 'loading'
+      state.error = null
+    },
+    listingsSnapshotReceived(state, action: PayloadAction<SnapshotPayload>) {
+      // A late delivery from a listener that was already replaced or stopped.
+      if (action.payload.subscriptionId !== state.subscriptionId) return
+      state.items = action.payload.listings
+      state.isFromCache = action.payload.fromCache
+      state.status = 'succeeded'
+      state.error = null
+    },
+    listingsSubscriptionFailed(state, action: PayloadAction<FailurePayload>) {
+      if (action.payload.subscriptionId !== state.subscriptionId) return
+      // The listener has ended: the data it left would no longer update, so it is
+      // dropped rather than shown as current.
+      state.items = []
+      state.isFromCache = false
+      state.status = 'failed'
+      state.error = action.payload.error || FETCH_LISTINGS_ERROR
+    },
+    listingsSubscriptionStopped(state, action: PayloadAction<string>) {
+      if (action.payload === state.subscriptionId) state.subscriptionId = null
+    },
+    listingsRetryRequested(state) {
+      state.retryCount += 1
+    },
+    listingsListenerNeeded(state) {
+      state.isListenerNeeded = true
+    },
+    /**
+     * A listing saved by this user (create/edit, Issue #39/#40), shown at once;
+     * the listener's next snapshot then confirms it.
+     */
     listingUpserted(state, action: PayloadAction<Listing>) {
-      state.firestoreListings[action.payload.id] = action.payload
+      const index = state.items.findIndex((listing) => listing.id === action.payload.id)
+      if (index === -1) state.items.push(action.payload)
+      else state.items[index] = action.payload
     },
     listingRemoved(state, action: PayloadAction<ListingId>) {
-      delete state.firestoreListings[action.payload]
+      state.items = state.items.filter((listing) => listing.id !== action.payload)
     },
     /**
      * A status change on the copy in the store, whatever else changed there
@@ -68,30 +118,25 @@ const listingsSlice = createSlice({
       state,
       action: PayloadAction<{ id: ListingId; isSold: boolean; updatedAt: string }>,
     ) {
-      const listing = state.firestoreListings[action.payload.id]
+      const listing = state.items.find((item) => item.id === action.payload.id)
       if (!listing) return
       listing.isSold = action.payload.isSold
       listing.updatedAt = action.payload.updatedAt
     },
   },
-  extraReducers: (builder) => {
-    builder
-      .addCase(fetchListings.pending, (state) => {
-        state.status = 'loading'
-        state.error = null
-      })
-      .addCase(fetchListings.fulfilled, (state, action) => {
-        state.status = 'succeeded'
-        state.items = action.payload
-      })
-      .addCase(fetchListings.rejected, (state, action) => {
-        state.status = 'failed'
-        state.error = action.payload ?? FETCH_LISTINGS_ERROR
-      })
-  },
 })
 
-export const { listingUpserted, listingRemoved, listingSoldChanged } = listingsSlice.actions
+export const {
+  listingsSubscriptionStarted,
+  listingsSnapshotReceived,
+  listingsSubscriptionFailed,
+  listingsSubscriptionStopped,
+  listingsRetryRequested,
+  listingsListenerNeeded,
+  listingUpserted,
+  listingRemoved,
+  listingSoldChanged,
+} = listingsSlice.actions
 export const listingsReducer = listingsSlice.reducer
 
 export const selectListings = (state: StateWithListings) => state.listings.items
@@ -99,6 +144,12 @@ export const selectListingsStatus = (state: StateWithListings) =>
   state.listings.status
 export const selectListingsError = (state: StateWithListings) =>
   state.listings.error
+export const selectListingsIsFromCache = (state: StateWithListings) =>
+  state.listings.isFromCache
+export const selectListingsRetryCount = (state: StateWithListings) =>
+  state.listings.retryCount
+export const selectIsListingsListenerNeeded = (state: StateWithListings) =>
+  state.listings.isListenerNeeded
 
 export const selectAvailableListings = createSelector(
   [selectListings],
@@ -129,12 +180,11 @@ export const selectCategorySummaries = createSelector(
 )
 
 export const selectListingById = (state: StateWithListings, id: ListingId) =>
-  state.listings.items.find((listing) => listing.id === id)
-  ?? state.listings.firestoreListings[id]
-  ?? null
+  state.listings.items.find((listing) => listing.id === id) ?? null
 
-export const selectFirestoreListings = (state: StateWithListings) =>
-  state.listings.firestoreListings
-
-export const selectFirestoreListing = (state: StateWithListings, id: ListingId) =>
-  state.listings.firestoreListings[id] ?? null
+/**
+ * Former name from Issue #40, when the store also held sample listings. Since D3
+ * every listing comes from Firestore, so it equals `selectListingById`; kept for
+ * the Sprint 4 tests that use it.
+ */
+export const selectFirestoreListing = selectListingById

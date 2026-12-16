@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Provider } from 'react-redux'
 import { createMemoryRouter, data, Link, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockListings } from './data/mockListings'
 import { setupStore } from './redux/store'
 import { routes } from './routes'
 import { login, logout, register, subscribeToAuthChanges } from './services/authService'
+import { subscribeToListings, type ListingsSnapshotHandler } from './services/listingsService'
 import type { AuthUser } from './types/auth'
 
 // RootLayout listens to the Firebase session (Issue #23); keep these tests off Firebase.
@@ -16,6 +18,16 @@ vi.mock('./services/authService', () => ({
   // Reports "signed out" at once, so pages behind GuestOnly render (Issue #24).
   subscribeToAuthChanges: vi.fn((callback: (user: AuthUser | null) => void) => {
     callback(null)
+    return () => {}
+  }),
+}))
+
+// RootLayout also starts the listings listener (Issue #54): it answers at once with
+// the sample listings (test fixtures only – D3), so these tests stay off Firestore.
+vi.mock('./services/listingsService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./services/listingsService')>()),
+  subscribeToListings: vi.fn((next: ListingsSnapshotHandler) => {
+    next({ listings: structuredClone([...mockListings]), fromCache: false })
     return () => {}
   }),
 }))
@@ -85,6 +97,26 @@ describe('routes', () => {
     renderAt('/')
 
     expect(subscribeToAuthChanges).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts one listings listener in the layout and keeps it across pages', async () => {
+    vi.mocked(subscribeToListings).mockClear()
+    const router = renderAt('/')
+
+    await act(() => router.navigate('/marketplace'))
+    await act(() => router.navigate('/product/listing-1'))
+
+    expect(subscribeToListings).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens no listings listener on pages without listings', async () => {
+    vi.mocked(subscribeToListings).mockClear()
+    renderAt('/auth/login')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
+    expect(subscribeToListings).not.toHaveBeenCalled()
   })
 
   it('renders the HOME page inside the main landmark', () => {
@@ -436,7 +468,7 @@ describe('edit listing route (Issue #40)', () => {
     )
   })
 
-  // A sample listing of someone else: the signed-in user is not its owner.
+  // Someone else's listing: the signed-in user is not its owner.
   it('shows "Nie znaleziono" to a user who does not own the listing', async () => {
     restoreSession(anna)
     const router = renderAt('/listing/listing-1/edit')
