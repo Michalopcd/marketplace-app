@@ -27,7 +27,7 @@ export interface SearchBarHandle {
 }
 
 /**
- * Product search by name. Typing edits a local draft; the query is committed on
+ * Product search in the title and description (Issue #55). Typing edits a local draft; the query is committed on
  * submit (Enter / button) or clear, so the URL changes once per search.
  */
 export function SearchBar({ value, onSearch, ref }: SearchBarProps) {

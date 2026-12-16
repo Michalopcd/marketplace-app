@@ -17,6 +17,7 @@ import {
   where,
 } from 'firebase/firestore'
 import type { Listing, ListingImage } from '../types/listing'
+import { CATEGORIES, CONDITIONS, FASHION_SUBCATEGORIES } from '../utils/constants'
 import { ListingError, toListingError } from '../utils/listingErrors'
 import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../utils/storageErrors'
 import { getFirebaseDb } from './firebase'
@@ -47,21 +48,6 @@ const RETRYABLE_UPLOAD_CODES: ReadonlySet<string> = new Set([
   'storage/unknown',
   'unknown',
 ])
-
-const CATEGORIES = [
-  'fashion',
-  'electronics',
-  'home',
-  'sports',
-  'other',
-] as const
-
-const CONDITIONS = [
-  'new',
-  'like-new',
-  'good',
-  'fair',
-] as const
 
 const FASHION_SIZES: Record<string, string[]> = {
   women: [
@@ -118,6 +104,11 @@ function isListingImage(value: unknown): value is ListingImage {
   )
 }
 
+/** Narrows a Firestore value to one of the app's allowed values (e.g. CATEGORIES). */
+function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+}
+
 function docToListing(
   id: string,
   data: Record<string, unknown>,
@@ -147,8 +138,17 @@ function docToListing(
     !images.every(isListingImage) ||
     typeof isSold !== 'boolean' ||
     !isTimestamp(createdAt) ||
-    !isTimestamp(updatedAt)
+    !isTimestamp(updatedAt) ||
+    !isOneOf(CATEGORIES, category) ||
+    !isOneOf(CONDITIONS, condition)
   ) {
+    return null
+  }
+
+  // The data model (CLAUDE.md): fashion always has a subcategory, nothing else has one.
+  const { subcategory } = data
+  const fashionSubcategory = isOneOf(FASHION_SUBCATEGORIES, subcategory) ? subcategory : undefined
+  if (category === 'fashion' ? fashionSubcategory === undefined : subcategory !== undefined) {
     return null
   }
 
@@ -158,17 +158,16 @@ function docToListing(
     title,
     description,
     price,
-    category: category as Listing['category'],
-    condition: condition as Listing['condition'],
+    category,
+    condition,
     images,
     isSold,
     createdAt: toIso(createdAt),
     updatedAt: toIso(updatedAt),
   }
 
-  if (typeof data.subcategory === 'string') {
-    listing.subcategory =
-      data.subcategory as Listing['subcategory']
+  if (fashionSubcategory !== undefined) {
+    listing.subcategory = fashionSubcategory
   }
 
   if (typeof data.size === 'string') {
