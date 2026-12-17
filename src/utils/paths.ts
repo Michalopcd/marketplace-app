@@ -12,6 +12,8 @@ export const PATHS = {
   register: '/auth/register',
   /** "Moje konto", behind ProtectedRoute (Issue #25). */
   profile: '/profile',
+  /** EDIT PROFILE (Issue #57), behind ProtectedRoute. */
+  editProfile: '/profile/edit',
   createListing: '/listing/create',
 } as const
 

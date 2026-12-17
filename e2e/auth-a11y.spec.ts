@@ -43,7 +43,8 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.type(registeredUser.password)
       await page.keyboard.press('Enter')
 
-      await expect(loc.accountButton(page)).toBeVisible()
+      // Below 768 px the header shows the profile photo link instead of the menu (Issue #57).
+      await expect(viewport.width < 768 ? loc.profilePhotoLink(page) : loc.accountButton(page)).toBeVisible()
     })
 
     test('the profile fits the screen and the account menu follows the disclosure pattern', async ({
@@ -55,6 +56,21 @@ for (const viewport of VIEWPORTS) {
       await page.goto('/profile')
       await expect(loc.profileHeading(page)).toBeVisible()
       await expectNoHorizontalScroll(page)
+
+      if (viewport.width < 768) {
+        // Phones (Issue #57): a 36×36 photo linking to the profile; logout is in the drawer.
+        const photo = loc.profilePhotoLink(page)
+        await expect(photo).toHaveAccessibleName(`Mój profil: ${registeredUser.displayName}`)
+        await expect(loc.accountButton(page)).toBeHidden()
+        const avatar = await photo.locator('span').first().boundingBox()
+        expect(avatar?.width).toBe(36)
+        expect(avatar?.height).toBe(36)
+        await photo.focus()
+        await page.keyboard.press('Enter')
+        await expect(page).toHaveURL(/\/profile$/)
+        expect(consoleErrors).toEqual([])
+        return
+      }
 
       const button = loc.accountButton(page)
       await expect(button).toHaveAttribute('aria-expanded', 'false')

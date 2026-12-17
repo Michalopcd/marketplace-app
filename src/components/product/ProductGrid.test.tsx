@@ -156,3 +156,20 @@ describe('ProductGrid', () => {
     expect(skeletonGrid?.children).toHaveLength(expected)
   })
 })
+
+describe('ProductGrid – actions under a card (Issue #57)', () => {
+  it('renders the actions of each listing right under its card', () => {
+    const listings = mockListings.slice(0, 2)
+    renderGrid({ listings, renderActions: (listing) => <a href={`/edit/${listing.id}`}>Edytuj {listing.title}</a> })
+
+    const items = screen.getAllByRole('listitem')
+    listings.forEach((listing, index) => {
+      expect(within(items[index]).getByRole('link', { name: `Edytuj ${listing.title}` })).toBeInTheDocument()
+    })
+  })
+
+  it('renders no extra element without actions', () => {
+    const { container } = renderGrid({ listings: mockListings.slice(0, 1) })
+    expect(container.querySelector('[data-card-actions]')).toBeNull()
+  })
+})

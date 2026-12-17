@@ -20,12 +20,12 @@ test.describe('Protected /profile', () => {
   test('keeps the session after a reload', async ({ page, registeredUser }) => {
     await logIn(page, registeredUser)
     await page.goto('/profile')
-    await expect(loc.profileData(page)).toContainText(registeredUser.displayName)
+    await expect(loc.profileCard(page, registeredUser.displayName)).toBeVisible()
 
     await page.reload()
 
     await expect(page).toHaveURL(/\/profile$/)
-    await expect(loc.profileData(page)).toContainText(registeredUser.displayName)
+    await expect(loc.profileCard(page, registeredUser.displayName)).toBeVisible()
     await expect(loc.accountButton(page)).toBeVisible()
   })
 

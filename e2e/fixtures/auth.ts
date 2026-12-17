@@ -95,5 +95,6 @@ export async function submitLogin(page: Page, user: Pick<TestUser, 'email' | 'pa
 export async function logIn(page: Page, user: EmulatorAccount): Promise<void> {
   await page.goto('/auth/login')
   await submitLogin(page, user)
-  await expect(loc.accountButton(page)).toBeVisible()
+  // The menu button from 768 px, the profile photo link below (Issue #57).
+  await expect(loc.accountButton(page).or(loc.profilePhotoLink(page)).filter({ visible: true })).toBeVisible()
 }

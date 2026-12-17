@@ -54,6 +54,11 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'profile', element: <Profile /> },
           {
+            path: 'profile/edit',
+            lazy: async () => ({ Component: (await import('./pages/EditProfile')).EditProfile }),
+            hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+          },
+          {
             path: 'listing/create',
             lazy: async () => ({ Component: (await import('./pages/CreateListing')).CreateListing }),
             hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,

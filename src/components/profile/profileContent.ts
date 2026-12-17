@@ -1,0 +1,81 @@
+import { BIO_MAX_LENGTH } from '../../utils/profileSchema'
+
+/** Polish copy of PROFILE and EDIT PROFILE (Issue #57, mockups docs/mockups/sprint-5-profile.html). */
+export const PROFILE_CONTENT = {
+  eyebrow: 'Twoje konto',
+  title: 'Mój profil',
+  lead: 'Tak widzą Cię kupujący. Tutaj zarządzasz też swoimi ogłoszeniami.',
+  notices: {
+    profileSaved: 'Zapisano zmiany w profilu.',
+    profileSavedSessionFailed:
+      'Zapisaliśmy profil, ale nie udało się zaktualizować danych logowania. Po ponownym otwarciu aplikacji w menu konta może być widoczne poprzednie imię – zapisz profil jeszcze raz, aby to poprawić.',
+  },
+  card: {
+    edit: 'Edytuj profil',
+    photoOf: (name: string) => `Zdjęcie profilowe: ${name}`,
+    memberSince: (date: string) => `Na NÓW od ${date}`,
+    noBio: 'Nie dodano jeszcze opisu. Kupujący chętniej piszą do osób, które coś o sobie napisały.',
+    loading: 'Wczytywanie profilu…',
+    errorTitle: 'Nie udało się wczytać profilu.',
+    errorMessage: 'Sprawdź połączenie i spróbuj ponownie. Twoje ogłoszenia są widoczne poniżej.',
+    retry: 'Spróbuj ponownie',
+  },
+  listings: {
+    title: 'Moje ogłoszenia',
+    filterLabel: 'Pokaż ogłoszenia',
+    active: 'Aktywne',
+    sold: 'Sprzedane',
+    add: 'Dodaj ogłoszenie',
+    edit: 'Edytuj',
+    editLabel: (title: string) => `Edytuj ogłoszenie: ${title}`,
+    loadMore: (count: number) => `Pokaż więcej (${count})`,
+    emptyTitle: 'Nie masz jeszcze ogłoszeń',
+    emptyDescription: 'Dodaj pierwszą rzecz, której już nie potrzebujesz. Zajmie to kilka minut.',
+    emptyAction: 'Dodaj pierwsze ogłoszenie',
+    emptySoldTitle: 'Nic jeszcze nie sprzedałeś',
+    emptySoldDescription: 'Ogłoszenia oznaczone jako sprzedane pojawią się tutaj.',
+    errorTitle: 'Nie udało się wczytać Twoich ogłoszeń.',
+    retry: 'Spróbuj ponownie',
+  },
+  account: {
+    title: 'Dane konta',
+    emailLabel: 'E-mail',
+    emailNote: 'Widoczny tylko dla Ciebie.',
+  },
+  edit: {
+    title: 'Edytuj profil',
+    lead: 'Imię, zdjęcie, lokalizacja i opis są widoczne dla kupujących. Adres e-mail nie jest pokazywany.',
+    back: 'Wróć do profilu',
+    photoLegend: 'Zdjęcie profilowe',
+    currentPhoto: 'Obecne zdjęcie profilowe',
+    newPhoto: 'Podgląd nowego zdjęcia',
+    choosePhoto: 'Zmień zdjęcie',
+    addPhoto: 'Dodaj zdjęcie',
+    chooseOther: 'Wybierz inne',
+    removePhoto: 'Usuń zdjęcie',
+    undoPhoto: 'Anuluj zmianę',
+    pendingNew: 'Nowe zdjęcie – zapisze się po kliknięciu „Zapisz zmiany”',
+    pendingRemove: 'Zdjęcie zostanie usunięte po kliknięciu „Zapisz zmiany”',
+    photoHint: 'JPG, PNG lub WebP, do 5 MB. Zmniejszymy je do 400 px i usuniemy dane lokalizacji ze zdjęcia.',
+    nameLabel: 'Imię',
+    locationLabel: 'Lokalizacja',
+    locationHint: 'Np. miasto lub dzielnica. Zostaw puste, aby ukryć.',
+    bioLabel: 'O mnie',
+    optional: '(opcjonalnie)',
+    counter: (length: number) => `${length} / ${BIO_MAX_LENGTH}`,
+    /** Read out only near the limit, not on every keystroke. */
+    remaining: (left: number) =>
+      left >= 0 ? `Zostało ${left} znaków.` : `Przekroczono limit o ${-left} znaków.`,
+    counterHint: `Maksymalnie ${BIO_MAX_LENGTH} znaków.`,
+    cancel: 'Anuluj',
+    save: 'Zapisz zmiany',
+    saving: 'Zapisywanie…',
+    errorSummary: (count: number) =>
+      `Popraw ${count} ${count === 1 ? 'pole' : count < 5 ? 'pola' : 'pól'}, aby zapisać zmiany:`,
+    saveError: 'Nie udało się zapisać zmian. Sprawdź połączenie i spróbuj ponownie – Twoje zmiany są nadal w formularzu.',
+    avatarFailed:
+      'Zapisaliśmy imię, lokalizację i opis, ale nie udało się zapisać zdjęcia. Twoje poprzednie zdjęcie zostało bez zmian. Spróbuj ponownie.',
+    loading: 'Wczytywanie profilu…',
+    loadError: 'Sprawdź połączenie i spróbuj ponownie.',
+  },
+} as const

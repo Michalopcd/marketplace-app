@@ -8,6 +8,7 @@ import { PATHS } from '../../utils/paths'
 import { ACCOUNT_CONTENT as C } from '../account/accountContent'
 import { LogoutError } from '../account/LogoutError'
 import { ChevronDownIcon, LogoutIcon, UserIcon } from '../icons/icons'
+import { Avatar } from '../profile/Avatar'
 
 const itemClassName =
   'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold transition-colors duration-200 hover:bg-mint hover:text-forest max-md:min-h-12 max-md:text-base'
@@ -18,8 +19,9 @@ const itemClassName =
  * profile link and logout. Escape closes it and returns focus to the button; so do
  * a click outside and tabbing out (without moving focus).
  *
- * Phones: a round icon and a full-width panel under the sticky bar. md: the icon.
- * lg: icon, name and chevron, as the other header actions show their labels.
+ * Phones (Issue #57): only the 36×36 profile photo, a plain link to the profile
+ * (logout is in the drawer menu). md: the photo opens the list. lg: photo, name
+ * and chevron, as the other header actions show their labels.
  */
 export function AccountMenu() {
   const { user } = useAuth()
@@ -63,63 +65,69 @@ export function AccountMenu() {
   }
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={closeOnEscape} onBlur={closeOnFocusOut}>
-      <button
-        ref={buttonRef}
-        type="button"
-        // Contains the visible label (WCAG 2.5.3), e.g. "Menu konta: Anna".
-        aria-label={`${C.menu.buttonPrefix} ${label}`}
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        onClick={toggle}
-        className={cn(
-          'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-mint hover:text-forest lg:pr-3 lg:pl-4',
-          isOpen && 'bg-mint text-forest',
-        )}
+    <>
+      <Link
+        to={PATHS.profile}
+        aria-label={name ? `${C.menu.photoLinkPrefix} ${name}` : C.menu.photoLinkNoName}
+        className="inline-grid min-h-11 min-w-11 place-items-center rounded-full md:hidden"
       >
-        <span className="grid size-[30px] place-items-center rounded-full bg-forest text-white md:hidden">
-          <UserIcon size={18} />
-        </span>
-        <UserIcon className="max-md:hidden" />
-        <span className="max-w-40 truncate max-lg:sr-only">{label}</span>
-        <ChevronDownIcon
-          size={16}
-          className={cn('transition-transform duration-200 max-lg:hidden motion-reduce:transition-none', isOpen && 'rotate-180')}
-        />
-      </button>
-
-      {isOpen && (
-        <div
-          id={panelId}
-          className="z-50 rounded-xl border border-line bg-white p-2 text-ink shadow-overlay max-md:fixed max-md:inset-x-4 max-md:top-[69px] md:absolute md:top-full md:right-0 md:mt-2 md:w-72"
+        <Avatar name={label} url={user.photoURL} className="size-9 text-[36px]" />
+      </Link>
+      <div ref={rootRef} className="relative max-md:hidden" onKeyDown={closeOnEscape} onBlur={closeOnFocusOut}>
+        <button
+          ref={buttonRef}
+          type="button"
+          // Contains the visible label (WCAG 2.5.3), e.g. "Menu konta: Anna".
+          aria-label={`${C.menu.buttonPrefix} ${label}`}
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          onClick={toggle}
+          className={cn(
+            'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-mint hover:text-forest lg:pr-3 lg:pl-4',
+            isOpen && 'bg-mint text-forest',
+          )}
         >
-          <div className="mb-1.5 border-b border-line px-3 pt-2.5 pb-3.5">
-            {name && <p className="truncate text-[15px] font-bold">{name}</p>}
-            <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{user.email ?? C.noEmail}</p>
+          <Avatar name={label} url={user.photoURL} className="size-[30px] text-[30px]" />
+          <span className="max-w-40 truncate max-lg:sr-only">{label}</span>
+          <ChevronDownIcon
+            size={16}
+            className={cn('transition-transform duration-200 max-lg:hidden motion-reduce:transition-none', isOpen && 'rotate-180')}
+          />
+        </button>
+
+        {isOpen && (
+          <div
+            id={panelId}
+            className="z-50 rounded-xl border border-line bg-white p-2 text-ink shadow-overlay max-md:fixed max-md:inset-x-4 max-md:top-[69px] md:absolute md:top-full md:right-0 md:mt-2 md:w-72"
+          >
+            <div className="mb-1.5 border-b border-line px-3 pt-2.5 pb-3.5">
+              {name && <p className="truncate text-[15px] font-bold">{name}</p>}
+              <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{user.email ?? C.noEmail}</p>
+            </div>
+            <ul aria-label="Konto" className="grid gap-0.5">
+              <li>
+                <Link to={PATHS.profile} onClick={() => setIsOpen(false)} className={itemClassName}>
+                  <UserIcon />
+                  {C.menu.profileLink}
+                </Link>
+              </li>
+              <li>
+                {/* aria-disabled, not disabled: focus stays here, so the list stays open. */}
+                <button
+                  type="button"
+                  aria-disabled={isLoggingOut || undefined}
+                  onClick={logOut}
+                  className={cn(itemClassName, isLoggingOut && 'cursor-progress opacity-70')}
+                >
+                  <LogoutIcon />
+                  {isLoggingOut ? C.menu.loggingOut : C.menu.logout}
+                </button>
+              </li>
+            </ul>
+            {error && <LogoutError message={error} className="mx-1 mt-2 mb-1" />}
           </div>
-          <ul aria-label="Konto" className="grid gap-0.5">
-            <li>
-              <Link to={PATHS.profile} onClick={() => setIsOpen(false)} className={itemClassName}>
-                <UserIcon />
-                {C.menu.profileLink}
-              </Link>
-            </li>
-            <li>
-              {/* aria-disabled, not disabled: focus stays here, so the list stays open. */}
-              <button
-                type="button"
-                aria-disabled={isLoggingOut || undefined}
-                onClick={logOut}
-                className={cn(itemClassName, isLoggingOut && 'cursor-progress opacity-70')}
-              >
-                <LogoutIcon />
-                {isLoggingOut ? C.menu.loggingOut : C.menu.logout}
-              </button>
-            </li>
-          </ul>
-          {error && <LogoutError message={error} className="mx-1 mt-2 mb-1" />}
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   )
 }

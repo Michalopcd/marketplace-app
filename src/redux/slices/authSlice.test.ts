@@ -16,6 +16,7 @@ import {
   registerUser,
   retryProfileCreation,
   selectAuthError,
+  sessionProfileUpdated,
   selectAuthStatus,
   selectCurrentUser,
   selectProfileStatus,
@@ -414,5 +415,34 @@ describe('selectors', () => {
     expect(selectCurrentUser(state)).toEqual(anna)
     expect(selectAuthError(state)).toBe('Błąd')
     expect(selectProfileStatus(state)).toBe('ready')
+  })
+})
+
+describe('sessionProfileUpdated (Issue #57)', () => {
+  it('changes the name and photo of the signed-in user', () => {
+    const state = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola', photoURL: 'https://img/a.webp' }))
+    expect(state.user).toEqual({ ...anna, displayName: 'Ola', photoURL: 'https://img/a.webp' })
+  })
+
+  it('removes the photo with null and keeps fields that were not given', () => {
+    const withPhoto = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, photoURL: 'https://img/a.webp' }))
+    const state = authReducer(withPhoto, sessionProfileUpdated({ uid: anna.uid, photoURL: null }))
+    expect(state.user).toEqual(anna)
+  })
+
+  it('does nothing when nobody is signed in', () => {
+    const state = authReducer(initialAuthState, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola' }))
+    expect(state).toEqual(initialAuthState)
+  })
+
+  it('ignores a save of another account (the session changed meanwhile, code review #57)', () => {
+    const state = authReducer(signedIn, sessionProfileUpdated({ uid: 'uid-other', displayName: 'Ola', photoURL: null }))
+    expect(state).toEqual(signedIn)
+  })
+
+  it('keeps a session name that Firebase has not reported yet', () => {
+    const renamed = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola' }))
+    const state = authReducer(renamed, authStateChanged({ ...anna, displayName: null }))
+    expect(state.user?.displayName).toBe('Ola')
   })
 })

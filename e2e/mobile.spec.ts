@@ -76,41 +76,29 @@ test.describe('Mobile browsing', () => {
 })
 
 /**
- * Issue #26: the account on a phone (375×812), on the Firebase Auth Emulator.
- * The header icon opens the account menu; the drawer also has the account.
+ * Issue #26 / #57: the account on a phone (375×812), on the Firebase Auth Emulator.
+ * The header shows only the 36×36 profile photo, a link to the profile; the
+ * account and logout are in the drawer. The account menu's keyboard pattern is
+ * covered from 768 px in auth-a11y.spec.ts.
  */
 authTest.describe('Mobile account', () => {
-  authTest('the account icon opens the menu with the profile link', async ({ page, registeredUser }) => {
+  authTest('the header photo links to the profile, without the name', async ({ page, registeredUser }) => {
     await logIn(page, registeredUser)
 
-    const button = loc.accountButton(page)
-    await expect(button).toHaveAccessibleName(`Menu konta: ${registeredUser.displayName}`)
-    await button.click()
-    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    const photo = loc.profilePhotoLink(page)
+    await expect(photo).toHaveAccessibleName(`Mój profil: ${registeredUser.displayName}`)
+    await expect(photo).not.toContainText(registeredUser.displayName)
+    await expect(loc.accountButton(page)).toBeHidden()
 
-    const list = loc.accountList(page)
-    await expect(list).toBeVisible()
-    // The panel fits the 375 px screen.
-    const box = await list.boundingBox()
-    expect(box).not.toBeNull()
-    expect((box?.x ?? -1)).toBeGreaterThanOrEqual(0)
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375)
+    // Vertically centred with the menu button on the left.
+    const photoBox = await photo.boundingBox()
+    const menuBox = await loc.openMenu(page).boundingBox()
+    const centre = (box: { y: number; height: number } | null) => (box ? box.y + box.height / 2 : NaN)
+    expect(Math.abs(centre(photoBox) - centre(menuBox))).toBeLessThanOrEqual(1)
 
-    await list.getByRole('link', { name: 'Moje konto' }).click()
+    await photo.click()
     await expect(page).toHaveURL(/\/profile$/)
-    await expect(loc.profileData(page)).toContainText(registeredUser.email)
-    await expect(button).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  authTest('Escape closes the account menu and returns focus to its button', async ({ page, registeredUser }) => {
-    await logIn(page, registeredUser)
-
-    await loc.accountButton(page).click()
-    await expect(loc.accountList(page)).toBeVisible()
-    await page.keyboard.press('Escape')
-
-    await expect(loc.accountList(page)).toHaveCount(0)
-    await expect(loc.accountButton(page)).toBeFocused()
+    await expect(loc.profileCard(page, registeredUser.displayName)).toBeVisible()
   })
 
   authTest('the drawer shows the account and logs out from there', async ({ page, registeredUser }) => {

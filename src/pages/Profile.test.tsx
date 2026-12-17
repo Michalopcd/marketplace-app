@@ -4,10 +4,15 @@ import { Provider } from 'react-redux'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { setupStore } from '../redux/store'
 import { LISTING_DELETED_STATE } from '../utils/accountNotice'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { anna, signedIn } from '../test/authTestUtils'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { ACCOUNT_CONTENT as C } from '../components/account/accountContent'
+import { PROFILE_CONTENT } from '../components/profile/profileContent'
+import * as listingsService from '../services/listingsService'
+import * as usersService from '../services/usersService'
+import type { PublicUser } from '../types/user'
+import { profileSavedState } from '../utils/accountNotice'
 import { Profile } from './Profile'
 
 vi.mock('../services/authService', () => ({
@@ -27,10 +32,31 @@ vi.mock('../services/usersService', () => ({
   isFirestoreAvailable: vi.fn(),
 }))
 
+const annaProfile: PublicUser = {
+  id: anna.uid,
+  name: 'Anna',
+  avatarUrl: null,
+  bio: 'Sprzedaję rzeczy po dzieciach.',
+  location: 'Kraków',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+}
+
+beforeEach(() => {
+  vi.mocked(usersService.getPublicUser).mockReset().mockResolvedValue(annaProfile)
+  vi.spyOn(listingsService, 'subscribeToUserListings').mockImplementation((_uid, next) => {
+    next({ listings: [], fromCache: false })
+    return () => {}
+  })
+})
+
 const renderProfile = (authOverrides = {}) =>
   renderWithProviders(<Profile />, {
     preloadedState: { auth: { ...signedIn, ...authOverrides } },
   })
+
+// The one-time notice region comes first; "Moje ogłoszenia" has its own loading region.
+const noticeRegion = () => screen.getAllByRole('status')[0]
 
 const accountData = () => screen.getByRole('region', { name: 'Dane konta' })
 
@@ -39,27 +65,75 @@ describe('Profile', () => {
     renderProfile()
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
-    expect(document.title).toBe('Moje konto – NÓW Marketplace')
+    expect(screen.getByRole('heading', { level: 1, name: 'Mój profil' })).toBeInTheDocument()
+    expect(document.title).toBe('Mój profil – NÓW Marketplace')
   })
 
-  it("shows the user's name and e-mail, marking the e-mail as private", () => {
+  it('shows the e-mail only in the private account data', () => {
     renderProfile()
 
     const data = within(accountData())
-    expect(data.getByText('Imię').nextElementSibling).toHaveTextContent('Anna')
     expect(data.getByText('E-mail').nextElementSibling).toHaveTextContent('anna@example.com')
     expect(data.getByText('Widoczny tylko dla Ciebie.')).toBeInTheDocument()
   })
 
-  it.each([
-    ['null', null],
-    ['empty', ''],
-    ['blank', '   '],
-  ])('shows a placeholder when the name is %s', (_case, displayName) => {
-    renderProfile({ user: { ...anna, displayName } })
+  it('shows the public profile read from Firestore, with a link to edit it (Issue #57)', async () => {
+    renderProfile()
 
-    expect(within(accountData()).getByText('Imię').nextElementSibling).toHaveTextContent('Nie podano imienia')
+    const card = await screen.findByRole('region', { name: 'Anna' })
+    expect(within(card).getByRole('img', { name: 'Zdjęcie profilowe: Anna' })).toHaveTextContent('A')
+    expect(card).toHaveTextContent('Kraków')
+    expect(card).toHaveTextContent('Na NÓW od grudnia 2026')
+    expect(card).toHaveTextContent('Sprzedaję rzeczy po dzieciach.')
+    expect(within(card).getByRole('link', { name: 'Edytuj profil' })).toHaveAttribute('href', '/profile/edit')
+    expect(card).not.toHaveTextContent('anna@example.com')
+  })
+
+  it('shows loading and reads nothing while the session check is running', () => {
+    renderProfile({ profileStatus: 'checking' })
+
+    expect(screen.getByRole('region', { name: PROFILE_CONTENT.card.loading })).toBeInTheDocument()
+    expect(usersService.getPublicUser).not.toHaveBeenCalled()
+  })
+
+  it('reads the profile once it was created by the repair, not before (race fix)', async () => {
+    mockEnsureUserProfile.mockResolvedValue(undefined)
+    renderProfile({ profileStatus: 'missing' })
+    expect(usersService.getPublicUser).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: C.repair.retryButton }))
+
+    expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
+    expect(usersService.getPublicUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('invites a bio when there is none', async () => {
+    vi.mocked(usersService.getPublicUser).mockResolvedValue({ ...annaProfile, bio: '', location: undefined })
+    renderProfile()
+
+    const card = await screen.findByRole('region', { name: 'Anna' })
+    expect(card).toHaveTextContent(PROFILE_CONTENT.card.noBio)
+  })
+
+  it('shows a profile error with retry, while the listings stay visible', async () => {
+    vi.mocked(usersService.getPublicUser).mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(annaProfile)
+    renderProfile()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(PROFILE_CONTENT.card.errorTitle)
+    expect(screen.getByRole('region', { name: 'Moje ogłoszenia' })).toBeInTheDocument()
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
+  })
+
+  it('lists the user\'s own listings with an empty state and "Dodaj pierwsze ogłoszenie"', async () => {
+    renderProfile()
+
+    const section = screen.getByRole('region', { name: 'Moje ogłoszenia' })
+    expect(await within(section).findByText(PROFILE_CONTENT.listings.emptyTitle)).toBeInTheDocument()
+    expect(within(section).getByRole('link', { name: 'Dodaj pierwsze ogłoszenie' })).toHaveAttribute('href', '/listing/create')
+    expect(listingsService.subscribeToUserListings).toHaveBeenCalledWith(anna.uid, expect.any(Function), expect.any(Function))
   })
 
   it('shows ProfileRepairNotice when profileStatus is error', () => {
@@ -165,17 +239,31 @@ describe('Profile', () => {
 
       // The text sits inside the live region (always on the page, see the
       // next test), so screen readers announce it when it is added.
-      const status = screen.getByRole('status')
+      const status = noticeRegion()
       expect(await within(status).findByText('Ogłoszenie zostało usunięte')).toBeInTheDocument()
       // Dropped from the history entry, so a reload or "Dalej" doesn't repeat it.
       expect(router.state.location.state).toBeNull()
+    })
+
+    it('announces "Zapisano zmiany w profilu" after EDIT PROFILE (Issue #57)', async () => {
+      const router = renderAfterDelete(profileSavedState(false))
+
+      const status = noticeRegion()
+      expect(await within(status).findByText('Zapisano zmiany w profilu.')).toBeInTheDocument()
+      expect(router.state.location.state).toBeNull()
+    })
+
+    it('warns when Firebase Auth kept the old name (D3)', async () => {
+      renderAfterDelete(profileSavedState(true))
+
+      expect(await within(noticeRegion()).findByText(PROFILE_CONTENT.notices.profileSavedSessionFailed)).toBeInTheDocument()
     })
 
     it('keeps an empty live region on a normal visit, ready for the message', () => {
       renderAfterDelete(null)
 
       expect(screen.queryByText('Ogłoszenie zostało usunięte')).not.toBeInTheDocument()
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(noticeRegion()).toBeEmptyDOMElement()
     })
   })
 })

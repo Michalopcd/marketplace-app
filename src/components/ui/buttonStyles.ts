@@ -54,3 +54,10 @@ export function buttonClassName({
     className,
   )
 }
+
+/**
+ * A compact underlined text action, e.g. under a card in "Moje ogłoszenia"
+ * (Issue #57): 44 px tall for touch, with the global keyboard focus ring.
+ */
+export const compactActionClassName =
+  'inline-flex min-h-11 items-center gap-1.5 text-[13px] font-bold text-forest underline underline-offset-4 transition-colors hover:text-forest-dark disabled:cursor-not-allowed disabled:opacity-60'

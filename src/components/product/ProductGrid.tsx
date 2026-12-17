@@ -22,14 +22,20 @@ interface ProductGridProps {
   onToggleFavorite?: (listingId: Listing['id']) => void
   /** A sidebar takes width from lg (MARKETPLACE filters): 3 columns at lg, 4 from xl. */
   withSidebar?: boolean
+  /** 3 columns from md, 4 from lg ("Moje ogłoszenia", Issue #57). */
+  threeOnTablet?: boolean
+  /** Owner actions under each card, e.g. "Edytuj" in "Moje ogłoszenia" (Issue #57). */
+  renderActions?: (listing: Listing) => ReactNode
 }
 
 /** Mobile-first, as in Figma Make: 2 columns on phones and tablets, 4 on desktop. */
 const gridBaseClassName =
   'grid grid-cols-2 gap-x-2.5 gap-y-7 md:gap-x-4 md:gap-y-9 lg:gap-x-[18px]'
 
-const gridColumns = (withSidebar: boolean) =>
-  `${gridBaseClassName} ${withSidebar ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-4'}`
+const gridColumns = (withSidebar: boolean, threeOnTablet: boolean) =>
+  `${gridBaseClassName} ${
+    withSidebar ? 'lg:grid-cols-3 xl:grid-cols-4' : threeOnTablet ? 'md:grid-cols-3 lg:grid-cols-4' : 'lg:grid-cols-4'
+  }`
 
 export function ProductGrid(props: ProductGridProps) {
   const showStale = Boolean(props.isStale) && !props.isLoading && !props.error
@@ -59,8 +65,10 @@ function ProductGridContent({
   favoriteIds,
   onToggleFavorite,
   withSidebar = false,
+  threeOnTablet = false,
+  renderActions,
 }: ProductGridProps) {
-  const gridClassName = gridColumns(withSidebar)
+  const gridClassName = gridColumns(withSidebar, threeOnTablet)
 
   if (isLoading) {
     const safeCount = Number.isFinite(skeletonCount)
@@ -100,6 +108,11 @@ function ProductGridContent({
             isFavorite={favoriteIds?.has(listing.id) ?? false}
             onToggleFavorite={onToggleFavorite}
           />
+          {renderActions && (
+            <div data-card-actions className="mt-2.5">
+              {renderActions(listing)}
+            </div>
+          )}
         </li>
       ))}
     </ul>

@@ -9,6 +9,22 @@ export interface AuthUser {
   email: string | null
   /** The name given at registration; `null` until Firebase stores it. */
   displayName: string | null
+  /**
+   * Profile photo URL kept in Firebase Auth (Issue #57), shown in the header.
+   * Left out when the account has none. The source of truth is `/users/{uid}`.
+   */
+  photoURL?: string
+}
+
+/** Session fields the profile page changes (Issue #57). `photoURL: null` removes the photo. */
+export interface SessionProfileChanges {
+  displayName?: string
+  photoURL?: string | null
+}
+
+/** Session changes saved for one account: applied only while that account is signed in. */
+export interface SessionProfileUpdate extends SessionProfileChanges {
+  uid: string
 }
 
 /**

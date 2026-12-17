@@ -310,7 +310,7 @@ describe('account routes (Issue #25)', () => {
     fireEvent.input(screen.getByLabelText('Hasło'), { target: { value: 'Secret123!' } })
     await submitForm()
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mój profil' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/profile')
   })
 
@@ -318,7 +318,7 @@ describe('account routes (Issue #25)', () => {
     restoreSession(anna)
     const router = renderAt('/profile')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mój profil' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/profile')
     expect(router.state.historyAction).toBe('POP')
   })
@@ -334,15 +334,15 @@ describe('account routes (Issue #25)', () => {
     fireEvent.input(screen.getByLabelText('Powtórz hasło'), { target: { value: 'Secret123!' } })
     await submitForm()
 
-    const data = await screen.findByRole('region', { name: 'Dane konta' })
-    expect(within(data).getByText('Imię').nextElementSibling).toHaveTextContent('Anna')
+    // The header shows the new name at once (Issue #57: the profile card reads Firestore).
+    expect(await screen.findByRole('link', { name: 'Mój profil: Anna' })).toBeInTheDocument()
   })
 
   it('logs out from /profile to the home page, never through LOGIN', async () => {
     restoreSession(anna)
     vi.mocked(logout).mockResolvedValue()
     const router = renderAt('/profile')
-    await screen.findByRole('heading', { level: 1, name: 'Moje konto' })
+    await screen.findByRole('heading', { level: 1, name: 'Mój profil' })
     const visited: string[] = []
     router.subscribe((state) => visited.push(state.location.pathname))
 
@@ -379,6 +379,20 @@ describe('create listing route (Issue #39)', () => {
     )
     expect(createRoute?.lazy).toBeDefined()
     expect(createRoute?.element).toBeUndefined()
+  })
+
+  it('loads /profile/edit on demand, outside the main bundle (Issue #57)', () => {
+    const protectedRoute = (routes[0].children ?? []).find((child) => !child.path && child.children)
+    const editRoute = protectedRoute?.children?.find((child) => child.path === 'profile/edit')
+    expect(editRoute?.lazy).toBeDefined()
+    expect(editRoute?.element).toBeUndefined()
+  })
+
+  it('sends a guest from /profile/edit to LOGIN', async () => {
+    const router = renderAt('/profile/edit')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/auth/login')
   })
 
   it('sends a guest from /listing/create to LOGIN', async () => {
