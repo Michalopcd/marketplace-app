@@ -3,7 +3,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import { login, logout, register } from '../../services/authService'
 import type { ProfileCheckResult } from '../../services/usersService'
 import { ensureUserProfile } from '../../services/usersService'
-import type { AuthUser, RegisterResult } from '../../types/auth'
+import type { AuthUser, RegisterResult, SessionProfileUpdate } from '../../types/auth'
 import { AUTH_ERROR_MESSAGES, AuthError } from '../../utils/authErrors'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated'
@@ -215,6 +215,16 @@ const authSlice = createSlice({
       })
     },
 
+    /** The profile page saved a new name or photo (Issue #57). */
+    sessionProfileUpdated(state, action: PayloadAction<SessionProfileUpdate>) {
+      // A save of another account (the session changed meanwhile) changes nothing.
+      if (state.user?.uid !== action.payload.uid) return
+      const { displayName, photoURL } = action.payload
+      if (displayName !== undefined) state.user.displayName = displayName
+      if (photoURL === null) delete state.user.photoURL
+      else if (photoURL !== undefined) state.user.photoURL = photoURL
+    },
+
     authUnavailable(state) {
       signOut(state)
       state.error = AUTH_UNAVAILABLE_MESSAGE
@@ -356,6 +366,7 @@ export const {
   authUnavailable,
   authErrorCleared,
   profileStatusChanged,
+  sessionProfileUpdated,
 } = authSlice.actions
 
 export const authReducer = authSlice.reducer

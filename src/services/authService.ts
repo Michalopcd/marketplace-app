@@ -7,7 +7,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth'
-import type { AuthUser, RegisterResult } from '../types/auth'
+import type { AuthUser, RegisterResult, SessionProfileChanges } from '../types/auth'
 import { PROFILE_UPDATE_ERROR_MESSAGE, toAuthError } from '../utils/authErrors'
 import { getFirebaseAuth } from './firebase'
 import { ensureUserProfile } from './usersService'
@@ -17,6 +17,7 @@ function toAuthUser(user: User): AuthUser {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
+    ...(user.photoURL ? { photoURL: user.photoURL } : {}),
   }
 }
 
@@ -96,6 +97,20 @@ export async function logout(): Promise<void> {
   } catch (error) {
     throw toAuthError(error, 'logout')
   }
+}
+
+/**
+ * Copies the saved profile name and photo to the signed-in Firebase user
+ * (Issue #57), so the header shows them after a reload. Throws when nobody is
+ * signed in or Firebase fails; `/users/{uid}` stays the source of truth.
+ */
+/** Copies the saved name and photo to Firebase Auth – only for the account they were saved for. */
+export async function updateSessionProfile(uid: string, changes: SessionProfileChanges): Promise<void> {
+  const user = getFirebaseAuth().currentUser
+  if (!user) throw new Error('Nikt nie jest zalogowany.')
+  // Another account signed in while the profile was saving: do not give it these data.
+  if (user.uid !== uid) throw new Error('Sesja zmieniła się podczas zapisu.')
+  await updateProfile(user, changes)
 }
 
 export function subscribeToAuthChanges(

@@ -21,13 +21,12 @@ test.describe('Registration', () => {
     // Straight to /profile, with the name already there.
     await expect(page).toHaveURL(/\/profile$/)
     await expect(loc.profileHeading(page)).toBeVisible()
-    const data = loc.profileData(page)
-    await expect(data).toContainText(uniqueUser.displayName)
-    await expect(data).toContainText(uniqueUser.email)
+    await expect(loc.profileCard(page, uniqueUser.displayName)).toBeVisible()
+    await expect(loc.profileData(page)).toContainText(uniqueUser.email)
     await expect(loc.accountButton(page)).toHaveAccessibleName(`Menu konta: ${uniqueUser.displayName}`)
 
     await page.reload()
-    await expect(loc.profileData(page)).toContainText(uniqueUser.displayName)
+    await expect(loc.profileCard(page, uniqueUser.displayName)).toBeVisible()
 
     // The public profile (Issue #41, US-4.9 scenario 8): exactly the public
     // fields, and the e-mail nowhere in it.

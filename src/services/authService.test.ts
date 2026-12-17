@@ -1,7 +1,7 @@
 import type { User, UserCredential } from 'firebase/auth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_ERROR_MESSAGES, AuthError, PROFILE_UPDATE_ERROR_MESSAGE } from '../utils/authErrors'
-import { login, logout, register, subscribeToAuthChanges } from './authService'
+import { login, logout, register, subscribeToAuthChanges, updateSessionProfile } from './authService'
 
 const fakeAuth = { name: 'fake-auth' }
 const getFirebaseAuth = vi.hoisted(() => vi.fn())
@@ -199,5 +199,50 @@ describe('subscribeToAuthChanges', () => {
     subscribeToAuthChanges(vi.fn())()
 
     expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('session profile (Issue #57)', () => {
+  it('keeps the Auth photo of a signed-in user', async () => {
+    signIn.mockResolvedValue(credentialFor(fakeUser({ displayName: 'Anna', photoURL: 'https://img/a.webp' })))
+    await expect(login('anna@example.com', 'secret123')).resolves.toEqual({
+      uid: 'uid-1',
+      email: 'anna@example.com',
+      displayName: 'Anna',
+      photoURL: 'https://img/a.webp',
+    })
+  })
+
+  it('leaves photoURL out when the account has no photo', async () => {
+    signIn.mockResolvedValue(credentialFor(fakeUser({ displayName: 'Anna' })))
+    expect(await login('anna@example.com', 'secret123')).not.toHaveProperty('photoURL')
+  })
+
+  it('saves the new name and photo on the signed-in Firebase user', async () => {
+    const current = fakeUser()
+    getFirebaseAuth.mockReturnValue({ ...fakeAuth, currentUser: current })
+    updateProfile.mockResolvedValue()
+
+    await updateSessionProfile('uid-1', { displayName: 'Ola', photoURL: null })
+
+    expect(updateProfile).toHaveBeenCalledWith(current, { displayName: 'Ola', photoURL: null })
+  })
+
+  it('fails when nobody is signed in', async () => {
+    getFirebaseAuth.mockReturnValue({ ...fakeAuth, currentUser: null })
+    await expect(updateSessionProfile('uid-1', { displayName: 'Ola' })).rejects.toThrow()
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('does not touch another account that signed in meanwhile (code review #57)', async () => {
+    getFirebaseAuth.mockReturnValue({ ...fakeAuth, currentUser: fakeUser({ uid: 'uid-2' }) })
+    await expect(updateSessionProfile('uid-1', { displayName: 'Ola' })).rejects.toThrow()
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('passes Firebase errors to the caller', async () => {
+    getFirebaseAuth.mockReturnValue({ ...fakeAuth, currentUser: fakeUser() })
+    updateProfile.mockRejectedValue(firebaseError('auth/network-request-failed'))
+    await expect(updateSessionProfile('uid-1', { displayName: 'Ola' })).rejects.toThrow()
   })
 })

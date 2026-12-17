@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Makiety – Profil i edycja profilu (Issue #57) – NÓW Marketplace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700&family=DM+Serif+Display&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* NÓW tokens – copied from src/styles/globals.css */
+  :root {
+    --ink:#18251d; --forest:#1f4b35; --forest-dark:#153a28; --moss:#5d755f; --leaf:#7c9b78;
+    --cream:#f8f7f2; --mint:#eff4ec; --sage:#dfe8d9; --surface:#eeeee9; --skeleton:#eceee9; --skeleton-hi:#f7f8f5;
+    --line:#dfe2da; --field:#7d877f; --muted:#667169; --danger:#a44235; --focus:#5f8068; --sun:#f6cf63;
+    --soft:0 2px 12px rgb(20 33 24 / 8%);
+    --sans:"Manrope",ui-sans-serif,system-ui,sans-serif; --display:"DM Serif Display",Georgia,serif; --logo:"Bodoni Moda",Georgia,serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:var(--sans); color:var(--ink); background:#e7e9e3; -webkit-font-smoothing:antialiased; }
+  button, input, textarea { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+
+  /* ── Mockup toolbar (not part of the design) ───────────────── */
+  .toolbar { position:sticky; top:0; z-index:10; background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; flex-wrap:wrap; gap:14px 28px; align-items:center; }
+  .toolbar h1 { font-size:14px; margin:0 12px 0 0; }
+  .group { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .group span { font-size:12px; font-weight:700; color:var(--muted); margin-right:4px; text-transform:uppercase; letter-spacing:.06em; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--forest); color:#fff; border-color:var(--forest); }
+  .note { font-size:12px; color:var(--muted); padding:10px 20px 0; max-width:1440px; margin:auto; }
+  .stage { padding:20px; display:flex; justify-content:center; }
+  .frame { background:#fff; box-shadow:0 10px 30px rgb(15 32 21 / 18%); container-type:inline-size; overflow:hidden; max-width:none; flex-shrink:0; }
+
+  /* ── App chrome ─────────────────────────────────────────────── */
+  .header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); background:#fff; min-height:61px; }
+  .header .logo { justify-self:center; }
+  .header .account { justify-self:end; }
+  .burger-btn { justify-self:start; width:44px; height:44px; display:grid; place-items:center; margin-left:-10px; }
+  .account-name { display:none; }
+  .account-avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#c9b79a,#8a6f55 55%,#3f3226); box-shadow:0 0 0 1px var(--line); }
+  .logo { font-family:var(--logo); font-weight:700; font-size:22px; letter-spacing:.02em; }
+  .nav { display:none; gap:26px; font-size:14px; font-weight:600; }
+  .nav a { color:var(--ink); text-decoration:none; }
+  .account { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; color:var(--ink); text-decoration:none; min-height:44px; }
+  .burger { width:22px; height:14px; border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); position:relative; }
+  .burger::after { content:""; position:absolute; left:0; right:0; top:4px; border-top:2px solid var(--ink); }
+  .page { background:var(--cream); padding:28px 20px 48px; }
+  .wrap { max-width:1200px; margin:0 auto; }
+  .eyebrow { font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--moss); }
+  .h1 { font-family:var(--display); font-size:34px; line-height:1.05; letter-spacing:-.02em; margin:12px 0 0; font-weight:400; }
+  .lead { color:var(--muted); font-size:14px; margin:10px 0 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:999px; padding:11px 20px; font-size:14px; font-weight:700; border:1px solid transparent; cursor:pointer; text-decoration:none; white-space:nowrap; }
+  .btn-primary { background:var(--forest); color:#fff; }
+  .btn-secondary { background:#fff; color:var(--ink); border-color:var(--line); }
+  .btn-ghost { background:transparent; color:var(--danger); padding-inline:4px; }
+  .btn[disabled] { opacity:.6; cursor:not-allowed; }
+  .notice { display:flex; gap:10px; align-items:center; border:1px solid var(--line); background:#fff; border-radius:12px; padding:13px 16px; font-size:14px; font-weight:600; margin-top:20px; }
+  .notice.warn { border-color:#e8d39a; background:#fdf8e8; font-weight:500; }
+  .notice.error { border-color:#e2c3bd; background:#fbf1ef; color:var(--danger); font-weight:500; }
+  .check { width:20px; height:20px; border-radius:50%; background:var(--forest); color:#fff; display:grid; place-items:center; font-size:12px; flex-shrink:0; }
+
+  /* ── Profile header ─────────────────────────────────────────── */
+  .profile { margin-top:22px; display:grid; gap:16px; }
+  .p-top { display:flex; gap:16px; align-items:center; }
+  .avatar { width:72px; height:72px; border-radius:50%; flex-shrink:0; background:var(--sage); color:var(--forest); display:grid; place-items:center; font-family:var(--display); font-size:28px; overflow:hidden; border:3px solid #fff; box-shadow:0 0 0 1px var(--line); }
+  .avatar.photo { background:linear-gradient(135deg,#c9b79a,#8a6f55 55%,#3f3226); color:transparent; }
+  .p-name { font-family:var(--display); font-size:28px; line-height:1.1; margin:0; font-weight:400; }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 14px; color:var(--muted); font-size:13px; margin-top:6px; }
+  .bio { font-size:15px; line-height:1.6; margin:0; max-width:62ch; }
+  .bio.empty { color:var(--muted); font-style:italic; }
+  .p-actions .btn { width:100%; }
+
+  /* ── My listings ────────────────────────────────────────────── */
+  .section { margin-top:28px; }
+  .s-head { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:space-between; }
+  .h2 { font-size:20px; font-weight:700; margin:0; }
+  .tabs { display:inline-flex; background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px; margin-top:14px; }
+  .tab { border:0; background:transparent; border-radius:999px; padding:8px 16px; font-size:14px; font-weight:700; color:var(--muted); cursor:pointer; }
+  .tab[aria-selected="true"] { background:var(--forest); color:#fff; }
+  .count { font-weight:600; opacity:.8; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 14px; margin-top:20px; }
+  .item .img { aspect-ratio:4/5; background:var(--surface); position:relative; overflow:hidden; }
+  .item .img.c1 { background:linear-gradient(160deg,#d9d2c3,#a69479); }
+  .item .img.c2 { background:linear-gradient(160deg,#cfd9cd,#7c9b78); }
+  .item .img.c3 { background:linear-gradient(160deg,#e4dccd,#b59f7f); }
+  .item .img.c4 { background:linear-gradient(160deg,#d3d6dd,#8d93a0); }
+  .item .img.sold { filter:grayscale(.7); opacity:.75; }
+  .badge { position:absolute; top:10px; left:10px; background:#fff; border-radius:999px; font-size:12px; font-weight:700; padding:4px 10px; }
+  .item h3 { font-size:14px; font-weight:600; margin:10px 0 2px; line-height:1.35; }
+  .item .price { font-weight:700; font-size:15px; }
+  .item .cat { font-size:12px; color:var(--muted); margin-top:2px; }
+  .item-actions { display:flex; gap:14px; margin-top:8px; font-size:13px; font-weight:700; }
+  .item-actions a { color:var(--forest); text-decoration:underline; text-underline-offset:3px; }
+  .more { display:flex; justify-content:center; margin-top:26px; }
+
+  .empty-state { text-align:center; padding:40px 20px; border:1px dashed var(--line); border-radius:16px; background:#fff; margin-top:20px; }
+  .empty-state .ico { width:52px; height:52px; border-radius:50%; background:var(--mint); margin:0 auto 14px; display:grid; place-items:center; color:var(--forest); font-size:22px; }
+  .empty-state h3 { font-family:var(--display); font-weight:400; font-size:24px; margin:0; }
+  .empty-state p { color:var(--muted); font-size:14px; margin:8px auto 18px; max-width:42ch; }
+  .error-box { border:1px solid #e2c3bd; background:#fbf1ef; border-radius:16px; padding:22px; margin-top:20px; }
+  .error-box strong { color:var(--danger); display:block; }
+  .error-box p { font-size:14px; margin:6px 0 14px; }
+
+  .sk { background:linear-gradient(90deg,var(--skeleton) 25%,var(--skeleton-hi) 50%,var(--skeleton) 75%); background-size:200% 100%; animation:sh 1.25s linear infinite; border-radius:8px; }
+  @keyframes sh { from{background-position:200% 0} to{background-position:-200% 0} }
+
+  .dl { display:grid; margin:14px 0 0; font-size:15px; }
+  .dl dt { border-top:1px solid var(--line); padding-top:14px; font-size:13px; font-weight:700; color:var(--muted); }
+  .dl dd { margin:4px 0 0; padding-bottom:14px; font-weight:600; overflow-wrap:anywhere; }
+  .dl small { display:block; font-weight:400; font-size:13px; color:var(--muted); margin-top:4px; }
+
+  /* ── Edit profile ───────────────────────────────────────────── */
+  .back { font-size:14px; font-weight:700; color:var(--forest); text-decoration:none; display:inline-flex; gap:6px; }
+  .form { margin-top:22px; display:grid; gap:16px; }
+  .av-field { display:flex; gap:18px; align-items:center; }
+  .av-field .avatar { width:88px; height:88px; font-size:34px; }
+  .av-buttons { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .hint { font-size:13px; color:var(--muted); margin:8px 0 0; line-height:1.5; }
+  .pending { display:inline-flex; gap:6px; align-items:center; font-size:12px; font-weight:700; color:var(--moss); background:var(--mint); border-radius:999px; padding:3px 10px; margin-top:10px; }
+  label.lbl { display:block; font-size:14px; font-weight:700; margin-bottom:8px; }
+  label.lbl .opt { font-weight:500; color:var(--muted); }
+  .input, .textarea { width:100%; border:1px solid var(--field); border-radius:12px; padding:12px 14px; background:#fff; font-size:15px; }
+  .textarea { min-height:132px; resize:vertical; line-height:1.55; }
+  .invalid { border-color:var(--danger); border-width:2px; }
+  .field-error { color:var(--danger); font-size:13px; font-weight:600; margin-top:6px; display:flex; gap:6px; }
+  .counter { text-align:right; font-size:12px; color:var(--muted); margin-top:6px; }
+  .counter.over { color:var(--danger); font-weight:700; }
+  .form-actions { display:flex; flex-direction:column-reverse; gap:10px; }
+  .form-actions .btn { width:100%; }
+  .spinner { width:14px; height:14px; border-radius:50%; border:2px solid rgb(255 255 255 / 40%); border-top-color:#fff; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  .error-summary { border:1px solid #e2c3bd; background:#fbf1ef; border-radius:12px; padding:14px 16px; font-size:14px; color:var(--danger); }
+  .error-summary ul { margin:6px 0 0; padding-left:18px; }
+
+  /* ── Tablet ≥ 768 ───────────────────────────────────────────── */
+  @container (min-width:768px) {
+    .header { display:flex; gap:40px; padding:18px 32px; min-height:80px; }
+    .header .account { margin-left:auto; }
+    .burger-btn { display:none; }
+    .nav { display:flex; }
+    .account-name { display:inline; }
+    .account-avatar { width:30px; height:30px; }
+    .page { padding:48px 32px 64px; }
+    .h1 { font-size:42px; }
+    .card { padding:28px; }
+    .profile { grid-template-columns:1fr auto; align-items:start; }
+    .p-actions .btn { width:auto; }
+    .avatar { width:96px; height:96px; font-size:38px; }
+    .p-name { font-size:34px; }
+    .grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:28px 18px; }
+    .dl { grid-template-columns:160px minmax(0,1fr); }
+    .dl dd { border-top:1px solid var(--line); padding:14px 0; margin:0; }
+    .dl dt { padding:14px 0; }
+    .form-actions { flex-direction:row; justify-content:flex-end; }
+    .form-actions .btn { width:auto; }
+  }
+  /* ── Desktop ≥ 1200 ─────────────────────────────────────────── */
+  @container (min-width:1200px) {
+    .header { padding:20px 56px; }
+    .page { padding:72px 56px 80px; }
+    .h1 { font-size:48px; }
+    .grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .edit-layout { display:grid; grid-template-columns:320px minmax(0,1fr); gap:24px; align-items:start; }
+    .edit-layout .av-field { flex-direction:column; text-align:center; }
+    .edit-layout .av-buttons { justify-content:center; }
+    .edit-layout .av-field .avatar { width:140px; height:140px; font-size:52px; }
+    .narrow { max-width:1040px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar" role="toolbar" aria-label="Opcje makiety">
+  <h1>Makiety #57 – NÓW</h1>
+  <div class="group" data-group="view"><span>Widok</span>
+    <button class="chip" data-value="profile" aria-pressed="true">Profil</button>
+    <button class="chip" data-value="edit" aria-pressed="false">Edycja profilu</button>
+  </div>
+  <div class="group" data-group="state"><span>Stan</span></div>
+  <div class="group" data-group="width"><span>Szerokość</span>
+    <button class="chip" data-value="375" aria-pressed="true">375</button>
+    <button class="chip" data-value="768" aria-pressed="false">768</button>
+    <button class="chip" data-value="1440" aria-pressed="false">1440</button>
+  </div>
+</div>
+<p class="note">Makieta poglądowa (bez Reacta). Kolory i fonty z <code>src/styles/globals.css</code>. Zdjęcia zastąpione gradientami. Pasek u góry służy tylko do przełączania wariantów.</p>
+
+<div class="stage"><div class="frame" id="frame"></div></div>
+
+<script>
+const STATES = {
+  profile: [
+    ['data', 'Dane'], ['saved', 'Po zapisie'], ['noBio', 'Bez awatara i opisu'], ['sold', 'Zakładka Sprzedane'],
+    ['loading', 'Ładowanie'], ['empty', 'Pusta lista'], ['error', 'Błąd ogłoszeń'], ['profileError', 'Błąd profilu'], ['repair', 'Naprawa profilu'],
+  ],
+  edit: [
+    ['default', 'Formularz'], ['preview', 'Nowe zdjęcie (podgląd)'], ['invalid', 'Błędy walidacji'],
+    ['saving', 'Zapis w toku'], ['avatarFailed', 'Zdjęcie nie zapisane'], ['authFailed', 'Imię w sesji nie zmienione'], ['saveError', 'Błąd zapisu'],
+  ],
+}
+const opts = { view: 'profile', state: 'data', width: '375' }
+
+const LISTINGS = [
+  { t: 'Wełniany sweter oversize', p: '89 zł', c: 'Moda · Kobiety · M', k: 'c1' },
+  { t: 'Lampa biurkowa z mosiądzu', p: '120 zł', c: 'Dom · Bardzo dobry', k: 'c3' },
+  { t: 'Rower miejski 28″', p: '650 zł', c: 'Sport · Dobry', k: 'c2' },
+  { t: 'Słuchawki bezprzewodowe', p: '210 zł', c: 'Elektronika · Jak nowy', k: 'c4' },
+  { t: 'Kurtka przeciwdeszczowa', p: '140 zł', c: 'Moda · Mężczyźni · L', k: 'c2' },
+]
+const SOLD = [{ t: 'Fotel bujany z rattanu', p: '300 zł', c: 'Dom · Dobry', k: 'c3' }]
+
+const header = () => `
+  <header class="header">
+    <button class="burger-btn" type="button" aria-label="Otwórz menu" style="border:0;background:none"><span class="burger" aria-hidden="true"></span></button>
+    <span class="logo">NÓW</span>
+    <nav class="nav" aria-label="Główna"><a href="#">Strona główna</a><a href="#">Marketplace</a><a href="#">Ulubione</a><a href="#">Dodaj ogłoszenie</a></nav>
+    <!-- < 768 px: only the 36×36 photo, a link to the profile named for screen readers. -->
+    <a class="account" href="#" data-go="profile" aria-label="Mój profil: Anna"><span class="account-avatar" aria-hidden="true"></span><span class="account-name" aria-hidden="true">Anna</span></a>
+  </header>`
+
+function card(l, sold) {
+  return `<article class="item">
+    <div class="img ${l.k} ${sold ? 'sold' : ''}">${sold ? '<span class="badge">Sprzedane</span>' : ''}</div>
+    <h3>${l.t}</h3><div class="price">${l.p}</div><div class="cat">${l.c}</div>
+    <div class="item-actions"><a href="#">Edytuj</a>${sold ? '<a href="#">Przywróć do sprzedaży</a>' : '<a href="#">Oznacz jako sprzedane</a>'}</div>
+  </article>`
+}
+
+function profileHeader(s) {
+  if (s === 'profileError') return `
+    <div class="error-box" role="alert"><strong>Nie udało się wczytać profilu.</strong>
+      <p>Sprawdź połączenie i spróbuj ponownie. Twoje ogłoszenia są widoczne poniżej.</p>
+      <button class="btn btn-secondary">Spróbuj ponownie</button></div>`
+  if (s === 'loading') return `
+    <section class="card profile" aria-busy="true" aria-label="Wczytywanie profilu">
+      <div><div class="p-top"><div class="avatar sk" style="box-shadow:none"></div>
+        <div style="flex:1"><div class="sk" style="height:28px;width:60%"></div><div class="sk" style="height:14px;width:40%;margin-top:10px"></div></div></div>
+        <div class="sk" style="height:14px;width:90%;margin-top:18px"></div><div class="sk" style="height:14px;width:70%;margin-top:8px"></div></div></section>`
+  const noBio = s === 'noBio'
+  return `
+    <section class="card profile" aria-labelledby="pname">
+      <div>
+        <div class="p-top">
+          <div class="avatar ${noBio ? '' : 'photo'}" ${noBio ? 'aria-hidden="true"' : 'role="img" aria-label="Zdjęcie profilowe: Anna Nowak"'}>A</div>
+          <div><h2 class="p-name" id="pname">Anna Nowak</h2>
+            <div class="meta">${noBio ? '' : '<span>📍 Kraków</span>'}<span>Na NÓW od grudnia 2026</span></div></div>
+        </div>
+        <p class="bio ${noBio ? 'empty' : ''}" style="margin-top:16px">${noBio ? 'Nie dodano jeszcze opisu. Kupujący chętniej piszą do osób, które coś o sobie napisały.' : 'Oddaję drugie życie rzeczom, które już mi nie służą. Lubię rower, dobrą kawę i rzeczy z historią. Odpowiadam zwykle tego samego dnia.'}</p>
+      </div>
+      <div class="p-actions"><a class="btn btn-primary" href="#" data-go="edit">Edytuj profil</a></div>
+    </section>`
+}
+
+function listings(s) {
+  const tabs = (active) => `
+    <div class="tabs" role="tablist" aria-label="Moje ogłoszenia">
+      <button class="tab" role="tab" aria-selected="${active === 'a'}">Aktywne <span class="count">(${s === 'empty' ? 0 : 5})</span></button>
+      <button class="tab" role="tab" aria-selected="${active === 's'}">Sprzedane <span class="count">(${s === 'empty' ? 0 : 1})</span></button>
+    </div>`
+  const head = `<div class="s-head"><div><h2 class="h2">Moje ogłoszenia</h2>${s === 'loading' || s === 'error' ? '' : tabs(s === 'sold' ? 's' : 'a')}</div>
+    <a class="btn btn-secondary" href="#">+ Dodaj ogłoszenie</a></div>`
+  let body
+  if (s === 'loading') body = `<div class="grid" aria-busy="true">${Array.from({ length: 4 }, () => `<div><div class="sk" style="aspect-ratio:4/5;border-radius:0"></div><div class="sk" style="height:14px;width:80%;margin-top:12px"></div><div class="sk" style="height:14px;width:40%;margin-top:8px"></div></div>`).join('')}</div>`
+  else if (s === 'empty') body = `<div class="empty-state"><div class="ico" aria-hidden="true">＋</div><h3>Nie masz jeszcze ogłoszeń</h3>
+      <p>Dodaj pierwszą rzecz, której już nie potrzebujesz. Zajmie to kilka minut.</p><a class="btn btn-primary" href="#">Dodaj pierwsze ogłoszenie</a></div>`
+  else if (s === 'error') body = `<div class="error-box" role="alert"><strong>Nie udało się wczytać Twoich ogłoszeń.</strong>
+      <p>Sprawdź połączenie z internetem. Spróbujemy ponownie po kliknięciu przycisku.</p><button class="btn btn-secondary">Spróbuj ponownie</button></div>`
+  else if (s === 'sold') body = `<div class="grid">${SOLD.map((l) => card(l, true)).join('')}</div>`
+  else body = `<div class="grid">${LISTINGS.slice(0, 4).map((l) => card(l)).join('')}</div>
+      <div class="more"><button class="btn btn-secondary">Pokaż więcej (1)</button></div>`
+  return `<section class="section" aria-labelledby="mine">${head.replace('class="h2"', 'class="h2" id="mine"')}${body}</section>`
+}
+
+function account() {
+  return `<section class="card section" aria-labelledby="acc"><h2 class="h2" id="acc" style="font-size:17px">Dane konta</h2>
+    <dl class="dl"><dt>E-mail</dt><dd>anna.nowak@example.test<small>Widoczny tylko dla Ciebie.</small></dd></dl></section>`
+}
+
+function profilePage(s) {
+  const notice = s === 'saved' ? `<div role="status"><p class="notice"><span class="check">✓</span>Zapisano zmiany w profilu.</p></div>` : '<div role="status"></div>'
+  const repair = s === 'repair' ? `<div class="notice warn" role="alert"><div><strong>Profil sprzedającego</strong><br>Twój profil sprzedającego nie został jeszcze utworzony. <a href="#" style="color:var(--forest);font-weight:700">Spróbuj ponownie</a></div></div>` : ''
+  return `${header()}<main class="page"><div class="wrap">
+    <p class="eyebrow">Twoje konto</p><h1 class="h1">Mój profil</h1>
+    <p class="lead">Tak widzą Cię kupujący. Tutaj zarządzasz też swoimi ogłoszeniami.</p>
+    ${notice}${repair}${profileHeader(s)}${listings(s === 'profileError' || s === 'saved' || s === 'noBio' || s === 'repair' ? 'data' : s)}${account()}
+  </div></main>`
+}
+
+function editPage(s) {
+  const invalid = s === 'invalid'
+  const saving = s === 'saving'
+  const preview = s === 'preview' || saving
+  const banner = {
+    invalid: `<div class="error-summary" role="alert" tabindex="-1"><strong>Popraw 2 pola, aby zapisać zmiany:</strong><ul><li><a href="#name" style="color:inherit">Imię musi mieć od 2 do 50 znaków.</a></li><li><a href="#bio" style="color:inherit">Opis może mieć najwyżej 500 znaków.</a></li></ul></div>`,
+    avatarFailed: `<div class="notice error" role="alert" style="margin:0">Zapisaliśmy imię, lokalizację i opis, ale nie udało się zapisać zdjęcia. Twoje poprzednie zdjęcie zostało bez zmian. Spróbuj ponownie.</div>`,
+    authFailed: `<div class="notice warn" role="status" style="margin:0">Zapisaliśmy profil. Nowe imię pojawi się w menu konta po ponownym zalogowaniu albo po kolejnym zapisie.</div>`,
+    saveError: `<div class="notice error" role="alert" style="margin:0">Nie udało się zapisać zmian. Sprawdź połączenie i spróbuj ponownie – Twoje zmiany są nadal w formularzu.</div>`,
+  }[s] ?? ''
+  return `${header()}<main class="page"><div class="wrap narrow">
+    <a class="back" href="#" data-go="profile">← Wróć do profilu</a>
+    <h1 class="h1">Edytuj profil</h1>
+    <p class="lead">Imię, zdjęcie, lokalizacja i opis są widoczne dla kupujących. Adres e-mail nie jest pokazywany.</p>
+    <form class="form" novalidate onsubmit="return false">
+      ${banner}
+      <div class="edit-layout" style="display:grid;gap:16px">
+        <fieldset class="card" style="margin:0" ${saving ? 'disabled' : ''}>
+          <legend class="lbl" style="float:left;width:100%;margin-bottom:14px">Zdjęcie profilowe</legend>
+          <div class="av-field" style="clear:both">
+            <div class="avatar ${s === 'default' || invalid ? 'photo' : preview ? 'photo' : 'photo'}" style="${preview ? 'background:linear-gradient(135deg,#a9c3b0,#477052 60%,#1f4b35)' : ''}" role="img" aria-label="${preview ? 'Podgląd nowego zdjęcia' : 'Obecne zdjęcie profilowe'}"></div>
+            <div>
+              <div class="av-buttons">
+                <button class="btn btn-secondary" type="button">${preview ? 'Wybierz inne' : 'Zmień zdjęcie'}</button>
+                <button class="btn btn-ghost" type="button">${preview ? 'Anuluj zmianę' : 'Usuń zdjęcie'}</button>
+              </div>
+              ${preview ? '<span class="pending">● Nowe zdjęcie – zapisze się po kliknięciu „Zapisz”</span>' : ''}
+              <p class="hint">JPG, PNG lub WebP, do 5 MB. Zmniejszymy je do 400 px i usuniemy dane lokalizacji ze zdjęcia.</p>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset class="card" style="margin:0;display:grid;gap:20px" ${saving ? 'disabled' : ''}>
+          <div><label class="lbl" for="name">Imię</label>
+            <input class="input ${invalid ? 'invalid' : ''}" id="name" value="${invalid ? 'A' : 'Anna Nowak'}" ${invalid ? 'aria-invalid="true" aria-describedby="name-err"' : ''} autocomplete="given-name" />
+            ${invalid ? '<p class="field-error" id="name-err">⚠ Imię musi mieć od 2 do 50 znaków.</p>' : ''}</div>
+          <div><label class="lbl" for="loc">Lokalizacja <span class="opt">(opcjonalnie)</span></label>
+            <input class="input" id="loc" value="Kraków" autocomplete="address-level2" />
+            <p class="hint">Np. miasto lub dzielnica. Zostaw puste, aby ukryć.</p></div>
+          <div><label class="lbl" for="bio">O mnie <span class="opt">(opcjonalnie)</span></label>
+            <textarea class="textarea ${invalid ? 'invalid' : ''}" id="bio" aria-describedby="bio-count${invalid ? ' bio-err' : ''}">Oddaję drugie życie rzeczom, które już mi nie służą. Lubię rower, dobrą kawę i rzeczy z historią. Odpowiadam zwykle tego samego dnia.</textarea>
+            <div class="counter ${invalid ? 'over' : ''}" id="bio-count" aria-live="polite">${invalid ? '512 / 500' : '132 / 500'}</div>
+            ${invalid ? '<p class="field-error" id="bio-err">⚠ Opis może mieć najwyżej 500 znaków.</p>' : ''}</div>
+        </fieldset>
+      </div>
+      <div class="form-actions">
+        <a class="btn btn-secondary" href="#" data-go="profile" ${saving ? 'aria-disabled="true" style="opacity:.6"' : ''}>Anuluj</a>
+        <button class="btn btn-primary" type="submit" ${saving ? 'disabled aria-busy="true"' : ''}>${saving ? '<span class="spinner" aria-hidden="true"></span>Zapisywanie…' : 'Zapisz zmiany'}</button>
+      </div>
+    </form>
+  </div></main>`
+}
+
+function render() {
+  const frame = document.getElementById('frame')
+  frame.style.width = opts.width + 'px'
+  frame.innerHTML = opts.view === 'profile' ? profilePage(opts.state) : editPage(opts.state)
+  frame.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); set('view', a.dataset.go) }))
+  const stateGroup = document.querySelector('[data-group="state"]')
+  stateGroup.innerHTML = '<span>Stan</span>' + STATES[opts.view].map(([v, l]) => `<button class="chip" data-value="${v}" aria-pressed="${v === opts.state}">${l}</button>`).join('')
+  document.querySelectorAll('.toolbar .group').forEach((g) => g.querySelectorAll('.chip').forEach((c) => {
+    c.setAttribute('aria-pressed', String(opts[g.dataset.group] === c.dataset.value))
+    c.onclick = () => set(g.dataset.group, c.dataset.value)
+  }))
+}
+function set(key, value) {
+  opts[key] = value
+  if (key === 'view') opts.state = STATES[value][0][0]
+  // Keeps the variant in the address (a link to it); some previews forbid it.
+  try { history.replaceState(null, '', '#' + new URLSearchParams(opts)) } catch { /* ignore */ }
+  render()
+}
+const fromHash = new URLSearchParams(location.hash.slice(1))
+for (const k of ['view', 'state', 'width']) if (fromHash.get(k)) opts[k] = fromHash.get(k)
+render()
+</script>
+</body>
+</html>

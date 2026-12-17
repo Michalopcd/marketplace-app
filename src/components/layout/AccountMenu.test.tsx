@@ -192,3 +192,38 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+describe('AccountMenu – profile photo (Issue #57)', () => {
+  const withPhoto: AuthState = { ...signedIn, user: { ...anna, photoURL: 'https://img/anna.webp' } }
+  const profileLink = () => screen.getByRole('link', { name: 'Mój profil: Anna' })
+
+  it('below 768 px is a 36×36 photo linking straight to the profile, without the name', () => {
+    renderMenu({ auth: withPhoto })
+
+    const link = profileLink()
+    expect(link).toHaveAttribute('href', PATHS.profile)
+    expect(link).toHaveClass('md:hidden')
+    expect(link.querySelector('img')).toHaveAttribute('src', 'https://img/anna.webp')
+    expect(link.querySelector('.size-9')).not.toBeNull()
+    expect(link).not.toHaveTextContent('Anna')
+  })
+
+  it('shows the initial when the account has no photo', () => {
+    renderMenu()
+    expect(profileLink()).toHaveTextContent('A')
+    expect(profileLink().querySelector('img')).toBeNull()
+  })
+
+  it('keeps the menu button with the photo and the name from 768 px', () => {
+    renderMenu({ auth: withPhoto })
+    const button = trigger()
+    expect(button.parentElement).toHaveClass('max-md:hidden')
+    expect(button.querySelector('img')).toHaveAttribute('src', 'https://img/anna.webp')
+    expect(button).toHaveTextContent('Anna')
+  })
+
+  it('names the photo link just "Mój profil" when no name was saved', () => {
+    renderMenu({ auth: { ...signedIn, user: { ...anna, displayName: null } } })
+    expect(screen.getByRole('link', { name: 'Mój profil' })).toBeInTheDocument()
+  })
+})

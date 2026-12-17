@@ -105,10 +105,22 @@ export const loc = {
     page.getByRole('button', { name: 'Wyloguj się' }),
 
   profileHeading: (page: Page) =>
-    page.getByRole('heading', { name: 'Moje konto', level: 1 }),
+    page.getByRole('heading', { name: 'Mój profil', level: 1 }),
 
+  /** The private account data on PROFILE (the e-mail). */
   profileData: (page: Page) =>
     page.getByRole('region', { name: 'Dane konta' }),
+
+  /** The public profile card on PROFILE, named by the user's name (Issue #57). */
+  profileCard: (page: Page, name: string) =>
+    page.getByRole('main').getByRole('region', { name }),
+
+  /** Below 768 px the header shows only the photo, a link to the profile (Issue #57). */
+  profilePhotoLink: (page: Page) =>
+    page.getByRole('banner').getByRole('link', { name: /^Mój profil:/ }),
+
+  myListings: (page: Page) =>
+    page.getByRole('region', { name: 'Moje ogłoszenia' }),
 
   homeHeading: (page: Page) =>
     page.getByRole('heading', { name: /Daj rzeczom/, level: 1 }),

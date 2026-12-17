@@ -13,6 +13,10 @@ export const ACCOUNT_CONTENT = {
   menu: {
     /** Read before the visible name, e.g. "Menu konta: Anna". */
     buttonPrefix: 'Menu konta:',
+    /** The header photo on phones (Issue #57), e.g. "Mój profil: Anna". */
+    photoLinkPrefix: 'Mój profil:',
+    /** The same link when the account has no name yet. */
+    photoLinkNoName: 'Mój profil',
     profileLink: 'Moje konto',
     logout: 'Wyloguj się',
     loggingOut: 'Wylogowywanie…',
