@@ -74,6 +74,20 @@ Nie należy wybierać dodatkowych technologii bez wcześniejszego przeanalizowan
 - Dodawanie zdjęcia profilowego
 - Wyświetlanie własnych ogłoszeń
 
+**Dane profilu i ich limity (Issue #56)** – takie same w formularzu (Zod, `src/utils/profileSchema.ts`) i w Firestore Security Rules:
+
+| Pole | Zasada |
+|---|---|
+| Imię | wymagane, 2–50 znaków po przycięciu spacji |
+| Biografia | opcjonalna, najwyżej 500 znaków |
+| Lokalizacja | opcjonalna, najwyżej 60 znaków; puste pole usuwa lokalizację z profilu |
+| Zdjęcie profilowe (awatar) | WebP lub JPEG, najwyżej 400 px (miniatura z `imageService`, bez metadanych EXIF), plik poniżej 1 MB, bez przycinania do kwadratu |
+
+- Profil w `/users/{uid}` jest publiczny i nie zawiera adresu e-mail; dane innych osób przechodzą przez `toPublicUser()`.
+- Profil i awatar zmienia wyłącznie jego właściciel; data utworzenia konta jest niezmienna.
+- Awatar jest zapisywany w Storage jako `users/{uid}/avatar/{id}.webp|jpg`. Każda zmiana tworzy nowy plik, a poprzedni jest usuwany po zapisaniu profilu.
+- `avatarUrl` w profilu może wskazywać tylko na plik we własnym folderze awatara, w skonfigurowanym Storage (na razie emulatory: testowy 9199 i `dev:local` 9198). Adres prawdziwego Firebase Storage zostanie dodany do reguł przy konfiguracji chmury po Sprincie 5.
+
 ### 4.3 Ogłoszenia
 
 Użytkownik może:

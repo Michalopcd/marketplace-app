@@ -8,12 +8,19 @@ const mockGetDoc = vi.fn<any>()
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockDoc = vi.fn<any>().mockReturnValue({ id: 'mock-ref', path: 'users/mock-ref' })
 const mockServerTimestamp = vi.fn(() => ({ _sentinel: 'serverTimestamp' }))
+const mockUpdateDoc = vi.fn<(ref: unknown, data: Record<string, unknown>) => Promise<void>>()
+const mockDeleteField = vi.fn(() => ({ _sentinel: 'deleteField' }))
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockGetDocFromServer = vi.fn<any>()
 
 vi.mock('firebase/firestore', () => ({
   doc: mockDoc,
   getDoc: mockGetDoc,
   runTransaction: mockRunTransaction,
   serverTimestamp: mockServerTimestamp,
+  updateDoc: mockUpdateDoc,
+  deleteField: mockDeleteField,
+  getDocFromServer: mockGetDocFromServer,
 }))
 
 const mockIsFirestoreAvailable = vi.fn(() => true)
@@ -264,6 +271,144 @@ describe('usersService', () => {
       const result = await getPublicUser(user.id)
       expect(result).not.toBeNull()
       expect(result!.name).toBe(user.name)
+    })
+  })
+
+  describe('getPublicUser – avatarUrl type (Issue #56)', () => {
+    it('ignores an avatarUrl that is not a string', async () => {
+      mockIsFirestoreAvailable.mockReturnValue(true)
+      const { getPublicUser } = await import('./usersService')
+      const ts = { toDate: () => new Date('2026-01-01T00:00:00.000Z') }
+      mockGetDoc.mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({ name: 'Ola', avatarUrl: 42, bio: '', createdAt: ts, updatedAt: ts }),
+      })
+      expect((await getPublicUser('firestore-user'))?.avatarUrl).toBeNull()
+    })
+  })
+
+  describe('updateProfile (Issue #56)', () => {
+    it('writes the trimmed name, bio and location with a fresh updatedAt', async () => {
+      const { updateProfile } = await import('./usersService')
+      mockUpdateDoc.mockResolvedValueOnce()
+
+      await updateProfile('u1', { name: '  Ola ', bio: ' Rowery ', location: ' Kraków ' })
+
+      expect(mockDoc).toHaveBeenCalledWith(expect.anything(), 'users', 'u1')
+      expect(mockUpdateDoc).toHaveBeenCalledWith(expect.anything(), {
+        name: 'Ola',
+        bio: 'Rowery',
+        location: 'Kraków',
+        updatedAt: { _sentinel: 'serverTimestamp' },
+      })
+    })
+
+    it.each([['an empty', ''], ['a blank', '   ']])('removes the location field when it is %s string', async (_label, location) => {
+      const { updateProfile } = await import('./usersService')
+      mockUpdateDoc.mockResolvedValueOnce()
+
+      await updateProfile('u1', { name: 'Ola', bio: '', location })
+
+      expect(mockUpdateDoc.mock.calls[0][1].location).toEqual({ _sentinel: 'deleteField' })
+    })
+
+    it('leaves the saved location untouched when location is omitted', async () => {
+      const { updateProfile } = await import('./usersService')
+      mockUpdateDoc.mockResolvedValueOnce()
+
+      await updateProfile('u1', { name: 'Ola', bio: '' })
+
+      expect(mockUpdateDoc.mock.calls[0][1]).not.toHaveProperty('location')
+      expect(mockDeleteField).not.toHaveBeenCalled()
+    })
+
+    it('never writes fields outside the profile (e-mail, avatar, createdAt)', async () => {
+      const { updateProfile } = await import('./usersService')
+      mockUpdateDoc.mockResolvedValueOnce()
+
+      await updateProfile('u1', { name: 'Ola', email: 'ola@example.com', avatarUrl: 'x', createdAt: 1 } as never)
+
+      expect(Object.keys(mockUpdateDoc.mock.calls[0][1]).sort()).toEqual(['bio', 'name', 'updatedAt'])
+    })
+
+    it('rejects invalid data before calling Firestore', async () => {
+      const { updateProfile } = await import('./usersService')
+      await expect(updateProfile('u1', { name: 'A', bio: '' })).rejects.toThrow()
+      expect(mockUpdateDoc).not.toHaveBeenCalled()
+    })
+
+    it('passes Firestore errors to the caller', async () => {
+      const { updateProfile } = await import('./usersService')
+      mockUpdateDoc.mockRejectedValueOnce(new Error('permission-denied'))
+      await expect(updateProfile('u1', { name: 'Ola', bio: '' })).rejects.toThrow('permission-denied')
+    })
+  })
+
+  describe('setAvatarUrl (Issue #56)', () => {
+    function transactionWith(data: Record<string, unknown> | null) {
+      const tx = {
+        get: vi.fn().mockResolvedValue({ exists: () => data !== null, data: () => data }),
+        update: vi.fn(),
+      }
+      mockRunTransaction.mockImplementationOnce(async (...args: unknown[]) => (args[1] as (t: typeof tx) => unknown)(tx))
+      return tx
+    }
+
+    it('sets the new URL and returns the previous one', async () => {
+      const { setAvatarUrl } = await import('./usersService')
+      const tx = transactionWith({ name: 'Ola', avatarUrl: 'old-url' })
+
+      await expect(setAvatarUrl('u1', 'new-url')).resolves.toBe('old-url')
+      expect(tx.update).toHaveBeenCalledWith(expect.anything(), {
+        avatarUrl: 'new-url',
+        updatedAt: { _sentinel: 'serverTimestamp' },
+      })
+    })
+
+    it('clears the avatar and returns null when there was none', async () => {
+      const { setAvatarUrl } = await import('./usersService')
+      const tx = transactionWith({ name: 'Ola', avatarUrl: null })
+
+      await expect(setAvatarUrl('u1', null)).resolves.toBeNull()
+      expect(tx.update.mock.calls[0][1].avatarUrl).toBeNull()
+    })
+
+    it('treats a previous value that is not a string as no avatar', async () => {
+      const { setAvatarUrl } = await import('./usersService')
+      transactionWith({ name: 'Ola', avatarUrl: 7 })
+      await expect(setAvatarUrl('u1', null)).resolves.toBeNull()
+    })
+
+    it('fails when the profile does not exist', async () => {
+      const { setAvatarUrl } = await import('./usersService')
+      const tx = transactionWith(null)
+      await expect(setAvatarUrl('u1', 'new-url')).rejects.toThrow()
+      expect(tx.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('getAvatarUrlFromServer (Issue #56)', () => {
+    it('reads the profile from the server, never from the local cache', async () => {
+      const { getAvatarUrlFromServer } = await import('./usersService')
+      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => true, data: () => ({ avatarUrl: 'url-1' }) })
+
+      await expect(getAvatarUrlFromServer('u1')).resolves.toBe('url-1')
+      expect(mockGetDocFromServer).toHaveBeenCalledTimes(1)
+      expect(mockGetDoc).not.toHaveBeenCalled()
+    })
+
+    it('returns null for a missing profile or a value that is not a string', async () => {
+      const { getAvatarUrlFromServer } = await import('./usersService')
+      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => false, data: () => undefined })
+      await expect(getAvatarUrlFromServer('u1')).resolves.toBeNull()
+      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => true, data: () => ({ avatarUrl: 3 }) })
+      await expect(getAvatarUrlFromServer('u1')).resolves.toBeNull()
+    })
+
+    it('throws when the server cannot be reached', async () => {
+      const { getAvatarUrlFromServer } = await import('./usersService')
+      mockGetDocFromServer.mockRejectedValueOnce(new Error('unavailable'))
+      await expect(getAvatarUrlFromServer('u1')).rejects.toThrow('unavailable')
     })
   })
 })

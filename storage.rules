@@ -3,6 +3,31 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Profile avatar (Issue #56): one folder per user, publicly readable.
+    match /users/{uid}/avatar/{fileName} {
+      allow get: if true;
+
+      // Owner can list their avatar folder (to clean up old files).
+      allow list: if request.auth != null
+        && request.auth.uid == uid;
+
+      // Owner only, WebP or JPEG (name and type must agree), under 1 MB, never overwrite.
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 1024 * 1024
+        && resource == null
+        && (
+          (fileName.matches('[A-Za-z0-9_-]+[.]webp') && request.resource.contentType == 'image/webp')
+          || (fileName.matches('[A-Za-z0-9_-]+[.]jpg') && request.resource.contentType == 'image/jpeg')
+        );
+
+      allow delete: if request.auth != null
+        && request.auth.uid == uid;
+
+      // Metadata updates are denied – upload a new file instead.
+      allow update: if false;
+    }
+
     match /users/{uid}/listings/{listingId} {
       // Owner can list files in their own listing folder (needed for cleanup).
       allow list: if request.auth != null
