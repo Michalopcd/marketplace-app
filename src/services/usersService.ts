@@ -1,7 +1,17 @@
-import { doc, getDoc, runTransaction, serverTimestamp, type Timestamp } from 'firebase/firestore'
+import {
+  deleteField,
+  doc,
+  getDoc,
+  getDocFromServer,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  type Timestamp,
+} from 'firebase/firestore'
 import { mockUsers } from '../data/mockUsers'
 import type { PublicUser, UserId } from '../types/user'
 import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/authSchemas'
+import { profileSchema, type ProfileFormValues } from '../utils/profileSchema'
 import { toPublicUser } from '../utils/user'
 import { getFirebaseDb, isFirestoreAvailable } from './firebase'
 
@@ -107,12 +117,58 @@ export async function getPublicUser(userId: UserId): Promise<PublicUser | null> 
   return {
     id: userId,
     name,
-    avatarUrl: (data.avatarUrl as string | null) ?? null,
+    avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : null,
     bio: typeof data.bio === 'string' ? data.bio : '',
     location: typeof data.location === 'string' ? data.location : undefined,
     createdAt: toIso(createdAt),
     updatedAt: toIso(updatedAt),
   }
+}
+
+/**
+ * Saves the editable profile fields of `/users/{uid}` (Issue #56). The input is
+ * validated with the same limits as `firestore.rules`. `location`: omitted keeps
+ * the saved value, blank removes the field, text is saved trimmed. The avatar is changed only through `setAvatarUrl` (avatarService).
+ * Throws on invalid input and on Firestore errors.
+ */
+export async function updateProfile(uid: string, input: ProfileFormValues): Promise<void> {
+  const { name, bio, location } = profileSchema.parse(input)
+
+  await updateDoc(doc(getFirebaseDb(), 'users', uid), {
+    name,
+    bio,
+    ...(location === undefined ? {} : { location: location || deleteField() }),
+    updatedAt: serverTimestamp(),
+  })
+}
+
+/**
+ * Sets (or with `null` clears) `avatarUrl` and returns the previous value, read in
+ * the same transaction, so the caller can delete the old file. Throws when the
+ * profile does not exist or Firestore fails.
+ */
+export async function setAvatarUrl(uid: string, avatarUrl: string | null): Promise<string | null> {
+  const db = getFirebaseDb()
+  const ref = doc(db, 'users', uid)
+
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Error('Profil użytkownika nie istnieje.')
+
+    const previous: unknown = snap.data().avatarUrl
+    tx.update(ref, { avatarUrl, updatedAt: serverTimestamp() })
+    return typeof previous === 'string' ? previous : null
+  })
+}
+
+/**
+ * Current `avatarUrl` read from the server, never from the local cache, so it can
+ * confirm what a failed write really left. Throws when the server is unreachable.
+ */
+export async function getAvatarUrlFromServer(uid: string): Promise<string | null> {
+  const snap = await getDocFromServer(doc(getFirebaseDb(), 'users', uid))
+  const avatarUrl: unknown = snap.exists() ? snap.data().avatarUrl : null
+  return typeof avatarUrl === 'string' ? avatarUrl : null
 }
 
 export { isMockUser }

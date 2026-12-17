@@ -28,6 +28,19 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    // Avatar download URL of the owner's own file (Issue #56): only the configured Storage
+    // emulators, each with its own bucket – 9199 (E2E and rules tests, demo-now-marketplace)
+    // and 9198 (npm run dev:local, demo-now-marketplace-local) – and exactly one file in
+    // users/{uid}/avatar/. The real Firebase Storage host and bucket are added when the
+    // cloud project is set up (after Sprint 5). RE2 matches the whole string.
+    function validAvatarUrl(url, uid) {
+      return url == null
+        || (url is string
+          && uid.matches('^[A-Za-z0-9_-]+$')
+          && url.matches('^http://127[.]0[.]0[.]1:(9199/v0/b/demo-now-marketplace|9198/v0/b/demo-now-marketplace-local)[.]firebasestorage[.]app/o/users%2F'
+            + uid + '%2Favatar%2F[A-Za-z0-9_-]+[.](webp|jpg)[?]alt=media&token=[A-Za-z0-9-]+$'));
+    }
+
     // Price: type, range, max 2 decimal places via round-and-compare.
     // IEEE 754 makes naive `p*100 == int(p*100)` fail for values like 19.99.
     // Instead: round p*100 to nearest int, then check the rounding error
@@ -128,7 +141,7 @@ service cloud.firestore {
         && incoming().name is string
         && incoming().name.size() >= 2
         && incoming().name.size() <= 50
-        && incoming().avatarUrl == null
+        && validAvatarUrl(incoming().avatarUrl, uid)
         && incoming().bio is string
         && incoming().bio.size() <= 500
         && (!('location' in incoming().keys()) || (incoming().location is string && incoming().location.size() <= 60))

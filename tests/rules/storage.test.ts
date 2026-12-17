@@ -186,6 +186,65 @@ describe('Storage rules', () => {
     })
   })
 
+  describe('avatar: users/{uid}/avatar/{file} (Issue #56)', () => {
+    let avatarCounter = 0
+    const avatarPath = (uid = OWNER, ext = 'webp') => `users/${uid}/avatar/${RUN_ID}-a${++avatarCounter}.${ext}`
+    const bytes = (size: number) => new Uint8Array(size)
+
+    it('lets the owner upload a WebP or JPEG avatar', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertSucceeds(upload(storage, avatarPath(), webpBlob(), 'image/webp'))
+      await assertSucceeds(upload(storage, avatarPath(OWNER, 'jpg'), jpegBlob(), 'image/jpeg'))
+    })
+
+    it('accepts a file just under 1 MB and rejects 1 MB', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertSucceeds(upload(storage, avatarPath(), bytes(1024 * 1024 - 1), 'image/webp'))
+      await assertFails(upload(storage, avatarPath(), bytes(1024 * 1024), 'image/webp'))
+    })
+
+    it.each([
+      ['a PNG', 'png', 'image/png'],
+      ['a WebP name with a JPEG type', 'webp', 'image/jpeg'],
+      ['a JPEG name with a WebP type', 'jpg', 'image/webp'],
+      ['an SVG', 'svg', 'image/svg+xml'],
+    ])('rejects %s', async (_label, ext, type) => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, avatarPath(OWNER, ext), webpBlob(), type))
+    })
+
+    it("rejects an upload to another user's avatar folder and a guest upload", async () => {
+      await assertFails(upload(env.authenticatedContext(OTHER).storage(), avatarPath(OWNER), webpBlob(), 'image/webp'))
+      await assertFails(upload(env.unauthenticatedContext().storage(), avatarPath(OWNER), webpBlob(), 'image/webp'))
+    })
+
+    it('rejects nested folders and unsafe file names', async () => {
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertFails(upload(storage, `users/${OWNER}/avatar/sub/${RUN_ID}.webp`, webpBlob(), 'image/webp'))
+      await assertFails(upload(storage, `users/${OWNER}/avatar/a b.webp`, webpBlob(), 'image/webp'))
+    })
+
+    it('never overwrites an avatar and denies metadata updates', async () => {
+      const path = avatarPath()
+      const storage = env.authenticatedContext(OWNER).storage()
+      await assertSucceeds(upload(storage, path, webpBlob(), 'image/webp'))
+      await assertFails(upload(storage, path, webpBlob(), 'image/webp'))
+      await assertFails(storage.ref(path).updateMetadata({ cacheControl: 'no-cache' }))
+    })
+
+    it('lets anyone read an avatar, and only the owner list and delete them', async () => {
+      const path = avatarPath()
+      await assertSucceeds(upload(env.authenticatedContext(OWNER).storage(), path, webpBlob(), 'image/webp'))
+
+      await assertSucceeds(env.unauthenticatedContext().storage().ref(path).getMetadata())
+      await assertFails(env.authenticatedContext(OTHER).storage().ref(`users/${OWNER}/avatar`).listAll())
+      await assertSucceeds(env.authenticatedContext(OWNER).storage().ref(`users/${OWNER}/avatar`).listAll())
+      await assertFails(env.authenticatedContext(OTHER).storage().ref(path).delete())
+      await assertFails(env.unauthenticatedContext().storage().ref(path).delete())
+      await assertSucceeds(env.authenticatedContext(OWNER).storage().ref(path).delete())
+    })
+  })
+
   describe('files outside users/{uid}/listings/**', () => {
     it('rejects upload to root', async () => {
       const storage = env.authenticatedContext(OWNER).storage()

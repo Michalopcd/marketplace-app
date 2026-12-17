@@ -245,6 +245,99 @@ describe('/users/{uid}', () => {
     })
   })
 
+  describe('update – profile fields (Issue #56)', () => {
+    const update = (uid: string, data: Record<string, unknown>) =>
+      env.authenticatedContext(uid).firestore().collection('users').doc('alice').update({ ...data, updatedAt: serverTimestamp() })
+
+    beforeEach(async () => { await createUserProfile('alice') })
+
+    it('allows the owner to change name, bio and location within the limits', async () => {
+      await assertSucceeds(update('alice', { name: 'Al', bio: 'B'.repeat(500), location: 'L'.repeat(60) }))
+    })
+
+    it.each([
+      ['a name shorter than 2 characters', { name: 'A' }],
+      ['a name longer than 50 characters', { name: 'A'.repeat(51) }],
+      ['a location longer than 60 characters', { location: 'L'.repeat(61) }],
+      ['a location that is not a string', { location: 5 }],
+      ['an e-mail field', { email: 'alice@example.com' }],
+      ['an unknown field', { role: 'admin' }],
+    ])('rejects %s', async (_label, data) => {
+      await assertFails(update('alice', data))
+    })
+
+    it('rejects a changed createdAt', async () => {
+      await assertFails(update('alice', { createdAt: serverTimestamp() }))
+    })
+
+    it('rejects an update without a fresh updatedAt', async () => {
+      const db = env.authenticatedContext('alice').firestore()
+      await assertFails(db.collection('users').doc('alice').update({ name: 'Alice Two' }))
+    })
+
+    it('rejects a guest', async () => {
+      const db = env.unauthenticatedContext().firestore()
+      await assertFails(db.collection('users').doc('alice').update({ name: 'Guest', updatedAt: serverTimestamp() }))
+    })
+  })
+
+  describe('update – avatarUrl (Issue #56)', () => {
+    const TOKEN = '0b5e2f7c-1a2b-4c3d-8e9f-0123456789ab'
+    const E2E = 'http://127.0.0.1:9199/v0/b/demo-now-marketplace.firebasestorage.app/o/'
+    const DEV = 'http://127.0.0.1:9198/v0/b/demo-now-marketplace-local.firebasestorage.app/o/'
+    const avatar = (base: string, uid = 'alice', file = 'a1B2-c3_d4.webp') =>
+      `${base}users%2F${uid}%2Favatar%2F${file}?alt=media&token=${TOKEN}`
+    const setAvatar = (avatarUrl: unknown, uid = 'alice') =>
+      env.authenticatedContext(uid).firestore().collection('users').doc('alice').update({ avatarUrl, updatedAt: serverTimestamp() })
+
+    beforeEach(async () => { await createUserProfile('alice') })
+
+    it.each([
+      ['the E2E emulator (9199)', avatar(E2E)],
+      ['the dev:local emulator (9198)', avatar(DEV)],
+      ['a JPEG file', avatar(E2E, 'alice', 'avatar-1.jpg')],
+    ])('allows an own avatar URL from %s', async (_label, url) => {
+      await assertSucceeds(setAvatar(url))
+    })
+
+    it('allows removing the avatar (null)', async () => {
+      await assertSucceeds(setAvatar(avatar(E2E)))
+      await assertSucceeds(setAvatar(null))
+    })
+
+    it.each([
+      ['an external domain', avatar('https://evil.example/v0/b/demo-now-marketplace.firebasestorage.app/o/')],
+      ['a host that only starts like the emulator', avatar('http://127.0.0.1:9199.evil.example/v0/b/demo-now-marketplace.firebasestorage.app/o/')],
+      ['localhost instead of the configured 127.0.0.1', avatar('http://localhost:9199/v0/b/demo-now-marketplace.firebasestorage.app/o/')],
+      ['an unconfigured port', avatar('http://127.0.0.1:9200/v0/b/demo-now-marketplace.firebasestorage.app/o/')],
+      ['https on the emulator', avatar('https://127.0.0.1:9199/v0/b/demo-now-marketplace.firebasestorage.app/o/')],
+      ['another bucket', avatar('http://127.0.0.1:9199/v0/b/someone-else.appspot.com/o/')],
+      ['the dev bucket on the E2E port', avatar('http://127.0.0.1:9199/v0/b/demo-now-marketplace-local.firebasestorage.app/o/')],
+      ["another user's folder", avatar(E2E, 'bob')],
+      ['a uid that only starts with the owner uid', avatar(E2E, 'alice2')],
+      ['a listing photo', `${E2E}users%2Falice%2Flistings%2Fl1%2Fp.webp?alt=media&token=${TOKEN}`],
+      ['a nested folder', avatar(E2E, 'alice', 'x%2Fa.webp')],
+      ['path traversal', avatar(E2E, 'alice', '..%2F..%2Fbob%2Favatar%2Fa.webp')],
+      ['a PNG file', avatar(E2E, 'alice', 'a.png')],
+      ['an unencoded path', `${E2E}users/alice/avatar/a.webp?alt=media&token=${TOKEN}`],
+      ['a missing token', `${E2E}users%2Falice%2Favatar%2Fa.webp?alt=media`],
+      ['extra text after the token', `${avatar(E2E)}&x=https://evil.example`],
+      ['a URL with a fragment', `${avatar(E2E)}#x`],
+      ['a number', 42],
+    ])('rejects %s', async (_label, url) => {
+      await assertFails(setAvatar(url))
+    })
+
+    it("rejects setting an avatar on someone else's profile", async () => {
+      await assertFails(setAvatar(avatar(E2E, 'bob'), 'bob'))
+    })
+
+    it('still requires avatarUrl to be null when the profile is created', async () => {
+      const db = env.authenticatedContext('carol').firestore()
+      await assertFails(db.collection('users').doc('carol').set({ ...validUserData(), avatarUrl: avatar(E2E, 'carol') }))
+    })
+  })
+
   describe('delete', () => {
     it('rejects deleting a profile', async () => {
       await createUserProfile('alice')
