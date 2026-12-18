@@ -18,6 +18,7 @@ export function Button({
   disabled,
   type = 'button',
   children,
+  'aria-busy': ariaBusy,
   ...rest
 }: ButtonProps) {
   return (
@@ -25,7 +26,8 @@ export function Button({
       {...rest}
       type={type}
       disabled={disabled || isLoading}
-      aria-busy={isLoading || undefined}
+      // A caller may mark it busy without disabling it (e.g. a favorite being saved).
+      aria-busy={isLoading || ariaBusy || undefined}
       className={buttonClassName({ variant, size, fullWidth, className })}
     >
       {isLoading && <LoadingSpinner size="sm" decorative />}

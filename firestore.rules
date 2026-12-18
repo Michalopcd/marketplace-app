@@ -149,6 +149,20 @@ service cloud.firestore {
         && isNow(incoming().updatedAt);
 
       allow delete: if false;
+
+      // ── /users/{uid}/favorites/{listingId} (Issue #58) ──────────
+      // Private to the owner. Only the time it was added, set by the server
+      // (`serverTimestamp()`); no copied listing data. Never updated: a
+      // favorite is added or removed, so `createdAt` cannot be rewritten.
+      match /favorites/{listingId} {
+        allow read, delete: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+          && incoming().keys().hasOnly(['createdAt'])
+          && isNow(incoming().createdAt);
+
+        allow update: if false;
+      }
     }
 
     // ── /listings/{listingId} ───────────────────────────────────────

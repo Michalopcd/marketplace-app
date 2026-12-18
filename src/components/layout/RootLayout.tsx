@@ -1,5 +1,6 @@
 import { Outlet, useNavigation } from 'react-router'
 import { useAuthListener } from '../../hooks/useAuthListener'
+import { useFavoritesSync } from '../../hooks/useFavoritesSync'
 import { useFillsViewport } from '../../hooks/useFillsViewport'
 import { useListingsSubscription } from '../../hooks/useListingsSubscription'
 import { cn } from '../../utils/cn'
@@ -14,6 +15,8 @@ export function RootLayout() {
   useAuthListener()
   // One real-time listings listener for HOME, MARKETPLACE and PRODUCT DETAILS (Issue #54).
   useListingsSubscription()
+  // Favorites of the signed-in user, cleared on sign-out (Issue #58).
+  useFavoritesSync()
   // True while the router loads the next page's code (lazy LOGIN/REGISTER, Issue #24).
   const isLoadingPage = useNavigation().state === 'loading'
   const fillsViewport = useFillsViewport()
