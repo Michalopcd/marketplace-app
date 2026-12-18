@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -9,7 +9,14 @@ import { mockUsers } from '../data/mockUsers'
 import { initialAuthState, type AuthState } from '../redux/slices/authSlice'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
+import {
+  favoritesReceived,
+  favoritesSubscriptionFailed,
+  favoritesSubscriptionStarted,
+} from '../redux/slices/favoritesSlice'
 import { setupStore, type AppStore } from '../redux/store'
+import { PRODUCT_DETAILS } from '../components/product-details/productDetailsContent'
+import * as favoritesService from '../services/favoritesService'
 import * as listingsService from '../services/listingsService'
 import * as usersService from '../services/usersService'
 import type { Listing } from '../types/listing'
@@ -25,9 +32,21 @@ const loaded: ListingsState = {
   items: [...mockListings],
 }
 
+/** The live region right after the favorite button (the page has other status regions). */
+const favoriteStatus = () => {
+  const button = screen.getByRole('button', { name: /ulubionych/ })
+  const status = button.nextElementSibling
+  if (!(status instanceof HTMLElement) || status.getAttribute('role') !== 'status') throw new Error('no favorite status')
+  return status
+}
+
 function LocationProbe() {
-  const { pathname, search } = useLocation()
-  return <output data-testid="location">{pathname + search}</output>
+  const { pathname, search, state } = useLocation()
+  return (
+    <output data-testid="location" data-state={JSON.stringify(state ?? null)}>
+      {pathname + search}
+    </output>
+  )
 }
 
 function renderDetails(
@@ -138,27 +157,140 @@ describe('ProductDetails', () => {
     })
   })
 
-  describe('favorites (session store)', () => {
-    it('adds and removes the listing', () => {
-      const { store } = renderDetails('listing-1')
+  describe('favorites in Firestore (Issue #58)', () => {
+    const alice: AuthState = {
+      status: 'authenticated',
+      user: { uid: 'alice', email: 'alice@example.com', displayName: 'Alice' },
+      error: null,
+      profileStatus: 'ready',
+    }
+    /** Alice signed in, her favorites listener already delivered `ids`. */
+    function renderSignedIn(ids: string[] = []) {
+      const result = renderDetails('listing-1', { auth: alice })
+      act(() => {
+        result.store.dispatch(favoritesSubscriptionStarted({ uid: 'alice', subscriptionId: 's1' }))
+        result.store.dispatch(favoritesReceived({ subscriptionId: 's1', ids, fromCache: false }))
+      })
+      return result
+    }
+
+    it('saves the favorite for the signed-in user and announces it', async () => {
+      const add = vi.spyOn(favoritesService, 'addFavorite').mockResolvedValue()
+      const { store } = renderSignedIn()
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      })
+      expect(add).toHaveBeenCalledWith('alice', 'listing-1')
+      expect(store.getState().favorites.ids).toEqual(['listing-1'])
+      expect(screen.getByRole('button', { name: 'Usuń z ulubionych' })).toHaveAttribute('aria-pressed', 'true')
+      expect(favoriteStatus()).toHaveTextContent('Dodano do ulubionych.')
+    })
+
+    it('removes a saved favorite', async () => {
+      const remove = vi.spyOn(favoritesService, 'removeFavorite').mockResolvedValue()
+      const { store } = renderSignedIn(['listing-1'])
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Usuń z ulubionych' }))
+      })
+      expect(remove).toHaveBeenCalledWith('alice', 'listing-1')
+      expect(store.getState().favorites.ids).toEqual([])
+    })
+
+    it('rolls back and shows a Polish message (no raw Firebase text) when saving fails; a click retries', async () => {
+      const add = vi
+        .spyOn(favoritesService, 'addFavorite')
+        .mockRejectedValueOnce(Object.assign(new Error('Firebase: raw unavailable'), { code: 'unavailable' }))
+      const { store } = renderSignedIn()
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      })
+      expect(store.getState().favorites.ids).toEqual([])
+      const button = screen.getByRole('button', { name: 'Dodaj do ulubionych' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(favoriteStatus()).toHaveTextContent(PRODUCT_DETAILS.favoriteFailed)
+      expect(favoriteStatus()).not.toHaveTextContent('Firebase')
+
+      add.mockResolvedValue()
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      expect(store.getState().favorites.ids).toEqual(['listing-1'])
+      expect(favoriteStatus()).toHaveTextContent('Dodano do ulubionych.')
+    })
+
+    it('ignores quick repeated clicks while saving', async () => {
+      let finish = () => {}
+      const add = vi.spyOn(favoritesService, 'addFavorite').mockImplementation(
+        () => new Promise<void>((resolve) => { finish = resolve }),
+      )
+      const remove = vi.spyOn(favoritesService, 'removeFavorite').mockResolvedValue()
+      renderSignedIn()
 
       fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
-      expect(store.getState().favorites.ids).toEqual(['listing-1'])
-      expect(screen.getByRole('button', { name: 'Usuń z ulubionych' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
+      const busy = screen.getByRole('button', { name: 'Usuń z ulubionych' })
+      expect(busy).toHaveAttribute('aria-busy', 'true')
+      fireEvent.click(busy)
+      fireEvent.click(busy)
+      await act(async () => {
+        finish()
+      })
+      expect(add).toHaveBeenCalledTimes(1)
+      expect(remove).not.toHaveBeenCalled()
+    })
 
-      fireEvent.click(screen.getByRole('button', { name: 'Usuń z ulubionych' }))
+    it('offers a retry when the favorites could not be loaded', () => {
+      const { store } = renderSignedIn()
+      act(() => {
+        store.dispatch(favoritesSubscriptionFailed({ subscriptionId: 's1', error: 'Brak uprawnień.' }))
+      })
+      expect(favoriteStatus()).toHaveTextContent(PRODUCT_DETAILS.favoritesUnavailable)
+
+      const before = store.getState().favorites.retryCount
+      fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+      expect(store.getState().favorites.retryCount).toBe(before + 1)
+    })
+
+    it('sends a guest to LOGIN with this page to come back to, saving nothing (D2)', () => {
+      const add = vi.spyOn(favoritesService, 'addFavorite')
+      const { store } = renderDetails('listing-1', {
+        auth: { ...initialAuthState, status: 'unauthenticated' },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      expect(location()).toBe('/auth/login')
+      expect(add).not.toHaveBeenCalled()
       expect(store.getState().favorites.ids).toEqual([])
+      expect(JSON.parse(screen.getByTestId('location').dataset.state ?? 'null')).toEqual(returnState({ pathname: '/product/listing-1', search: '' }))
+    })
+
+    it('does nothing while the session is still being checked', () => {
+      const add = vi.spyOn(favoritesService, 'addFavorite')
+      renderDetails('listing-1', { auth: { ...initialAuthState, status: 'checking' } })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      expect(location()).toBe('/product/listing-1')
+      expect(add).not.toHaveBeenCalled()
     })
   })
 
   describe('moving to another listing on the same page', () => {
-    it('starts fresh: no announcements or notes carried over', () => {
-      renderDetails('listing-1', { extra: <Link to="/product/listing-5">Następna oferta</Link> })
+    it('starts fresh: no announcements or notes carried over', async () => {
+      vi.spyOn(favoritesService, 'addFavorite').mockResolvedValue()
+      const { store } = renderDetails('listing-1', {
+        extra: <Link to="/product/listing-5">Następna oferta</Link>,
+        auth: { status: 'authenticated', user: { uid: 'alice', email: 'a@example.com', displayName: 'A' }, error: null, profileStatus: 'ready' },
+      })
+      act(() => {
+        store.dispatch(favoritesSubscriptionStarted({ uid: 'alice', subscriptionId: 's1' }))
+        store.dispatch(favoritesReceived({ subscriptionId: 's1', ids: [], fromCache: false }))
+      })
 
-      fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Dodaj do ulubionych' }))
+      })
       fireEvent.click(screen.getByRole('button', { name: 'Napisz do sprzedającego' }))
       expect(screen.getByText('Dodano do ulubionych.')).toBeInTheDocument()
 

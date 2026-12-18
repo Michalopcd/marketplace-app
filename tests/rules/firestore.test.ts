@@ -1012,3 +1012,71 @@ describe('/listings/{listingId}', () => {
     })
   })
 })
+
+// ── /users/{uid}/favorites (Issue #58) ─────────────────────────────
+
+describe('/users/{uid}/favorites/{listingId} (Issue #58)', () => {
+  const favorite = (uid: string, listingId = 'listing-1', as = uid) =>
+    env.authenticatedContext(as).firestore().collection('users').doc(uid).collection('favorites').doc(listingId)
+
+  /** Puts a favorite in place without rules (as the owner did earlier). */
+  async function seedFavorite(uid: string, listingId = 'listing-1') {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc(`users/${uid}/favorites/${listingId}`).set({ createdAt: new Date('2026-12-01') })
+    })
+  }
+
+  describe('owner', () => {
+    it('adds a favorite with the server time', async () => {
+      await assertSucceeds(favorite('alice').set({ createdAt: serverTimestamp() }))
+    })
+
+    it('reads one favorite and the whole list, ordered by createdAt', async () => {
+      await seedFavorite('alice')
+      await assertSucceeds(favorite('alice').get())
+      const list = env.authenticatedContext('alice').firestore().collection('users/alice/favorites')
+      await assertSucceeds(list.orderBy('createdAt', 'desc').get())
+    })
+
+    it('removes a favorite', async () => {
+      await seedFavorite('alice')
+      await assertSucceeds(favorite('alice').delete())
+    })
+  })
+
+  describe('another user and a guest', () => {
+    it('cannot read, add or remove the favorites of someone else', async () => {
+      await seedFavorite('alice')
+      await assertFails(favorite('alice', 'listing-1', 'bob').get())
+      await assertFails(env.authenticatedContext('bob').firestore().collection('users/alice/favorites').get())
+      await assertFails(favorite('alice', 'listing-2', 'bob').set({ createdAt: serverTimestamp() }))
+      await assertFails(favorite('alice', 'listing-1', 'bob').delete())
+    })
+
+    it('a guest cannot read or write favorites', async () => {
+      await seedFavorite('alice')
+      const guest = env.unauthenticatedContext().firestore()
+      await assertFails(guest.doc('users/alice/favorites/listing-1').get())
+      await assertFails(guest.collection('users/alice/favorites').get())
+      await assertFails(guest.doc('users/alice/favorites/listing-2').set({ createdAt: serverTimestamp() }))
+      await assertFails(guest.doc('users/alice/favorites/listing-1').delete())
+    })
+  })
+
+  describe('invalid data', () => {
+    it('rejects extra fields (no copied listing data)', async () => {
+      await assertFails(favorite('alice').set({ createdAt: serverTimestamp(), title: 'Lampa' }))
+    })
+
+    it('rejects a missing createdAt or a time set by the client', async () => {
+      await assertFails(favorite('alice').set({}))
+      await assertFails(favorite('alice').set({ createdAt: new Date('2026-01-01') }))
+    })
+
+    it('never lets createdAt be overwritten (no update, also not by the owner)', async () => {
+      await seedFavorite('alice')
+      await assertFails(favorite('alice').set({ createdAt: serverTimestamp() }))
+      await assertFails(favorite('alice').update({ createdAt: serverTimestamp() }))
+    })
+  })
+})

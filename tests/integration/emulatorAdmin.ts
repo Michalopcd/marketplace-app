@@ -54,14 +54,38 @@ export async function listingIdsOf(uid: string): Promise<string[]> {
 /** Storage object names under `users/{uid}/`. */
 export async function filesOf(uid: string): Promise<string[]> {
   requireSafeId(uid)
-  const response = await fetch(
-    `${STORAGE}?prefix=${encodeURIComponent(`users/${uid}/`)}`,
-    { headers: ADMIN_HEADERS },
-  )
-  await expectOk(response, 'Storage list')
+  const names: string[] = []
+  let pageToken = ''
+  do {
+    const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+    const response = await fetch(
+      `${STORAGE}?prefix=${encodeURIComponent(`users/${uid}/`)}${page}`,
+      { headers: ADMIN_HEADERS },
+    )
+    await expectOk(response, 'Storage list')
+    const body = (await response.json()) as { items?: { name: string }[]; nextPageToken?: string }
+    names.push(...(body.items ?? []).map((item) => item.name))
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  return names.sort()
+}
 
-  const body = (await response.json()) as { items?: { name: string }[] }
-  return (body.items ?? []).map((item) => item.name).sort()
+/** Listing ids in `users/{uid}/favorites` (Issue #58), every page. */
+export async function favoriteIdsOf(uid: string): Promise<string[]> {
+  requireSafeId(uid)
+  const ids: string[] = []
+  let pageToken = ''
+  do {
+    const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+    const response = await fetch(`${FIRESTORE}/users/${uid}/favorites?pageSize=300${page}`, {
+      headers: ADMIN_HEADERS,
+    })
+    await expectOk(response, 'Favorites list')
+    const body = (await response.json()) as { documents?: { name: string }[]; nextPageToken?: string }
+    ids.push(...(body.documents ?? []).map((item) => item.name.split('/').pop() ?? ''))
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  return ids
 }
 
 async function deleteDocument(path: string): Promise<void> {
@@ -88,18 +112,25 @@ async function deleteAccount(uid: string): Promise<void> {
 
 /**
  * Removes everything a test created for its own accounts: their listings,
- * their profile documents, their files and the accounts themselves.
+ * their favorites, their profile documents, their files and the accounts themselves.
  */
 export async function deleteTestUsersData(uids: readonly string[]): Promise<void> {
   for (const uid of uids) {
     requireSafeId(uid)
 
     for (const listingId of await listingIdsOf(uid)) {
+      requireSafeId(listingId)
       await deleteDocument(`listings/${listingId}`)
+    }
+    for (const listingId of await favoriteIdsOf(uid)) {
+      requireSafeId(listingId)
+      await deleteDocument(`users/${uid}/favorites/${listingId}`)
     }
     await deleteDocument(`users/${uid}`)
 
     for (const name of await filesOf(uid)) {
+      // Only this account's own folder, never a neighbour's ("uid1" vs "uid10").
+      if (!name.startsWith(`users/${uid}/`)) throw new Error(`Refusing to delete "${name}" outside users/${uid}/`)
       await deleteFile(name)
     }
 

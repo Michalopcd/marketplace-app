@@ -22,8 +22,7 @@ import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { useAuth } from '../hooks/useAuth'
 import { useListing } from '../hooks/useListing'
 import { useSeller } from '../hooks/useSeller'
-import { useAppDispatch, useAppSelector } from '../redux/hooks'
-import { selectIsFavorite, toggleFavorite } from '../redux/slices/favoritesSlice'
+import { useFavoriteToggle } from '../hooks/useFavoriteToggle'
 import type { Listing } from '../types/listing'
 import { APP_NAME, CATEGORY_LABELS, CONDITION_LABELS, FASHION_SUBCATEGORY_LABELS } from '../utils/constants'
 import { formatDate, formatPrice } from '../utils/formatting'
@@ -77,8 +76,7 @@ function Breadcrumb({ listing }: { listing: Listing }) {
 }
 
 function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean }) {
-  const dispatch = useAppDispatch()
-  const isFavorite = useAppSelector((state) => selectIsFavorite(state, listing.id))
+  const favorite = useFavoriteToggle(listing.id)
   const seller = useSeller(listing.userId)
   const descriptionId = useId()
   const soldNoteId = useId()
@@ -139,9 +137,13 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
                 <ContactSellerButton />
               </>
             )}
+            {/* Saved in Firestore; a guest goes to LOGIN and comes back (Issue #58, D2). */}
             <FavoriteButton
-              isFavorite={isFavorite}
-              onToggle={() => dispatch(toggleFavorite(listing.id))}
+              isFavorite={favorite.isFavorite}
+              onToggle={favorite.toggle}
+              isPending={favorite.isPending}
+              error={favorite.error}
+              onRetry={favorite.onRetry}
             />
           </div>
         )}

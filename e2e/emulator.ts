@@ -215,13 +215,36 @@ export async function listingIdsOf(uid: string): Promise<string[]> {
   return rows.flatMap((row) => (row.document ? [row.document.name.split('/').pop() ?? ''] : []))
 }
 
+/** Listing ids in `users/{uid}/favorites` (Issue #58). Read-only. */
+export async function favoriteIdsOf(uid: string): Promise<string[]> {
+  assertSafeId(uid, 'uid')
+  const ids: string[] = []
+  let pageToken = ''
+  do {
+    const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+    const response = await adminFetch(`${firestoreBase()}/users/${uid}/favorites?pageSize=300${page}`)
+    await expectOk(response, 'Favorites list')
+    const body = (await response.json()) as { documents?: { name: string }[]; nextPageToken?: string }
+    ids.push(...(body.documents ?? []).map((item) => item.name.split('/').pop() ?? ''))
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  return ids
+}
+
 /** Object names under `users/{uid}/` (the trailing slash keeps "uid1" from matching "uid10"). Read-only. */
 export async function filesOf(uid: string): Promise<string[]> {
   assertSafeId(uid, 'uid')
-  const response = await adminFetch(`${storageBase()}?prefix=${encodeURIComponent(`users/${uid}/`)}`)
-  await expectOk(response, 'Storage list')
-  const body = (await response.json()) as { items?: { name: string }[] }
-  return (body.items ?? []).map((item) => item.name).sort()
+  const names: string[] = []
+  let pageToken = ''
+  do {
+    const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+    const response = await adminFetch(`${storageBase()}?prefix=${encodeURIComponent(`users/${uid}/`)}${page}`)
+    await expectOk(response, 'Storage list')
+    const body = (await response.json()) as { items?: { name: string }[]; nextPageToken?: string }
+    names.push(...(body.items ?? []).map((item) => item.name))
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  return names.sort()
 }
 
 /** A stored file's bytes and content type. Read-only. */
@@ -240,7 +263,7 @@ export async function readFile(name: string): Promise<{ bytes: Buffer; contentTy
 
 /**
  * Removes ONE test account and everything it owns: its listings (by `userId`),
- * its profile `/users/{uid}`, its files under `users/{uid}/` and the account.
+ * its favorites, its profile `/users/{uid}`, its files under `users/{uid}/` and the account.
  * Missing items are fine; other accounts' data is never read for deletion.
  */
 export async function deleteUserData(uid: string): Promise<void> {
@@ -251,6 +274,15 @@ export async function deleteUserData(uid: string): Promise<void> {
     await expectOk(
       await adminFetch(`${firestoreBase()}/listings/${listingId}`, { method: 'DELETE' }),
       `Delete listings/${listingId}`,
+      true,
+    )
+  }
+
+  for (const listingId of await favoriteIdsOf(uid)) {
+    assertSafeId(listingId, 'favorite id')
+    await expectOk(
+      await adminFetch(`${firestoreBase()}/users/${uid}/favorites/${listingId}`, { method: 'DELETE' }),
+      `Delete users/${uid}/favorites/${listingId}`,
       true,
     )
   }

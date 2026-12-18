@@ -14,6 +14,10 @@ export const PRODUCT_DETAILS = {
   removeFavorite: 'Usuń z ulubionych',
   addedFavorite: 'Dodano do ulubionych.',
   removedFavorite: 'Usunięto z ulubionych.',
+  /** Issue #58: the change was rolled back; clicking again retries. */
+  favoriteFailed: 'Nie udało się zapisać zmiany w ulubionych. Spróbuj ponownie.',
+  favoritesUnavailable: 'Nie udało się wczytać ulubionych.',
+  retryFavorites: 'Spróbuj ponownie',
   buyNow: 'Kup teraz',
   buySoon: 'Zakupy będą dostępne wkrótce.',
   contactSeller: 'Napisz do sprzedającego',
