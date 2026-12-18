@@ -18,6 +18,7 @@ import {
   selectAuthError,
   sessionProfileUpdated,
   selectAuthStatus,
+  selectIsProfileConfirmed,
   selectCurrentUser,
   selectProfileStatus,
   type AuthState,
@@ -159,28 +160,99 @@ describe('authUnavailable and authErrorCleared', () => {
   })
 })
 
+/** One profile check of the auth listener: `checking` first, then its result. */
+const check = (result: Parameters<typeof profileStatusChanged>[0]['result'], checkId = 'c1', uid = anna.uid) =>
+  profileStatusChanged({ uid, checkId, result })
+
 describe('profileStatusChanged', () => {
   it('sets profileStatus to checking', () => {
-    const state = authReducer(signedIn, profileStatusChanged('checking'))
+    const state = authReducer(signedIn, check('checking'))
     expect(state.profileStatus).toBe('checking')
   })
 
-  it('sets profileStatus to ready', () => {
-    const state = authReducer(
-      { ...signedIn, profileStatus: 'checking' },
-      profileStatusChanged('ready'),
-    )
+  it('takes the result of the current check: ready, error (Firestore) or missing', () => {
+    const checking = authReducer(signedIn, check('checking'))
+    expect(authReducer(checking, check('ready')).profileStatus).toBe('ready')
+    expect(authReducer(checking, check('error')).profileStatus).toBe('error')
+    expect(authReducer(checking, check('missing')).profileStatus).toBe('missing')
+  })
+})
+
+describe('profile check race (Issue #67)', () => {
+  const bob: AuthUser = { uid: 'uid-2', email: 'bob@example.com', displayName: 'Bob' }
+  const registered = { type: registerUser.fulfilled.type, payload: { user: anna, displayNameError: null, firestoreError: null } }
+
+  it('a late "missing" does not overwrite "ready" set by the registration', () => {
+    let state = authReducer(signedIn, check('checking'))
+    state = authReducer(state, registered)
+    expect(state.profileStatus).toBe('ready')
+
+    state = authReducer(state, check('missing'))
     expect(state.profileStatus).toBe('ready')
   })
 
-  it('sets profileStatus to error', () => {
-    const state = authReducer(signedIn, profileStatusChanged('error'))
+  it('ignores the result of an older check (stale checkId)', () => {
+    let state = authReducer(signedIn, check('checking', 'c1'))
+    state = authReducer(state, check('checking', 'c2'))
+    state = authReducer(state, check('missing', 'c1'))
+    expect(state.profileStatus).toBe('checking')
+    expect(authReducer(state, check('ready', 'c2')).profileStatus).toBe('ready')
+  })
+
+  it("ignores a check of another account, also its 'checking'", () => {
+    let state = authReducer(signedIn, check('checking', 'c1'))
+    state = authReducer(state, authStateChanged(bob))
+    expect(authReducer(state, check('missing', 'c1', anna.uid)).profileStatus).toBe('unknown')
+    expect(authReducer(state, check('checking', 'c9', anna.uid)).profileStatus).toBe('unknown')
+  })
+
+  it('sign-out and sign-in again to the same account do not bring back the old result', () => {
+    let state = authReducer(signedIn, check('checking', 'c1'))
+    state = authReducer(state, authStateChanged(null))
+    state = authReducer(state, authStateChanged(anna))
+    state = authReducer(state, check('checking', 'c2'))
+
+    state = authReducer(state, check('missing', 'c1'))
+    expect(state.profileStatus).toBe('checking')
+    expect(authReducer(state, check('ready', 'c2')).profileStatus).toBe('ready')
+  })
+
+  it('a really missing profile (no registration) still ends in "missing"', () => {
+    const state = authReducer(authReducer(signedIn, check('checking')), check('missing'))
+    expect(state.profileStatus).toBe('missing')
+  })
+
+  it('a failed registration save stays "error"; a late check cannot hide it', () => {
+    let state = authReducer(signedIn, check('checking'))
+    state = authReducer(state, { ...registered, payload: { ...registered.payload, firestoreError: 'x' } })
+    state = authReducer(state, check('ready'))
     expect(state.profileStatus).toBe('error')
   })
 
-  it('sets profileStatus to missing', () => {
-    const state = authReducer(signedIn, profileStatusChanged('missing'))
-    expect(state.profileStatus).toBe('missing')
+  it('confirms the profile for this account after registration or a repair, and forgets it on sign-out (D2)', async () => {
+    const afterRegistration = authReducer(signedIn, registered)
+    expect(selectIsProfileConfirmed({ auth: afterRegistration }, anna.uid)).toBe(true)
+    expect(selectIsProfileConfirmed({ auth: afterRegistration }, bob.uid)).toBe(false)
+
+    const failed = authReducer(signedIn, { ...registered, payload: { ...registered.payload, firestoreError: 'x' } })
+    expect(selectIsProfileConfirmed({ auth: failed }, anna.uid)).toBe(false)
+
+    const signedOutAgain = authReducer(afterRegistration, authStateChanged(null))
+    expect(selectIsProfileConfirmed({ auth: authReducer(signedOutAgain, authStateChanged(anna)) }, anna.uid)).toBe(false)
+    const otherAccount = authReducer(afterRegistration, authStateChanged(bob))
+    expect(selectIsProfileConfirmed({ auth: otherAccount }, anna.uid)).toBe(false)
+
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'missing' } })
+    await store.dispatch(retryProfileCreation('Anna'))
+    expect(selectIsProfileConfirmed(store.getState(), anna.uid)).toBe(true)
+  })
+
+  it('a check that was running during a successful repair cannot undo it', async () => {
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'missing' } })
+    store.dispatch(check('checking', 'c2'))
+    await store.dispatch(retryProfileCreation('Anna'))
+    store.dispatch(check('missing', 'c2'))
+    expect(store.getState().auth.profileStatus).toBe('ready')
   })
 })
 
@@ -320,18 +392,12 @@ describe('retryProfileCreation', () => {
 
 describe('profileStatusChanged during repairing', () => {
   it('ignores profileStatusChanged when manual repair is in progress', () => {
-    const state = authReducer(
-      { ...signedIn, profileStatus: 'repairing' },
-      profileStatusChanged('ready'),
-    )
-    expect(state.profileStatus).toBe('repairing')
+    const state = authReducer({ ...signedIn, profileStatus: 'repairing' }, check('checking'))
+    expect(authReducer(state, check('ready')).profileStatus).toBe('repairing')
   })
 
   it('allows profileStatusChanged when not repairing', () => {
-    const state = authReducer(
-      { ...signedIn, profileStatus: 'checking' },
-      profileStatusChanged('ready'),
-    )
+    const state = authReducer(authReducer(signedIn, check('checking')), check('ready'))
     expect(state.profileStatus).toBe('ready')
   })
 })

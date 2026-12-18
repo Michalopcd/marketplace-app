@@ -211,7 +211,8 @@ describe('EditProfile (Issue #57)', () => {
       act(() => {
         store.dispatch(authStateChanged(bob))
         // The auth listener then checks B's profile, as in the app.
-        store.dispatch(profileStatusChanged('ready'))
+        store.dispatch(profileStatusChanged({ uid: bob.uid, checkId: 'b1', result: 'checking' }))
+        store.dispatch(profileStatusChanged({ uid: bob.uid, checkId: 'b1', result: 'ready' }))
       })
       await act(async () => {
         finishSave()

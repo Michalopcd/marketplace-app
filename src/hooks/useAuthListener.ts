@@ -1,16 +1,19 @@
 
+import { nanoid } from '@reduxjs/toolkit'
 import { useEffect, useRef } from 'react'
-import { useAppDispatch } from '../redux/hooks'
+import { useAppDispatch, useAppStore } from '../redux/hooks'
 import {
   authStateChanged,
   authUnavailable,
   profileStatusChanged,
+  selectIsProfileConfirmed,
 } from '../redux/slices/authSlice'
 import { subscribeToAuthChanges } from '../services/authService'
 import { checkAndRepairProfile } from '../services/usersService'
 
 export function useAuthListener(): void {
   const dispatch = useAppDispatch()
+  const store = useAppStore()
   const generation = useRef(0)
 
   useEffect(() => {
@@ -23,17 +26,25 @@ export function useAuthListener(): void {
 
           if (!user) return
 
-          dispatch(profileStatusChanged('checking'))
+          // This session already confirmed the profile (registration or repair):
+          // a late Auth event needs no check, so "ready" never flips to "checking" (D2).
+          if (selectIsProfileConfirmed(store.getState(), user.uid)) return
 
-          checkAndRepairProfile(user.uid, user.displayName)
+          // Each check has its own id; the store accepts only the result of the
+          // check it still awaits, for this account (Issue #67).
+          const uid = user.uid
+          const checkId = nanoid()
+          dispatch(profileStatusChanged({ uid, checkId, result: 'checking' }))
+
+          checkAndRepairProfile(uid, user.displayName)
             .then((result) => {
               if (generation.current === gen) {
-                dispatch(profileStatusChanged(result))
+                dispatch(profileStatusChanged({ uid, checkId, result }))
               }
             })
             .catch(() => {
               if (generation.current === gen) {
-                dispatch(profileStatusChanged('error'))
+                dispatch(profileStatusChanged({ uid, checkId, result: 'error' }))
               }
             })
         },
@@ -64,6 +75,6 @@ export function useAuthListener(): void {
 
       return undefined
     }
-  }, [dispatch])
+  }, [dispatch, store])
 }
 
