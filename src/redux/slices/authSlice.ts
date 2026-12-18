@@ -21,12 +21,32 @@ interface ActiveProfileRepair {
   requestId: string
 }
 
+/** The auth listener's profile check whose result is still awaited (Issue #67). */
+interface ActiveProfileCheck {
+  uid: string
+  checkId: string
+}
+
+/** One step of a profile check: `checking` when it starts, then its result. */
+export interface ProfileCheckUpdate {
+  uid: string
+  checkId: string
+  result: ProfileCheckResult | 'checking'
+}
+
 export interface AuthState {
   status: AuthStatus
   user: AuthUser | null
   error: string | null
   profileStatus: ProfileStatus
   activeProfileRepair?: ActiveProfileRepair
+  activeProfileCheck?: ActiveProfileCheck
+  /**
+   * The account whose profile this session itself confirmed (registration or a
+   * repair): a later Auth event for it needs no check (D2). Never kept across a
+   * sign-out or an account change, so the uid alone is never enough.
+   */
+  profileConfirmedFor?: string
 }
 
 export const initialAuthState: AuthState = {
@@ -161,11 +181,25 @@ function clearProfileRepair(state: AuthState) {
   delete state.activeProfileRepair
 }
 
+/** Another account or a sign-out: earlier checks are void, nothing stays confirmed. */
+function forgetProfile(state: AuthState) {
+  clearProfileRepair(state)
+  delete state.activeProfileCheck
+  delete state.profileConfirmedFor
+}
+
+/** A newer, certain answer about the profile voids the running check. */
+function profileSettled(state: AuthState, uid: string, status: 'ready' | 'error') {
+  delete state.activeProfileCheck
+  state.profileStatus = status
+  if (status === 'ready') state.profileConfirmedFor = uid
+}
+
 function signOut(state: AuthState) {
   state.status = 'unauthenticated'
   state.user = null
   state.profileStatus = 'unknown'
-  clearProfileRepair(state)
+  forgetProfile(state)
 }
 
 function isCurrentRepair(
@@ -202,7 +236,7 @@ const authSlice = createSlice({
       if (!sameUser) {
         state.error = null
         state.profileStatus = 'unknown'
-        clearProfileRepair(state)
+        forgetProfile(state)
       }
 
       const knownName = sameUser
@@ -234,11 +268,15 @@ const authSlice = createSlice({
       state.error = null
     },
 
-    profileStatusChanged(
-      state,
-      action: PayloadAction<ProfileCheckResult | 'checking'>,
-    ) {
-      if (state.status !== 'authenticated' || !state.user) {
+    /**
+     * The auth listener's profile check (Issue #67): accepted only for the
+     * signed-in account and only from the check that is still awaited, so a
+     * late result never overwrites a newer answer (registration, repair).
+     */
+    profileStatusChanged(state, action: PayloadAction<ProfileCheckUpdate>) {
+      const { uid, checkId, result } = action.payload
+
+      if (state.status !== 'authenticated' || state.user?.uid !== uid) {
         return
       }
 
@@ -246,7 +284,19 @@ const authSlice = createSlice({
         return
       }
 
-      state.profileStatus = action.payload
+      if (result === 'checking') {
+        state.activeProfileCheck = { uid, checkId }
+        state.profileStatus = 'checking'
+        return
+      }
+
+      const active = state.activeProfileCheck
+      if (active?.uid !== uid || active.checkId !== checkId) {
+        return
+      }
+
+      delete state.activeProfileCheck
+      state.profileStatus = result
     },
   },
 
@@ -261,14 +311,12 @@ const authSlice = createSlice({
         const newUid = action.payload.user.uid
 
         if (previousUid !== newUid) {
-          clearProfileRepair(state)
+          forgetProfile(state)
         }
 
         signIn(state, action.payload.user)
         state.error = action.payload.displayNameError
-        state.profileStatus = action.payload.firestoreError
-          ? 'error'
-          : 'ready'
+        profileSettled(state, newUid, action.payload.firestoreError ? 'error' : 'ready')
       })
 
       .addCase(registerUser.rejected, (state, action) => {
@@ -286,7 +334,7 @@ const authSlice = createSlice({
 
         if (previousUid !== newUid) {
           state.profileStatus = 'unknown'
-          clearProfileRepair(state)
+          forgetProfile(state)
         }
 
         signIn(state, action.payload)
@@ -336,8 +384,8 @@ const authSlice = createSlice({
           return
         }
 
-        state.profileStatus = 'ready'
         clearProfileRepair(state)
+        profileSettled(state, action.payload.uid, 'ready')
       })
 
       .addCase(retryProfileCreation.rejected, (state, action) => {
@@ -382,3 +430,7 @@ export const selectAuthError = (state: StateWithAuth) =>
 
 export const selectProfileStatus = (state: StateWithAuth) =>
   state.auth.profileStatus
+
+/** This session confirmed the profile of `uid` itself (registration or repair, D2). */
+export const selectIsProfileConfirmed = (state: StateWithAuth, uid: string) =>
+  state.auth.profileConfirmedFor === uid && state.auth.user?.uid === uid

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTH_UNAVAILABLE_MESSAGE } from '../redux/slices/authSlice'
+import { AUTH_UNAVAILABLE_MESSAGE, registerUser } from '../redux/slices/authSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import * as authService from '../services/authService'
 import type { AuthUser } from '../types/auth'
@@ -121,5 +121,100 @@ describe('useAuthListener', () => {
       expect.any(Error),
     )
     expect(() => unmount()).not.toThrow()
+  })
+})
+
+describe('profile check race (Issue #67)', () => {
+  /** Holds the listener's profile check until the test settles it. */
+  async function heldCheck() {
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    let finish: (result: 'ready' | 'missing' | 'error') => void = () => {}
+    vi.mocked(checkAndRepairProfile).mockImplementationOnce(
+      () => new Promise((resolve) => { finish = resolve }),
+    )
+    return { checkAndRepairProfile: vi.mocked(checkAndRepairProfile), finish: (r: 'ready' | 'missing' | 'error') => finish(r) }
+  }
+  const registered = (user: AuthUser) => ({
+    type: registerUser.fulfilled.type,
+    payload: { user, displayNameError: null, firestoreError: null },
+  })
+
+  it('registration: the check started before the profile existed cannot turn "ready" into "missing"', async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const held = await heldCheck()
+    const { store } = renderListener()
+
+    // 1. Firebase reports the new account before register() saved the name and profile.
+    act(() => lastListener()({ ...anna, displayName: null }))
+    expect(store.getState().auth.profileStatus).toBe('checking')
+    // 2. register() saved the profile.
+    act(() => {
+      store.dispatch(registered(anna))
+    })
+    expect(store.getState().auth.profileStatus).toBe('ready')
+    // 3. The older check ends with "missing".
+    await act(async () => held.finish('missing'))
+    expect(store.getState().auth.profileStatus).toBe('ready')
+  })
+
+  it('an Auth event that comes after the registration does not check again (no ready → checking, D2)', async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    const { store } = renderListener()
+    act(() => {
+      store.dispatch(registered(anna))
+    })
+
+    const seen: string[] = []
+    const stop = store.subscribe(() => seen.push(store.getState().auth.profileStatus))
+    act(() => lastListener()(anna))
+    stop()
+
+    expect(checkAndRepairProfile).not.toHaveBeenCalled()
+    expect(seen).not.toContain('checking')
+    expect(store.getState().auth.profileStatus).toBe('ready')
+  })
+
+  it('still checks on a normal sign-in, also again for the same account after sign-out', async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    vi.mocked(checkAndRepairProfile).mockResolvedValue('missing')
+    const { store } = renderListener()
+    act(() => {
+      store.dispatch(registered(anna))
+    })
+    act(() => lastListener()(null))
+
+    await act(async () => lastListener()(anna))
+    expect(checkAndRepairProfile).toHaveBeenCalledWith(anna.uid, anna.displayName)
+    // A really missing profile is reported.
+    expect(store.getState().auth.profileStatus).toBe('missing')
+    vi.mocked(checkAndRepairProfile).mockResolvedValue('ready')
+  })
+
+  it("an account change: A's late result does not reach B", async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const held = await heldCheck()
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    const { store } = renderListener()
+    const bob: AuthUser = { uid: 'uid-2', email: 'bob@example.com', displayName: 'Bob' }
+
+    act(() => lastListener()(anna))
+    vi.mocked(checkAndRepairProfile).mockReturnValueOnce(new Promise(() => {}))
+    act(() => lastListener()(bob))
+    await act(async () => held.finish('missing'))
+
+    expect(store.getState().auth.user?.uid).toBe('uid-2')
+    expect(store.getState().auth.profileStatus).toBe('checking')
+  })
+
+  it('a Firestore failure of the current check is still reported as "error"', async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    vi.mocked(checkAndRepairProfile).mockResolvedValueOnce('error')
+    const { store } = renderListener()
+
+    await act(async () => lastListener()(anna))
+    expect(store.getState().auth.profileStatus).toBe('error')
   })
 })
