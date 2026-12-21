@@ -14,9 +14,13 @@ import { Badge } from '../ui/Badge'
 
 interface Props {
   listing: Listing
-  /** Favorite toggle is shown only when a handler is given (logic arrives in Sprint 5). */
+  /** The favorite heart is shown only when a handler is given (Issue #59: FavoriteProductCard). */
   isFavorite?: boolean
   onToggleFavorite?: (listingId: Listing['id']) => void
+  /** The favorite is being saved: `aria-busy`, clicks are ignored, focus stays. */
+  isFavoritePending?: boolean
+  /** A failed save, shown as text under the card (the grid's live region announces it). */
+  favoriteError?: string | null
   headingLevel?: 'h2' | 'h3'
 }
 
@@ -31,6 +35,8 @@ export function ProductCard({
   listing,
   isFavorite = false,
   onToggleFavorite,
+  isFavoritePending = false,
+  favoriteError = null,
   headingLevel: Heading = 'h3',
 }: Props) {
   const { id, title, images, price, size, condition, isSold } = listing
@@ -92,18 +98,25 @@ export function ProductCard({
           <span className="sr-only">Cena: </span>
           {formatPrice(price)}
         </p>
+        {onToggleFavorite && favoriteError && (
+          <p className="mt-1.5 text-xs font-semibold text-danger">{favoriteError}</p>
+        )}
       </div>
 
       {onToggleFavorite && (
         <button
           type="button"
-          onClick={() => onToggleFavorite(id)}
+          onClick={() => {
+            // A click while saving is ignored; the button stays enabled, so focus stays.
+            if (!isFavoritePending) onToggleFavorite(id)
+          }}
+          aria-busy={isFavoritePending || undefined}
           // Toggle button pattern: constant label, state conveyed by aria-pressed only.
           aria-pressed={isFavorite}
           aria-label={`Ulubione: ${title}`}
           className={cn(
             // z-10 keeps the button above the stretched link; 44px touch target.
-            'absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full bg-white/90 shadow-soft transition-colors',
+            'absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full bg-white/90 shadow-soft transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-busy:opacity-70',
             isFavorite ? 'text-favorite' : 'text-ink hover:text-favorite',
           )}
         >

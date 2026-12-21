@@ -441,6 +441,22 @@ describe('create listing route (Issue #39)', () => {
   })
 })
 
+describe('favorites route (Issue #59)', () => {
+  it('loads /favorites on demand, behind ProtectedRoute', () => {
+    const protectedRoute = (routes[0].children ?? []).find((child) => !child.path && child.children)
+    const favoritesRoute = protectedRoute?.children?.find((child) => child.path === 'favorites')
+    expect(favoritesRoute?.lazy).toBeDefined()
+    expect(favoritesRoute?.element).toBeUndefined()
+  })
+
+  it('sends a guest from /favorites to LOGIN', async () => {
+    const router = renderAt('/favorites')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/auth/login')
+  })
+})
+
 describe('edit listing route (Issue #40)', () => {
   const anna: AuthUser = { uid: 'uid-1', email: 'anna@example.com', displayName: 'Anna' }
 

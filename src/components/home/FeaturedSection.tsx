@@ -24,6 +24,7 @@ export function FeaturedSection({ listings, isLoading, error, isStale, retry }: 
         />
 
         <ProductGrid
+          withFavorites
           listings={listings}
           isLoading={isLoading}
           error={error}

@@ -18,7 +18,7 @@ const AUTH_ROUTE_HANDLE: AppRouteHandle = { fillViewport: true }
 /**
  * Route tree shared by the browser router and tests.
  * Pages that need a signed-in user are children of ProtectedRoute (Issue #25);
- * /listing/create (Issue #39) is loaded on demand; /favorites joins in a later sprint.
+ * /listing/create (Issue #39) and /favorites (Issue #59) are loaded on demand.
  *
  * LOGIN and REGISTER are loaded on demand: their forms bring Zod and React Hook
  * Form, which the rest of the app does not need. A first visit straight to such a
@@ -53,6 +53,11 @@ export const routes: RouteObject[] = [
         element: <ProtectedRoute />,
         children: [
           { path: 'profile', element: <Profile /> },
+          {
+            path: 'favorites',
+            lazy: async () => ({ Component: (await import('./pages/Favorites')).Favorites }),
+            hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+          },
           {
             path: 'profile/edit',
             lazy: async () => ({ Component: (await import('./pages/EditProfile')).EditProfile }),

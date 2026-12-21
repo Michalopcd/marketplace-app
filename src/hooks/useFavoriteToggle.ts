@@ -42,6 +42,8 @@ export function useFavoriteToggle(listingId: ListingId) {
     isFavorite,
     isPending,
     toggle,
+    /** This listing's last save failed (rolled back); a card shows only this, not a load error. */
+    saveFailed,
     error: saveFailed
       ? PRODUCT_DETAILS.favoriteFailed
       : loadFailed

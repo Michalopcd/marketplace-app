@@ -86,6 +86,23 @@ Zapisywany jest stan z chwili zatrzymania; zmiany od ostatniego zapisu przepadaj
 - *Po restarcie aplikacja pokazuje „Zaloguj się”* – sesja z poprzedniego uruchomienia emulatora wygasa; konto zostaje, zaloguj się ponownie.
 - *`Error: Process java is not found`* – zainstaluj JDK (patrz niżej).
 
+### Przykładowe ogłoszenia: `npm run seed:local`
+
+Dodaje do działającego `dev:local` 20 przykładowych ogłoszeń ze wszystkich kategorii (w tym sprzedane), 5 publicznych profili sprzedających i zdjęcia produktów z `public/images/listings`, wysyłane do emulatora Storage. Dane pochodzą z `src/data/mockListings.ts` i `mockUsers.ts`, więc nie zależą od zewnętrznych serwisów.
+
+1. W pierwszym terminalu uruchom `npm run dev:local` i poczekaj, aż aplikacja wystartuje.
+2. W drugim terminalu uruchom `npm run seed:local`. Skrypt wypisze, ile ogłoszeń dodał, a ile pominął.
+3. Odśwież MARKETPLACE: ogłoszenia pojawią się od razu, a przy zatrzymaniu `dev:local` (Ctrl+C) zapiszą się w `.emulator-data/`.
+
+- **Tylko świadomie:** seed nie uruchamia się sam, ani przy starcie `dev:local`, ani w testach.
+- **Bez duplikatów:** dokumenty mają stałe identyfikatory `seed-…`. Ponowne uruchomienie pomija istniejące (komunikat „dodano 0”).
+- **Twoje dane zostają:** skrypt tylko dodaje brakujące dokumenty `seed-…`, niczego nie nadpisuje ani nie usuwa.
+- **Tylko lokalnie:** cel jest na stałe ustawiony na emulatory `dev:local` (projekt `demo-now-marketplace-local`, 127.0.0.1, porty 8081/9198/9098, hub 4401). Skrypt odmawia działania, gdy `dev:local` nie działa, i nigdy nie łączy się z prawdziwym Firebase ani z emulatorami E2E.
+- **Sprzedający z seeda nie mają kont logowania:** ich ogłoszenia można przeglądać i dodawać do ulubionych, ale nie edytować.
+- **Usunięcie seeda:** nie ma osobnej komendy. Najprościej przy zatrzymanym środowisku usunąć `.emulator-data/`, co kasuje jednak wszystkie dane lokalne, także Twoje.
+
+Testy: `scripts/seedLocal.test.mjs`.
+
 ### Wariant A: emulatory uruchamiane ręcznie (współdzielone z E2E)
 
 **Wymagania:** Java Development Kit (JDK) 11+ – wymagana przez emulatory Firestore i Storage. Zainstaluj np. `winget install EclipseAdoptium.Temurin.21.JDK` i sprawdź: `java -version`.

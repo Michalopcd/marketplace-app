@@ -158,4 +158,36 @@ describe('ProductCard', () => {
       'true',
     )
   })
+
+  describe('favorite save state (Issue #59)', () => {
+    it('marks the heart busy while saving and ignores clicks then, without disabling it', () => {
+      const onToggleFavorite = vi.fn()
+      renderCard({ listing: fashion, onToggleFavorite, isFavoritePending: true })
+      const button = screen.getByRole('button', { name: `Ulubione: ${fashion.title}` })
+
+      expect(button).toHaveAttribute('aria-busy', 'true')
+      expect(button).toBeEnabled()
+      button.focus()
+      fireEvent.click(button)
+
+      expect(onToggleFavorite).not.toHaveBeenCalled()
+      expect(button).toHaveFocus()
+    })
+
+    it('shows a failed save as visible Polish text', () => {
+      renderCard({
+        listing: fashion,
+        onToggleFavorite: () => {},
+        favoriteError: 'Nie udało się zapisać zmiany w ulubionych. Spróbuj ponownie.',
+      })
+
+      expect(screen.getByText(/Nie udało się zapisać/)).toBeVisible()
+    })
+
+    it('has no live region of its own (the grid announces, one region per list)', () => {
+      renderCard({ listing: fashion, onToggleFavorite: () => {}, favoriteError: 'Błąd' })
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+  })
 })
