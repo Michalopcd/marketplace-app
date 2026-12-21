@@ -127,17 +127,28 @@ describe('Profile', () => {
     expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
   })
 
-  // Known bug #71 (open): with profileStatus "ready", a read that returns no
-  // document leaves an empty space – no card, no message, no way to retry.
-  // `it.fails` keeps the suite honest: it passes only while the bug is there,
-  // and turns red once #71 is fixed, so it must then become a plain `it`.
-  it.fails('#71: a missing profile document after "ready" shows a way to recover, not an empty space', async () => {
+  // Issue #71: with profileStatus "ready", a read that returns no document used
+  // to leave an empty space – no card, no message, no way to retry.
+  it('#71: a missing profile document after "ready" shows a way to recover, not an empty space', async () => {
     vi.mocked(usersService.getPublicUser).mockResolvedValueOnce(null).mockResolvedValue(annaProfile)
     renderProfile()
 
     const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Nie udało się wczytać profilu.')
     fireEvent.click(within(alert).getByRole('button', { name: 'Spróbuj ponownie' }))
     expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('#71: keeps the message and the retry while the profile still cannot be read', async () => {
+    vi.mocked(usersService.getPublicUser).mockResolvedValue(null)
+    renderProfile()
+
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Spróbuj ponownie' }))
+
+    await waitFor(() => expect(usersService.getPublicUser).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się wczytać profilu.')
+    expect(screen.queryByRole('region', { name: 'Anna' })).not.toBeInTheDocument()
   })
 
   it('lists the user\'s own listings with an empty state and "Dodaj pierwsze ogłoszenie"', async () => {

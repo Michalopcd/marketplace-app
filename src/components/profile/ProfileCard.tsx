@@ -47,7 +47,8 @@ export function ProfileCard({ profile, isLoading, error, onRetry }: ProfileCardP
     )
   }
 
-  // A missing profile document: ProfileRepairNotice above explains and repairs it.
+  // No profile before the session check is done: ProfileRepairNotice above explains
+  // and repairs a missing document. After it, useOwnProfile reports one as an error (#71).
   if (!profile) return null
 
   return (

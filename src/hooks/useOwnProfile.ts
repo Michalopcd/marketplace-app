@@ -5,7 +5,7 @@ import type { PublicUser, UserId } from '../types/user'
 export const OWN_PROFILE_ERROR = 'Nie udało się wczytać profilu.'
 
 export interface OwnProfile {
-  /** `null` while loading, on error and when the profile document is missing. */
+  /** `null` while loading and on error; a missing document is reported as an error (#71). */
   profile: PublicUser | null
   isLoading: boolean
   error: string | null
@@ -35,7 +35,9 @@ export function useOwnProfile(uid: UserId | null): OwnProfile {
 
     getPublicUser(uid).then(
       (profile) => {
-        if (isCurrent) setResult({ key, profile, error: null })
+        // Issue #71: callers read only once the session check said "ready", so no
+        // document here is a failed read – shown with a retry, never as an empty card.
+        if (isCurrent) setResult({ key, profile, error: profile ? null : OWN_PROFILE_ERROR })
       },
       () => {
         if (isCurrent) setResult({ key, profile: null, error: OWN_PROFILE_ERROR })

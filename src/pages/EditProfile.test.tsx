@@ -89,6 +89,18 @@ describe('EditProfile (Issue #57)', () => {
     expect(screen.getByText('10 / 500')).toBeInTheDocument()
   })
 
+  it('#71: a profile that cannot be read after "ready" shows a retry, not an empty page', async () => {
+    vi.mocked(usersService.getPublicUser).mockResolvedValueOnce(null)
+    renderEdit()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(C.card.errorTitle)
+    fireEvent.click(within(alert).getByRole('button', { name: C.card.retry }))
+
+    expect(await screen.findByDisplayValue('Stary opis')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('shows field errors with a summary that links to the fields, and saves nothing', async () => {
     renderEdit()
     await screen.findByDisplayValue('Stary opis')
