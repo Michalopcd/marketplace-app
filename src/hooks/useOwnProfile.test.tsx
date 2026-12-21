@@ -48,11 +48,19 @@ describe('useOwnProfile (Issue #57)', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
   })
 
-  it('reports a missing profile as no profile, not as an error', async () => {
-    vi.spyOn(usersService, 'getPublicUser').mockResolvedValue(null)
+  // Issue #71: the hook reads only after the session check said "ready", so a
+  // missing document here is a failed read, never a loaded profile.
+  it('reports a profile that cannot be read after the check as an error, and reads again on retry (#71)', async () => {
+    const spy = vi.spyOn(usersService, 'getPublicUser').mockResolvedValueOnce(null).mockResolvedValueOnce(profile)
     const { result } = renderHook(() => useOwnProfile('uid-1'))
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(result.current).toMatchObject({ profile: null, error: null })
+    expect(result.current).toMatchObject({ profile: null, error: OWN_PROFILE_ERROR })
+
+    act(() => result.current.retry())
+
+    await waitFor(() => expect(result.current.profile).toEqual(profile))
+    expect(result.current.error).toBeNull()
+    expect(spy).toHaveBeenCalledTimes(2)
   })
 
   it('shows an error and loads again on retry', async () => {
