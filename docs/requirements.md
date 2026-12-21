@@ -175,6 +175,13 @@ Zasady:
 - Osobna lista ulubionych produktów
 - Zapisywanie ulubionych dla zalogowanego użytkownika
 
+Stan po Sprincie 5 (#58, #59, audyt #60):
+
+- Ulubione są zapisywane w Firestore w `/users/{uid}/favorites/{listingId}` (samo pole `createdAt`, bez kopii danych ogłoszenia); odczyt i zapis ma wyłącznie właściciel.
+- Serce jest na kartach HOME i MARKETPLACE oraz na stronie szczegółów; wszystkie widoki korzystają z jednego stanu Redux, a zmiana jest widoczna od razu i wycofywana przy błędzie zapisu.
+- Gość po kliknięciu serca trafia na logowanie i wraca na stronę, z której przyszedł.
+- Strona `/favorites` jest chroniona logowaniem, pokazuje ulubione od najnowszych, pomija usunięte ogłoszenia i oznacza sprzedane; komunikat o usunięciu z ulubionych pojawia się po potwierdzeniu zapisu.
+
 ## 5. Funkcjonalności przyszłych wersji
 
 Nie implementować w pierwszym etapie bez dodatkowej decyzji.
