@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { Listing } from '../../types/listing'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { STALE_DATA_MESSAGE, StaleDataNotice } from '../ui/StaleDataNotice'
+import { FavoriteProductCard } from './FavoriteProductCard'
 import { ProductCard } from './ProductCard'
 import { ProductCardSkeleton } from './ProductCardSkeleton'
 
@@ -16,6 +17,8 @@ interface ProductGridProps {
   onRetry?: () => void
   skeletonCount?: number
   emptyTitle?: string
+  /** Announced while loading (default: "Ładowanie produktów…"). */
+  loadingLabel?: string
   emptyDescription?: string
   emptyAction?: ReactNode
   favoriteIds?: ReadonlySet<Listing['id']>
@@ -24,6 +27,12 @@ interface ProductGridProps {
   withSidebar?: boolean
   /** 3 columns from md, 4 from lg ("Moje ogłoszenia", Issue #57). */
   threeOnTablet?: boolean
+  /** Cards with a working favorite heart (Redux + Firestore, Issue #59). */
+  withFavorites?: boolean
+  /** The user's own favorite toggle on a card ended with this message. */
+  onFavoriteOutcome?: (message: string) => void
+  /** A card's heart was pressed (FAVORITES: which card the user is removing). */
+  onFavoriteClick?: (listing: Listing) => void
   /** Owner actions under each card, e.g. "Edytuj" in "Moje ogłoszenia" (Issue #57). */
   renderActions?: (listing: Listing) => ReactNode
 }
@@ -39,16 +48,29 @@ const gridColumns = (withSidebar: boolean, threeOnTablet: boolean) =>
 
 export function ProductGrid(props: ProductGridProps) {
   const showStale = Boolean(props.isStale) && !props.isLoading && !props.error
+  // The latest favorite outcome of a card (Issue #59): one live region per grid,
+  // not one per card. It wins over the stale notice, being the newer event.
+  const [favoriteMessage, setFavoriteMessage] = useState<string | null>(null)
+  const { onFavoriteOutcome } = props
+  const handleFavoriteOutcome = useCallback(
+    (message: string) => {
+      setFavoriteMessage(message)
+      onFavoriteOutcome?.(message)
+    },
+    [onFavoriteOutcome],
+  )
 
   return (
     <>
       <p role="status" className="sr-only">
-        {props.isLoading ? 'Ładowanie produktów…' : showStale ? STALE_DATA_MESSAGE : ''}
+        {props.isLoading
+          ? (props.loadingLabel ?? 'Ładowanie produktów…')
+          : (favoriteMessage ?? (showStale ? STALE_DATA_MESSAGE : ''))}
       </p>
 
       {showStale && <StaleDataNotice announcedElsewhere />}
 
-      <ProductGridContent {...props} />
+      <ProductGridContent {...props} onFavoriteOutcome={handleFavoriteOutcome} />
     </>
   )
 }
@@ -67,6 +89,9 @@ function ProductGridContent({
   withSidebar = false,
   threeOnTablet = false,
   renderActions,
+  withFavorites = false,
+  onFavoriteOutcome,
+  onFavoriteClick,
 }: ProductGridProps) {
   const gridClassName = gridColumns(withSidebar, threeOnTablet)
 
@@ -103,11 +128,19 @@ function ProductGridContent({
     <ul className={gridClassName}>
       {listings.map((listing) => (
         <li key={listing.id} className="min-w-0">
-          <ProductCard
-            listing={listing}
-            isFavorite={favoriteIds?.has(listing.id) ?? false}
-            onToggleFavorite={onToggleFavorite}
-          />
+          {withFavorites ? (
+            <FavoriteProductCard
+              listing={listing}
+              onFavoriteOutcome={onFavoriteOutcome}
+              onFavoriteClick={onFavoriteClick}
+            />
+          ) : (
+            <ProductCard
+              listing={listing}
+              isFavorite={favoriteIds?.has(listing.id) ?? false}
+              onToggleFavorite={onToggleFavorite}
+            />
+          )}
           {renderActions && (
             <div data-card-actions className="mt-2.5">
               {renderActions(listing)}

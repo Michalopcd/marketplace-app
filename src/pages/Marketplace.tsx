@@ -141,6 +141,7 @@ export function Marketplace() {
               ) : (
                 <ProductGrid
                   withSidebar
+                  withFavorites
                   listings={pagination.visibleItems}
                   isLoading={isLoading}
                   error={error}

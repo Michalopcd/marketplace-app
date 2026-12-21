@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useFavoriteOutcome } from '../../hooks/useFavoriteOutcome'
 import { HeartIcon } from '../icons/HeartIcon'
 import { Button } from '../ui/Button'
 import { PRODUCT_DETAILS } from './productDetailsContent'
@@ -19,32 +19,12 @@ interface FavoriteButtonProps {
  * ulubionych", `aria-pressed` and a polite announcement after each toggle.
  */
 export function FavoriteButton({ isFavorite, onToggle, isPending = false, error = null, onRetry }: FavoriteButtonProps) {
-  // `awaiting`: the state before the user's click, until that click has an outcome.
-  // The outcome is read once the save has ended (not pending): a change shows a
-  // success; no change (guest, ignored click, rollback) shows nothing. Any later
-  // change of `isFavorite` (Firestore sync, another device) clears the message.
-  const [awaiting, setAwaiting] = useState<boolean | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [shownFavorite, setShownFavorite] = useState(isFavorite)
-
-  // Adjusting state while rendering (React's pattern for reacting to new props).
-  if (awaiting !== null && !isPending) {
-    setAwaiting(null)
-    setShownFavorite(isFavorite)
-    setSuccess(
-      isFavorite !== awaiting
-        ? isFavorite ? PRODUCT_DETAILS.addedFavorite : PRODUCT_DETAILS.removedFavorite
-        : null,
-    )
-  } else if (awaiting === null && isFavorite !== shownFavorite) {
-    setShownFavorite(isFavorite)
-    setSuccess(null)
-  }
+  const { success, markClick } = useFavoriteOutcome(isFavorite, isPending)
 
   const handleClick = () => {
     // A click while saving is ignored here too; the button stays enabled (focus kept).
     if (isPending) return
-    setAwaiting(isFavorite)
+    markClick()
     onToggle()
   }
 
