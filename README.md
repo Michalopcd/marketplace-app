@@ -185,6 +185,18 @@ npx playwright show-report                        # raport HTML ostatniego przeb
 
 **Problemy:**
 - *Pojedyncze testy kończą się „Could not reach Cloud Firestore backend” albo przekroczeniem czasu* – na komputerze deweloperskim z Windows lokalne połączenia w trakcie przebiegu E2E co jakiś czas stoją przez ok. 10 s – dotyczy to emulatora Firestore, ale także serwera Vite (port 5174), więc nie da się tego przypisać samemu emulatorowi. Zapisy Firestore czekają wtedy na połączenie, a asercje kończą się przed nim. Przyczyna nie jest ustalona; zgłoszenie i pomiary: Issue #70, `docs/audits/sprint-4-audit.md` (sekcja 4) i `docs/audits/sprint-5-audit.md`. Nie zwiększamy w tym celu limitów czasu.
+  - **Co wiadomo (Issue #70):**
+    - problem występuje lokalnie na Windows, a w GitHub Actions (Linux) testy przechodzą;
+    - przestój trwa ok. 10 s lub jego wielokrotność i dotyka wtedy każdego lokalnego połączenia, także między dwoma procesami Node niezwiązanymi z aplikacją;
+    - połączenie zestawia się od razu, a stoją dopiero przesyłane dane; procesor i dysk są w tym czasie prawie bezczynne;
+    - przestoje pojawiają się, gdy przeglądarka łączy się z emulatorem Firestore; po zablokowaniu tego ruchu nie występowały;
+    - nasilenie zmienia się w czasie: ta sama konfiguracja dawała raz 0/10, a raz 10/10.
+  - **Hipotezy (niepotwierdzone):** programy filtrujące ruch na tym komputerze (Avast, Npcap, ExpressVPN). Trzy serie 10/10 przeszły zarówno przy wyłączonej, jak i przy włączonej osłonie Avast Web Shield.
+  - **Gdy problem wróci,** zanim uruchomisz kolejne serie E2E:
+    1. Zatrzymaj E2E, `npm run dev` i `npm run dev:local`.
+    2. Uruchom na ok. 60 s prosty pomiar: serwer i klient TCP w Node na `127.0.0.1`, który zapisuje każde połączenie dłuższe niż 1 s.
+    3. Jeśli przestoje występują bez E2E, problem dotyczy systemu, a nie projektu. Wyłącz na chwilę jeden program filtrujący (np. Avast Web Shield) i sprawdź, czy przestoje ustały od razu. Potem włącz go z powrotem.
+    4. Wynik dopisz do Issue #70.
 - *Testy równoległe (`--workers` > 1) utykają na `page.goto`* – domyślnie suita działa na 1 workerze. Na komputerze deweloperskim z Windows pomiary pokazały, że przy kilku przeglądarkach naraz lokalne połączenia TCP (`127.0.0.1`) zatrzymują się w taktach ok. 10 s – także do serwera kontrolnego niezwiązanego z aplikacją – więc strony nie zdążają się załadować; dotyczy to również testów Sprintu 2. Pomiary nie wskazały błędu w aplikacji, Vite, emulatorze ani testach. Źródła opóźnień w systemie nie potwierdzono: na tym komputerze działają programy filtrujące ruch sieciowy (Avast, ExpressVPN), ale ich udziału nie zweryfikowano. Szczegóły: `docs/audits/sprint-3-audit.md`, sekcja 4. Izolację danych sprawdza wtedy `--repeat-each=3` na 1 workerze.
 - *Port 5174 jest zajęty* – zostało poprzednie uruchomienie Vite w trybie `e2e`; zamknij je i uruchom testy ponownie.
 - *Port 9099/8080/9199 jest zajęty przez inny proces niż emulator* – zwolnij port; działające emulatory `npm run emulators` są używane ponownie.
