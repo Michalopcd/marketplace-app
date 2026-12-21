@@ -63,7 +63,7 @@ test.describe('Favorites on cards and the FAVORITES page', () => {
     consoleErrors,
   }) => {
     await logIn(page, otherUser)
-    await page.goto(`/marketplace?q=${encodeURIComponent(ownListing.title)}`)
+    await page.goto(`/marketplace?query=${encodeURIComponent(ownListing.title)}`)
 
     await cardHeart(page, ownListing.title).click()
     await expect(cardHeart(page, ownListing.title)).toHaveAttribute('aria-pressed', 'true')
@@ -93,13 +93,13 @@ test.describe('Favorites on cards and the FAVORITES page', () => {
     ownListing,
     otherUser,
   }) => {
-    const search = `/marketplace?q=${encodeURIComponent(ownListing.title)}`
+    const search = `/marketplace?query=${encodeURIComponent(ownListing.title)}`
     await page.goto(search)
     await cardHeart(page, ownListing.title).click()
     await expect(page).toHaveURL(/\/auth\/login$/)
 
     await submitLogin(page, otherUser)
-    await expect(page).toHaveURL(new RegExp(`/marketplace\\?q=`))
+    await expect(page).toHaveURL(new RegExp(`/marketplace\\?query=`))
     await expect(cardHeart(page, ownListing.title)).toHaveAttribute('aria-pressed', 'false')
 
     await loc.accountButton(page).click()

@@ -127,6 +127,19 @@ describe('Profile', () => {
     expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
   })
 
+  // Known bug #71 (open): with profileStatus "ready", a read that returns no
+  // document leaves an empty space – no card, no message, no way to retry.
+  // `it.fails` keeps the suite honest: it passes only while the bug is there,
+  // and turns red once #71 is fixed, so it must then become a plain `it`.
+  it.fails('#71: a missing profile document after "ready" shows a way to recover, not an empty space', async () => {
+    vi.mocked(usersService.getPublicUser).mockResolvedValueOnce(null).mockResolvedValue(annaProfile)
+    renderProfile()
+
+    const alert = await screen.findByRole('alert')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(await screen.findByRole('region', { name: 'Anna' })).toBeInTheDocument()
+  })
+
   it('lists the user\'s own listings with an empty state and "Dodaj pierwsze ogłoszenie"', async () => {
     renderProfile()
 
