@@ -10,6 +10,8 @@ import { PageLoader } from '../components/ui/PageLoader'
 import { useAuth } from '../hooks/useAuth'
 import { useCreateListing } from '../hooks/useCreateListing'
 import { usePreventUnload } from '../hooks/usePreventUnload'
+import { useToast } from '../hooks/useToast'
+import { LISTING_FORM_CONTENT } from '../components/listing-form/listingFormContent'
 import { APP_NAME } from '../utils/constants'
 import { productPath } from '../utils/paths'
 
@@ -18,6 +20,7 @@ const PAGE_TITLE = `Dodaj ogłoszenie – ${APP_NAME}`
 export function CreateListing() {
   const { user, profileStatus } = useAuth()
   const navigate = useNavigate()
+  const showToast = useToast()
   const {
     execute,
     cancel,
@@ -88,9 +91,10 @@ export function CreateListing() {
       if (!listing) return
 
       navigatingRef.current = true
+      showToast({ message: LISTING_FORM_CONTENT.createdToast })
       navigate(productPath(listing.id), { replace: true })
     },
-    [user, execute, navigate],
+    [user, execute, navigate, showToast],
   )
 
   if (!user) return null

@@ -4,7 +4,10 @@ import { ArrowLeftIcon, SearchIcon } from '../components/icons/icons'
 import { DeleteListingDialog } from '../components/listing-form/DeleteListingDialog'
 import { buildImageChanges, existingToImageFile } from '../components/listing-form/imageChanges'
 import { ListingForm, type ListingFormData } from '../components/listing-form/ListingForm'
-import { EDIT_LISTING_CONTENT as C } from '../components/listing-form/listingFormContent'
+import {
+  EDIT_LISTING_CONTENT as C,
+  LISTING_FORM_CONTENT,
+} from '../components/listing-form/listingFormContent'
 import { PRODUCT_DETAILS } from '../components/product-details/productDetailsContent'
 import { SoldToggle } from '../components/product-details/SoldToggle'
 import { ButtonLink } from '../components/ui/ButtonLink'
@@ -17,6 +20,7 @@ import { useLeaveAfterDelete } from '../hooks/useLeaveAfterDelete'
 import { useListing } from '../hooks/useListing'
 import { useMountedRef } from '../hooks/useMountedRef'
 import { usePreventUnload } from '../hooks/usePreventUnload'
+import { useToast } from '../hooks/useToast'
 import { useUpdateListing } from '../hooks/useUpdateListing'
 import type { Listing } from '../types/listing'
 import { APP_NAME } from '../utils/constants'
@@ -44,6 +48,7 @@ function initialValues(listing: Listing): Partial<ListingFormInput> {
 /** The form with the owner's side cards: status and deletion (Makiety C). */
 function EditView({ listing }: { listing: Listing }) {
   const navigate = useNavigate()
+  const showToast = useToast()
   const mountedRef = useMountedRef()
   const leaveAfterDelete = useLeaveAfterDelete()
   const { execute, isLoading, progress, error } = useUpdateListing()
@@ -73,11 +78,13 @@ function EditView({ listing }: { listing: Listing }) {
       )
 
       // The save finishes even if the user moved on; don't pull them back.
+      // The toast is shown either way: the save itself succeeded.
+      showToast({ message: LISTING_FORM_CONTENT.updatedToast })
       if (mountedRef.current) {
         navigate(productPath(updated.id))
       }
     },
-    [listing.id, listing.images, execute, navigate, mountedRef],
+    [listing.id, listing.images, execute, navigate, mountedRef, showToast],
   )
 
   return (

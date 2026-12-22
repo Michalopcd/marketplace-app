@@ -4,6 +4,7 @@ import { useFavoritesSync } from '../../hooks/useFavoritesSync'
 import { useFillsViewport } from '../../hooks/useFillsViewport'
 import { useListingsSubscription } from '../../hooks/useListingsSubscription'
 import { cn } from '../../utils/cn'
+import { ToastProvider } from '../ui/Toast'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
 
@@ -22,8 +23,10 @@ export function RootLayout() {
   const fillsViewport = useFillsViewport()
 
   return (
-    // Rows: header, main, footer. Every child is placed explicitly, so the optional
-    // spacer below can overlap the header and main rows.
+    // Toasts for results of user actions on every page (Issue #76).
+    <ToastProvider>
+    {/* Rows: header, main, footer. Every child is placed explicitly, so the optional
+        spacer below can overlap the header and main rows. */}
     <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] *:col-start-1 [&>footer]:row-start-3 [&>header]:row-start-1">
       <a
         href={`#${MAIN_CONTENT_ID}`}
@@ -58,5 +61,6 @@ export function RootLayout() {
       </main>
       <SiteFooter />
     </div>
+    </ToastProvider>
   )
 }

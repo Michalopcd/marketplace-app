@@ -79,6 +79,10 @@ export const LISTING_FORM_CONTENT = {
   submittingEdit: 'Zapisywanie…',
 
   errorSummary: 'Formularz zawiera błędy. Popraw zaznaczone pola.',
+
+  /** Toasts after a successful save (Issue #76). */
+  createdToast: 'Ogłoszenie zostało opublikowane',
+  updatedToast: 'Zmiany w ogłoszeniu zostały zapisane',
 } as const
 
 /** "Usuń ogłoszenie" dialog (Issue #40, Makiety C, D10). */
