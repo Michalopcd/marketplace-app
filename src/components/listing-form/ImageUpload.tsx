@@ -283,7 +283,9 @@ export function ImageUpload({
 
       {/* Image previews */}
       {hasImages && (
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        // As many tiles per row as fit at 152 px or more: a tile needs room for
+        // three 44 px buttons, whatever the width of the form (Issue #77).
+        <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
           {images.map((img, idx) => (
             <li
               key={img.id}
@@ -321,7 +323,7 @@ export function ImageUpload({
                     disabled={idx === 0 || disabled}
                     onClick={() => moveImage(img.id, -1)}
                     aria-label={`${C.moveUp}: zdjęcie ${idx + 1}`}
-                    className="grid size-11 place-items-center rounded text-sm text-muted transition-colors hover:bg-sage hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-30 disabled:hover:bg-transparent"
+                    className="grid size-11 shrink-0 place-items-center rounded text-sm text-muted transition-colors hover:bg-sage hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-30 disabled:hover:bg-transparent"
                   >
                     ↑
                   </button>
@@ -330,7 +332,7 @@ export function ImageUpload({
                     disabled={idx === images.length - 1 || disabled}
                     onClick={() => moveImage(img.id, 1)}
                     aria-label={`${C.moveDown}: zdjęcie ${idx + 1}`}
-                    className="grid size-11 place-items-center rounded text-sm text-muted transition-colors hover:bg-sage hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-30 disabled:hover:bg-transparent"
+                    className="grid size-11 shrink-0 place-items-center rounded text-sm text-muted transition-colors hover:bg-sage hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-30 disabled:hover:bg-transparent"
                   >
                     ↓
                   </button>
@@ -340,7 +342,7 @@ export function ImageUpload({
                   disabled={disabled}
                   onClick={() => removeImage(img.id)}
                   aria-label={`${C.remove}: zdjęcie ${idx + 1}`}
-                  className="grid size-11 place-items-center rounded text-sm text-danger transition-colors hover:bg-danger/10 focus-visible:outline-offset-[-2px] disabled:opacity-30"
+                  className="grid size-11 shrink-0 place-items-center rounded text-sm text-danger transition-colors hover:bg-danger/10 focus-visible:outline-offset-[-2px] disabled:opacity-30"
                 >
                   ✕
                 </button>

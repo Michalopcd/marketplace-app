@@ -71,7 +71,7 @@ export function ProductCard({
         <p className="text-[11px] font-bold tracking-[0.05em] text-muted uppercase">
           {categoryLine(listing)}
         </p>
-        <Heading className="mt-1 font-display text-lg leading-tight">
+        <Heading className="mt-1 font-display text-lg leading-tight [overflow-wrap:anywhere]">
           {/* Stretched link: the whole card is clickable, with one focus stop. */}
           <Link
             to={productPath(id)}

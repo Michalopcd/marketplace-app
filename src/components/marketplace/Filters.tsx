@@ -34,7 +34,8 @@ function Option({ name, label, checked, onSelect, compact = false }: OptionProps
     <label
       className={cn(
         'flex cursor-pointer items-center gap-3 has-checked:font-bold has-checked:text-forest',
-        compact ? 'min-h-10 text-[13px]' : 'min-h-11 text-sm',
+        // Both sizes keep a 44 px touch target (Issue #77); compact only has smaller text.
+        compact ? 'min-h-11 text-[13px]' : 'min-h-11 text-sm',
       )}
     >
       <input
