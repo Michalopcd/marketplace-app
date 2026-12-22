@@ -62,6 +62,10 @@ describe('AccountMenu', () => {
 
     expect(trigger()).toHaveAttribute('aria-expanded', 'false')
     expect(trigger()).toHaveTextContent('Anna')
+    // Name from the text, not aria-label: it always contains the visible name (Issue #78).
+    expect(trigger()).not.toHaveAttribute('aria-label')
+    // Exactly once: the avatar's initial is hidden and does not repeat the name.
+    expect(trigger()).toHaveAccessibleName('Menu konta: Anna')
     expect(screen.queryByRole('list', { name: 'Konto' })).not.toBeInTheDocument()
   })
 

@@ -407,4 +407,48 @@ describe('ImageUpload', () => {
     const zone = screen.getByRole('button', { name: /przeciągnij/i })
     expect(zone).toHaveAttribute('aria-disabled', 'true')
   })
+
+  // Issue #78: no control inside another, and the name is the visible text (WCAG 2.5.3).
+  it('keeps the file input outside the drop zone, named by its visible text', () => {
+    renderImageUpload([createNewImage()])
+    const zone = screen.getByRole('button', { name: /przeciągnij zdjęcia tutaj/i })
+    expect(zone.querySelector('input, button, a')).toBeNull()
+    expect(zone).not.toHaveAttribute('aria-label')
+    expect(zone).toHaveAccessibleName(expect.stringContaining('1/10'))
+  })
+
+  describe('without a mouse (Issue #78)', () => {
+    const fileInput = () => screen.getByLabelText('Zdjęcia') as HTMLInputElement
+    const zone = () => screen.getByRole('button', { name: /przeciągnij zdjęcia tutaj/i })
+
+    it('labels the hidden file input "Zdjęcia" and keeps it out of the Tab order', () => {
+      renderImageUpload()
+      expect(fileInput()).toHaveAttribute('type', 'file')
+      expect(fileInput()).toHaveAttribute('tabindex', '-1')
+      expect(zone()).toHaveAttribute('tabindex', '0')
+    })
+
+    it('opens the file picker from the label', () => {
+      renderImageUpload()
+      const onPick = vi.fn()
+      fileInput().addEventListener('click', onPick)
+      fireEvent.click(screen.getByText('Zdjęcia'))
+      expect(onPick).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['Enter', ' '])('opens the file picker with %j on the drop zone', (key) => {
+      renderImageUpload()
+      const onPick = vi.fn()
+      fileInput().addEventListener('click', onPick)
+      zone().focus()
+      fireEvent.keyDown(zone(), { key })
+      expect(onPick).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives the drop zone its visible text as name and the hint as description', () => {
+      renderImageUpload()
+      expect(zone()).toHaveAccessibleName('Przeciągnij zdjęcia tutaj lub kliknij, aby wybrać')
+      expect(zone()).toHaveAccessibleDescription('Dodaj od 1 do 10 zdjęć. Pierwsze zdjęcie będzie główne.')
+    })
+  })
 })

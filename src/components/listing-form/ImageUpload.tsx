@@ -211,11 +211,22 @@ export function ImageUpload({
       </label>
       <p id={hintId} className="mb-3 text-xs text-muted">{LISTING_FORM_CONTENT.hints.images}</p>
 
-      {/* Drop zone */}
+      {/* Outside the drop zone: a control must not sit inside another (Issue #78). */}
+      <input
+        id={inputId}
+        type="file"
+        accept={ACCEPTED_TYPES}
+        multiple
+        onChange={handleInputChange}
+        disabled={!canAdd}
+        className="sr-only"
+        tabIndex={-1}
+      />
+
+      {/* Drop zone; its name is its visible text (WCAG 2.5.3, Issue #78). */}
       <div
         role="button"
         id={regionId}
-        aria-label={C.dropzone}
         aria-describedby={[hintId, error ? errorId : ''].filter(Boolean).join(' ') || undefined}
         aria-disabled={!canAdd}
         onDrop={handleDrop}
@@ -239,16 +250,6 @@ export function ImageUpload({
         }}
         tabIndex={canAdd ? 0 : -1}
       >
-        <input
-          id={inputId}
-          type="file"
-          accept={ACCEPTED_TYPES}
-          multiple
-          onChange={handleInputChange}
-          disabled={!canAdd}
-          className="sr-only"
-          tabIndex={-1}
-        />
         <p className="text-sm text-muted">
           {isDragOver && canAdd ? C.dropzoneActive : C.dropzone}
         </p>
