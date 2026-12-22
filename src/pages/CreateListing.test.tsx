@@ -10,6 +10,8 @@ import type { ProfileStatus } from '../redux/slices/authSlice'
 import type { ListingFormData, ListingFormProps } from '../components/listing-form/ListingForm'
 import type { CreateListingStage } from '../hooks/useCreateListing'
 import { CreateListing } from './CreateListing'
+import { ToastProvider } from '../components/ui/Toast'
+import { LISTING_FORM_CONTENT } from '../components/listing-form/listingFormContent'
 
 vi.mock('../services/authService', () => ({
   register: vi.fn(),
@@ -179,7 +181,9 @@ function renderCreateListing(initialPath = '/listing/create') {
 
   render(
     <Provider store={store}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </Provider>,
   )
 
@@ -485,6 +489,35 @@ describe('CreateListing', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/product/new-listing-1')
       })
+    })
+
+    it('announces the published listing in a toast', async () => {
+      mockExecute.mockResolvedValueOnce(LISTING_STUB)
+      renderCreateListing()
+
+      await screen.findByRole('heading', { name: /dodaj ogłoszenie/i })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('submit-btn'))
+      })
+
+      expect(
+        await screen.findByText(LISTING_FORM_CONTENT.createdToast),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(LISTING_FORM_CONTENT.createdToast).closest('[aria-live]'),
+      ).toHaveAttribute('aria-live', 'polite')
+    })
+
+    it('shows no success toast when publishing is cancelled', async () => {
+      mockExecute.mockResolvedValueOnce(null)
+      renderCreateListing()
+
+      await screen.findByRole('heading', { name: /dodaj ogłoszenie/i })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('submit-btn'))
+      })
+
+      expect(screen.queryByText(LISTING_FORM_CONTENT.createdToast)).not.toBeInTheDocument()
     })
 
     it('passes isSubmitting to form to prevent double submit', async () => {

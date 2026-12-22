@@ -38,6 +38,10 @@ test.describe('Owner actions', () => {
 
     await expect(page).toHaveURL(new RegExp(`/product/${ownListing.id}$`))
     await expect(page.getByRole('heading', { name: 'Lampa biurkowa, mosiądz', level: 1 })).toBeVisible()
+    // Toast after saving (Issue #76), in the polite live region.
+    await expect(
+      page.locator('[aria-live="polite"]').getByText('Zmiany w ogłoszeniu zostały zapisane'),
+    ).toBeVisible()
 
     const listing = await getDocument('listings', ownListing.id)
     expect(listing).toMatchObject({ title: 'Lampa biurkowa, mosiądz', userId: registeredUser.localId })

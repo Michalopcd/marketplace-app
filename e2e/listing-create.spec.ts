@@ -47,6 +47,10 @@ test.describe('Create listing', () => {
     await expect(page).toHaveURL(/\/product\/[A-Za-z0-9]+$/)
     await expect(page.getByRole('heading', { name: 'Fotel z giętego drewna', level: 1 })).toBeVisible()
     await expect(loc.ownerCard(page)).toBeVisible()
+    // Toast after publishing (Issue #76), in the polite live region.
+    await expect(
+      page.locator('[aria-live="polite"]').getByText('Ogłoszenie zostało opublikowane'),
+    ).toBeVisible()
 
     const listingId = new URL(page.url()).pathname.split('/').pop() ?? ''
     const listing = await getDocument('listings', listingId)

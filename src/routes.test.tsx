@@ -32,6 +32,9 @@ vi.mock('./services/listingsService', async (importOriginal) => ({
   }),
 }))
 
+/** The pages: children of the layout's page error boundary (Issue #76). */
+const PAGE_ROUTES = routes[0].children?.[0]?.children ?? []
+
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(
@@ -88,6 +91,87 @@ describe('RouteError', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/^Błąd \d+/)).not.toBeInTheDocument()
     expect(screen.getByRole('main')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeInTheDocument()
+  })
+})
+
+describe('page error boundary', () => {
+  /** The real route tree with a page that throws while rendering until `fixed` is set. */
+  function renderBrokenPage(state: { fixed: boolean }) {
+    function Broken() {
+      if (!state.fixed) throw new Error('render failed')
+      return <h1>Strona naprawiona</h1>
+    }
+    const [root] = routes
+    const [pages] = root.children ?? []
+    const router = createMemoryRouter(
+      [
+        {
+          path: root.path,
+          element: root.element,
+          errorElement: root.errorElement,
+          children: [
+            {
+              errorElement: pages.errorElement,
+              children: [...(pages.children ?? []), { path: 'broken', Component: Broken }],
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/broken'] },
+    )
+    render(
+      <Provider store={setupStore()}>
+        <RouterProvider router={router} />
+      </Provider>,
+    )
+    return router
+  }
+
+  it('keeps the header and footer when a page fails to render', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderBrokenPage({ fixed: false })
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Coś poszło nie tak' })
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1 })).toBe(heading)
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+  })
+
+  it('moves focus to the error heading so it is announced', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderBrokenPage({ fixed: false })
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Coś poszło nie tak' }),
+    ).toHaveFocus()
+  })
+
+  it('renders the page again after "Spróbuj ponownie"', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const state = { fixed: false }
+    renderBrokenPage(state)
+
+    await screen.findByRole('heading', { level: 1, name: 'Coś poszło nie tak' })
+    state.fixed = true
+    fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Strona naprawiona' }),
+    ).toBeInTheDocument()
+  })
+
+  it('clears the error when the user navigates elsewhere', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const router = renderBrokenPage({ fixed: false })
+
+    await screen.findByRole('heading', { level: 1, name: 'Coś poszło nie tak' })
+    await act(() => router.navigate('/'))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Daj rzeczom drugie życie' }),
+    ).toBeInTheDocument()
   })
 })
 
@@ -215,7 +299,7 @@ describe('routes', () => {
 
 describe('auth routes (Issue #24)', () => {
   it('loads LOGIN and REGISTER on demand, outside the main bundle', () => {
-    const children = routes[0].children ?? []
+    const children = PAGE_ROUTES
     for (const path of ['auth/login', 'auth/register']) {
       const route = children.find((child) => child.path === path)
       expect(route?.lazy).toBeDefined()
@@ -371,7 +455,7 @@ describe('create listing route (Issue #39)', () => {
   }
 
   it('loads /listing/create on demand, outside the main bundle', () => {
-    const protectedRoute = (routes[0].children ?? []).find(
+    const protectedRoute = (PAGE_ROUTES).find(
       (child) => !child.path && child.children,
     )
     const createRoute = protectedRoute?.children?.find(
@@ -382,7 +466,7 @@ describe('create listing route (Issue #39)', () => {
   })
 
   it('loads /profile/edit on demand, outside the main bundle (Issue #57)', () => {
-    const protectedRoute = (routes[0].children ?? []).find((child) => !child.path && child.children)
+    const protectedRoute = (PAGE_ROUTES).find((child) => !child.path && child.children)
     const editRoute = protectedRoute?.children?.find((child) => child.path === 'profile/edit')
     expect(editRoute?.lazy).toBeDefined()
     expect(editRoute?.element).toBeUndefined()
@@ -443,7 +527,7 @@ describe('create listing route (Issue #39)', () => {
 
 describe('favorites route (Issue #59)', () => {
   it('loads /favorites on demand, behind ProtectedRoute', () => {
-    const protectedRoute = (routes[0].children ?? []).find((child) => !child.path && child.children)
+    const protectedRoute = (PAGE_ROUTES).find((child) => !child.path && child.children)
     const favoritesRoute = protectedRoute?.children?.find((child) => child.path === 'favorites')
     expect(favoritesRoute?.lazy).toBeDefined()
     expect(favoritesRoute?.element).toBeUndefined()
@@ -468,7 +552,7 @@ describe('edit listing route (Issue #40)', () => {
   }
 
   it('loads /listing/:id/edit on demand, behind ProtectedRoute', () => {
-    const protectedRoute = (routes[0].children ?? []).find(
+    const protectedRoute = (PAGE_ROUTES).find(
       (child) => !child.path && child.children,
     )
     const editRoute = protectedRoute?.children?.find(
