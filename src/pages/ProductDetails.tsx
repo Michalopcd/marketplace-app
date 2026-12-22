@@ -50,11 +50,13 @@ function categoryCrumb({ category, subcategory }: Listing): { label: string; to:
 
 function Breadcrumb({ listing }: { listing: Listing }) {
   const crumb = categoryCrumb(listing)
-  const linkClassName = 'underline underline-offset-3 hover:text-forest'
+  // 44 px tap targets (Issue #77); the list's negative margin keeps the row's spacing.
+  const linkClassName =
+    'inline-flex min-h-11 min-w-11 items-center justify-center underline underline-offset-3 hover:text-forest'
 
   return (
     <nav aria-label={PRODUCT_DETAILS.breadcrumbLabel} className="max-md:hidden">
-      <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+      <ol className="-my-3.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
         <li>
           <Link to={PATHS.marketplace} className={linkClassName}>
             {PRODUCT_DETAILS.marketplace}
@@ -67,7 +69,7 @@ function Breadcrumb({ listing }: { listing: Listing }) {
           </Link>
         </li>
         <li aria-hidden="true">›</li>
-        <li aria-current="page" className="font-semibold text-ink">
+        <li aria-current="page" className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">
           {listing.title}
         </li>
       </ol>
@@ -99,7 +101,7 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
         <p className="text-[11px] font-bold tracking-[0.08em] text-muted uppercase">
           {categoryLine(listing)}
         </p>
-        <h1 className="mt-2 font-display text-[32px] leading-[1.05] tracking-[-0.025em] text-balance md:text-[44px]">
+        <h1 className="mt-2 font-display text-[32px] leading-[1.05] tracking-[-0.025em] text-balance [overflow-wrap:anywhere] md:text-[44px]">
           {listing.title}
         </h1>
         <p className="mt-3.5 text-2xl font-bold md:text-[28px]">{formatPrice(listing.price)}</p>
@@ -155,7 +157,7 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
           >
             {PRODUCT_DETAILS.description}
           </h2>
-          <p className="max-w-[60ch] text-[15px] leading-[1.7] whitespace-pre-line">
+          <p className="max-w-[60ch] text-[15px] leading-[1.7] whitespace-pre-line [overflow-wrap:anywhere]">
             {listing.description}
           </p>
         </section>

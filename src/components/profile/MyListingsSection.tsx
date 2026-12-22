@@ -69,7 +69,7 @@ export function MyListingsSection({ uid }: { uid: UserId }) {
                   aria-pressed={showSold === isSoldGroup}
                   onClick={() => show(isSoldGroup)}
                   className={cn(
-                    'min-h-10 rounded-full px-4 text-sm font-bold transition-colors duration-200',
+                    'min-h-11 rounded-full px-4 text-sm font-bold transition-colors duration-200',
                     showSold === isSoldGroup ? 'bg-forest text-white' : 'text-muted hover:text-forest',
                   )}
                 >
@@ -103,7 +103,7 @@ export function MyListingsSection({ uid }: { uid: UserId }) {
           renderActions={(listing) => (
             // One wrapping row as in the mockup; a status error (role=alert) takes its own line.
             <div className="flex flex-wrap items-center gap-x-4 [&_[role=alert]]:basis-full">
-              <Link to={editListingPath(listing.id)} aria-label={C.editLabel(listing.title)} className={compactActionClassName}>
+              <Link to={editListingPath(listing.id)} aria-label={C.editLabel(listing.title)} className={cn(compactActionClassName, 'min-w-11')}>
                 {C.edit}
               </Link>
               {/* Sprint 4 status change; the live list then moves the card to the other group. */}
