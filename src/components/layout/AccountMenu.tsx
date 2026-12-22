@@ -77,8 +77,6 @@ export function AccountMenu() {
         <button
           ref={buttonRef}
           type="button"
-          // Contains the visible label (WCAG 2.5.3), e.g. "Menu konta: Anna".
-          aria-label={`${C.menu.buttonPrefix} ${label}`}
           aria-expanded={isOpen}
           aria-controls={panelId}
           onClick={toggle}
@@ -88,7 +86,11 @@ export function AccountMenu() {
           )}
         >
           <Avatar name={label} url={user.photoURL} className="size-[30px] text-[30px]" />
-          <span className="max-w-40 truncate max-lg:sr-only">{label}</span>
+          {/* The name comes from the text, so it always contains the visible label
+              (WCAG 2.5.3, Issue #78), e.g. "Menu konta: Anna". */}
+          <span className="max-w-40 truncate max-lg:sr-only">
+            <span className="sr-only">{C.menu.buttonPrefix}</span> {label}
+          </span>
           <ChevronDownIcon
             size={16}
             className={cn('transition-transform duration-200 max-lg:hidden motion-reduce:transition-none', isOpen && 'rotate-180')}
