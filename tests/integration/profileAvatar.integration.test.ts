@@ -2,8 +2,8 @@
  * Issue #56 – profile and avatar against the local test emulators (Auth 9099,
  * Firestore 8080, Storage 9199, project demo-now-marketplace), with the real
  * users, avatar and Storage services and the real Security Rules. Only
- * `firebase.ts` is replaced (this test's app instance) and `processImage`
- * (canvas is not available in Node).
+ * `firebase.ts` and `firebaseStorage.ts` (this test's app instance) and `processImage`
+ * are replaced (canvas is not available in Node).
  *
  * Proves what the unit tests cannot: the download URL the SDK really returns
  * passes the `avatarUrl` rule, and old files really leave Storage.
@@ -34,14 +34,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
-  getFirebaseStorage: vi.fn(),
   isFirestoreAvailable: vi.fn(() => true),
 }))
+
+vi.mock('../../src/services/firebaseStorage', () => ({ getFirebaseStorage: vi.fn() }))
 
 vi.mock('../../src/services/imageService', () => ({ processImage: vi.fn() }))
 
 import { removeAvatar, uploadAvatar } from '../../src/services/avatarService'
-import { getFirebaseDb, getFirebaseStorage } from '../../src/services/firebase'
+import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseStorage } from '../../src/services/firebaseStorage'
 import { processImage, type ProcessedImage } from '../../src/services/imageService'
 import { getPublicUser, updateProfile } from '../../src/services/usersService'
 import { BUCKET, deleteTestUsersData, filesOf, PROJECT_ID } from './emulatorAdmin'

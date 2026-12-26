@@ -1,8 +1,8 @@
 /**
  * Issue #40 – editing, "sold" and deleting against the local emulators
  * (Auth 9099, Firestore 8080, Storage 9199, project demo-now-marketplace),
- * with the real listings and Storage services: only `firebase.ts` is replaced
- * so the services talk to this test's app instance.
+ * with the real listings and Storage services: only `firebase.ts` and
+ * `firebaseStorage.ts` are replaced so the services talk to this test's app instance.
  *
  * Covers what listingsCrud (Storage mocked) cannot: photos really leave
  * Storage after an edit or a deletion, and nobody but the owner can change
@@ -44,11 +44,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
-  getFirebaseStorage: vi.fn(),
   isFirestoreAvailable: vi.fn(() => true),
 }))
 
-import { getFirebaseDb, getFirebaseStorage } from '../../src/services/firebase'
+vi.mock('../../src/services/firebaseStorage', () => ({ getFirebaseStorage: vi.fn() }))
+
+import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseStorage } from '../../src/services/firebaseStorage'
 import type { ProcessedImage } from '../../src/services/imageService'
 import {
   createListing,
