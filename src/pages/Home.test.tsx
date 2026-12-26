@@ -87,6 +87,18 @@ describe('Home', () => {
         }),
       ).toBeInTheDocument()
     })
+
+    // Issue #79: the hero is the largest paint, so it loads at once and a phone
+    // gets a smaller file than a 1440 px screen.
+    it('loads the hero photo eagerly, in a size that fits the screen', () => {
+      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      const hero = screen.getByRole('img', { name: 'Starannie wybrane ubrania wiszące w jasnym studio' })
+
+      expect(hero).not.toHaveAttribute('loading', 'lazy')
+      expect(hero).toHaveAttribute('fetchpriority', 'high')
+      expect(hero.getAttribute('srcset')).toMatch(/w=480\b.* 480w, .*w=800\b.* 800w, .*w=1200\b.* 1200w/)
+      expect(hero).toHaveAttribute('sizes', '(min-width: 768px) 50vw, 100vw')
+    })
   })
 
   describe('categories', () => {

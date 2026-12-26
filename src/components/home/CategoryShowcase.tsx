@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { CategorySummary } from "../../redux/slices/listingsSlice";
+import { categoryImageSrcSet } from "../../utils/categories";
 import { formatOfferCount } from "../../utils/formatting";
 import { marketplacePath, PATHS } from "../../utils/paths";
 import { Container } from "../ui/Container";
@@ -7,6 +8,9 @@ import { SectionHeading } from "../ui/SectionHeading";
 import { CATEGORIES_SECTION } from "./homeContent";
 
 const HEADING_ID = "categories-heading";
+
+/** Card widths: fixed 158 px in the row, at most 173 px in the 7-column grid. */
+const IMAGE_SIZES = "(min-width: 1024px) 173px, 158px";
 
 interface Props {
   categories: readonly CategorySummary[];
@@ -48,6 +52,8 @@ export function CategoryShowcase({ categories, showCounts }: Props) {
                 <div className="relative aspect-[4/5] overflow-hidden bg-cream group-focus-visible:outline-[3px] group-focus-visible:outline-offset-[-3px] group-focus-visible:outline-forest">
                   <img
                     src={image}
+                    srcSet={categoryImageSrcSet(image)}
+                    sizes={IMAGE_SIZES}
                     alt=""
                     width={640}
                     height={800}

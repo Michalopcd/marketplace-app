@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 /*
  * NÓW Marketplace design tokens, taken from the Figma Make project.
  * Text colors that failed WCAG AA on light surfaces were mapped to `muted`.
  */
 @theme {
-  /* Fonts (loaded in index.html) */
+  /* Fonts (declared in fonts.css) */
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-display: "DM Serif Display", ui-serif, Georgia, serif;
   --font-logo: "Bodoni Moda", ui-serif, Georgia, serif; /* NÓW wordmark, 700 only */

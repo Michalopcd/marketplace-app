@@ -228,11 +228,11 @@ describe('routes', () => {
     expect(firstLink).toBe(skipLink)
   })
 
-  it('renders the MARKETPLACE page and marks "Wszystkie produkty" as current', () => {
+  it('renders the MARKETPLACE page and marks "Wszystkie produkty" as current', async () => {
     renderAt('/marketplace')
 
     expect(
-      within(screen.getByRole('main')).getByRole('heading', {
+      await within(screen.getByRole('main')).findByRole('heading', {
         level: 1,
         name: 'Wszystkie produkty',
       }),
@@ -244,11 +244,11 @@ describe('routes', () => {
     )
   })
 
-  it('opens a category link from the navigation with its heading and current link', () => {
+  it('opens a category link from the navigation with its heading and current link', async () => {
     renderAt('/marketplace?category=electronics')
 
     expect(
-      within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Elektronika' }),
+      await within(screen.getByRole('main')).findByRole('heading', { level: 1, name: 'Elektronika' }),
     ).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Kategorie' })
     expect(within(nav).getByRole('link', { name: 'Elektronika' })).toHaveAttribute(
@@ -628,5 +628,18 @@ describe('page loading state', () => {
 
     expect(await screen.findByRole('progressbar', { name: 'Ładowanie strony' })).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
+  })
+})
+
+describe('pages loaded on demand (Issue #79)', () => {
+  it.each(['marketplace', 'product/:id', 'profile'])('%s is not part of the startup code', (path) => {
+    const all = (list: typeof routes): typeof routes =>
+      list.flatMap((route) => [route, ...all(route.children ?? [])])
+    const route = all(routes).find((candidate) => candidate.path === path)
+
+    expect(route?.element).toBeUndefined()
+    expect(route?.lazy).toBeTypeOf('function')
+    // Shown on a first visit straight to the URL, until the page's code arrives.
+    expect(route?.hydrateFallbackElement).toBeDefined()
   })
 })

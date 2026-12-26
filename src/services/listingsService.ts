@@ -21,13 +21,23 @@ import { CATEGORIES, CONDITIONS, FASHION_SUBCATEGORIES } from '../utils/constant
 import { ListingError, toListingError } from '../utils/listingErrors'
 import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../utils/storageErrors'
 import { getFirebaseDb } from './firebase'
-import {
-  deleteListingFolder,
-  deleteListingImages,
-  uploadListingImage,
-  type UploadProgress,
-} from './storageService'
+import type { UploadProgress } from './storageService'
 import type { ProcessedImage } from './imageService'
+
+/**
+ * Cloud Storage is needed only to save or delete photos, not to read listings, so
+ * it is loaded then and not on start (Issue #79). One module instance: the import
+ * is cached, so Storage is set up once. A failed download becomes a StorageError,
+ * so the user sees a Polish message instead of the browser's text.
+ */
+async function loadStorage() {
+  try {
+    return await import('./storageService')
+  } catch (error) {
+    console.error('Nie udało się pobrać modułu Storage:', error)
+    throw new StorageError(STORAGE_ERROR_MESSAGES.network, 'storage/module-load-failed')
+  }
+}
 
 const LISTINGS_COLLECTION = 'listings'
 const MAX_DELETE_RETRIES = 2
@@ -381,7 +391,7 @@ async function cleanupUploadedPaths(
 ): Promise<never> {
   if (paths.length > 0) {
     try {
-      await deleteListingImages(paths)
+      await (await loadStorage()).deleteListingImages(paths)
     } catch (cleanupError) {
       console.error(
         'Nie udało się usunąć przesłanych zdjęć po błędzie:',
@@ -409,7 +419,7 @@ async function deleteWithRetries(
     attempt++
   ) {
     try {
-      await deleteListingFolder(images)
+      await (await loadStorage()).deleteListingFolder(images)
       return
     } catch (error) {
       lastError = error
@@ -457,7 +467,7 @@ async function cancelAfterCleanup(paths: string[]): Promise<never> {
 
   if (paths.length > 0) {
     try {
-      await deleteListingImages(paths)
+      await (await loadStorage()).deleteListingImages(paths)
     } catch (error) {
       cleanupError = error
       console.error(
@@ -568,7 +578,7 @@ async function uploadWithRetries(
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await uploadListingImage(userId, listingId, processed, onProgress, signal)
+      return await (await loadStorage()).uploadListingImage(userId, listingId, processed, onProgress, signal)
     } catch (error) {
       if (attempt >= MAX_UPLOAD_RETRIES || signal?.aborted || !isRetryableUpload(error)) {
         throw error

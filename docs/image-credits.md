@@ -2,7 +2,7 @@
 
 Wszystkie zdjęcia w `public/images/` pochodzą z serwisu [Unsplash](https://unsplash.com) i są udostępnione na **[Licencji Unsplash](https://unsplash.com/license)** (darmowe użycie komercyjne i niekomercyjne, bez obowiązku podawania autora; nie wolno sprzedawać zdjęć bez znaczącej modyfikacji ani budować z nich konkurencyjnego serwisu ze zdjęciami). Żadne nie pochodzi z płatnej kolekcji Unsplash+.
 
-Pliki zostały przycięte do proporcji 4:5 (640×800 px) i zapisane w formacie WebP. Dodatkowe zdjęcia galerii (`listing-N-2.webp`, `listing-N-3.webp`, Issue #14) to kadry wycięte z tego samego zdjęcia źródłowego (Canvas API, bez zniekształcania proporcji), więc dotyczy ich ta sama licencja i ten sam autor. Podanie autorów jest dobrowolne, ale stosujemy je jako dobrą praktykę.
+Pliki zostały przycięte do proporcji 4:5 (640×800 px) i zapisane w formacie WebP. Zdjęcia kategorii mają też mniejszy wariant `<kategoria>-360.webp` (360×450 px, Issue #79) z tego samego pliku. Dodatkowe zdjęcia galerii (`listing-N-2.webp`, `listing-N-3.webp`, Issue #14) to kadry wycięte z tego samego zdjęcia źródłowego (Canvas API, bez zniekształcania proporcji), więc dotyczy ich ta sama licencja i ten sam autor. Podanie autorów jest dobrowolne, ale stosujemy je jako dobrą praktykę.
 
 Przy dodawaniu nowych zdjęć: używaj wyłącznie zdjęć z licencją pozwalającą na użycie komercyjne i dopisz je do tej tabeli.
 

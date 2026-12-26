@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import type { Listing } from '../types/listing'
 import { isShippedImage } from '../test/publicImages'
-import { CATEGORY_ENTRIES, matchesCategoryFilter } from './categories'
+import { CATEGORY_ENTRIES, categoryImageSrcSet, matchesCategoryFilter } from './categories'
 
 const listing = (overrides: Partial<Listing>): Listing => ({
   ...mockListings[0],
@@ -34,6 +34,16 @@ describe('CATEGORY_ENTRIES', () => {
     for (const { key, image } of CATEGORY_ENTRIES) {
       expect(image).toBe(`/images/categories/${key}.webp`)
       expect(isShippedImage(image), image).toBe(true)
+    }
+  })
+})
+
+describe('categoryImageSrcSet', () => {
+  it('offers a small file for the cards and the full one, both in public/ (Issue #79)', () => {
+    for (const { image } of CATEGORY_ENTRIES) {
+      const small = image.replace('.webp', '-360.webp')
+      expect(categoryImageSrcSet(image)).toBe(`${small} 360w, ${image} 640w`)
+      expect(isShippedImage(small), small).toBe(true)
     }
   })
 })

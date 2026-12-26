@@ -6,9 +6,6 @@ import type { AppRouteHandle } from './hooks/useFillsViewport'
 import { NotFound } from './pages/NotFound'
 import { RouteError } from './pages/RouteError'
 import { Home } from './pages/Home'
-import { Marketplace } from './pages/Marketplace'
-import { ProductDetails } from './pages/ProductDetails'
-import { Profile } from './pages/Profile'
 
 export const PAGE_LOADING_LABEL = 'Ładowanie strony…'
 
@@ -16,38 +13,65 @@ export const PAGE_LOADING_LABEL = 'Ładowanie strony…'
 const AUTH_ROUTE_HANDLE: AppRouteHandle = { fillViewport: true }
 
 /**
+ * Fetches the PROFILE code while an auth form is open: registration ends on
+ * /profile, and that redirect should not wait for a download (Issue #79). A
+ * failed fetch is ignored here; RouteError handles it if the page is opened.
+ */
+function preloadProfile() {
+  import('./pages/Profile').catch(() => undefined)
+}
+
+/**
  * The pages rendered inside RootLayout.
- * Pages that need a signed-in user are children of ProtectedRoute (Issue #25);
- * /listing/create (Issue #39) and /favorites (Issue #59) are loaded on demand.
+ * Pages that need a signed-in user are children of ProtectedRoute (Issue #25).
  *
- * LOGIN and REGISTER are loaded on demand: their forms bring Zod and React Hook
- * Form, which the rest of the app does not need. A first visit straight to such a
- * URL shows `hydrateFallbackElement` inside the layout until the code arrives; a
- * client-side visit keeps the current page and RootLayout marks it as loading.
+ * Only HOME is part of the startup code; every other page is loaded on demand
+ * (Issue #79). LOGIN and REGISTER also bring Zod and React Hook Form, which the
+ * rest of the app does not need. A first visit straight to such a URL shows
+ * `hydrateFallbackElement` inside the layout until the code arrives; a client-side
+ * visit keeps the current page and RootLayout marks it as loading.
  * A chunk that fails to load is handled by RouteError. The function form of `lazy`
  * is used because React Router mutates a `lazy` object in place once it has loaded,
  * which would leak between routers sharing this tree (e.g. in tests).
  */
 const pageRoutes: RouteObject[] = [
   { index: true, element: <Home /> },
-  { path: 'marketplace', element: <Marketplace /> },
-  { path: 'product/:id', element: <ProductDetails /> },
+  {
+    path: 'marketplace',
+    lazy: async () => ({ Component: (await import('./pages/Marketplace')).Marketplace }),
+    hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+  },
+  {
+    path: 'product/:id',
+    lazy: async () => ({ Component: (await import('./pages/ProductDetails')).ProductDetails }),
+    hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+  },
   {
     path: 'auth/login',
-    lazy: async () => ({ Component: (await import('./pages/Login')).Login }),
+    lazy: async () => {
+      preloadProfile()
+      return { Component: (await import('./pages/Login')).Login }
+    },
     hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
     handle: AUTH_ROUTE_HANDLE,
   },
   {
     path: 'auth/register',
-    lazy: async () => ({ Component: (await import('./pages/Register')).Register }),
+    lazy: async () => {
+      preloadProfile()
+      return { Component: (await import('./pages/Register')).Register }
+    },
     hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
     handle: AUTH_ROUTE_HANDLE,
   },
   {
     element: <ProtectedRoute />,
     children: [
-      { path: 'profile', element: <Profile /> },
+      {
+        path: 'profile',
+        lazy: async () => ({ Component: (await import('./pages/Profile')).Profile }),
+        hydrateFallbackElement: <PageLoader label={PAGE_LOADING_LABEL} />,
+      },
       {
         path: 'favorites',
         lazy: async () => ({ Component: (await import('./pages/Favorites')).Favorites }),

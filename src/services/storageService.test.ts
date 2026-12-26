@@ -24,7 +24,7 @@ vi.mock('firebase/storage', () => ({
   uploadBytesResumable: vi.fn(),
 }))
 
-vi.mock('./firebase', () => ({
+vi.mock('./firebaseStorage', () => ({
   getFirebaseStorage: vi.fn(() => ({})),
 }))
 

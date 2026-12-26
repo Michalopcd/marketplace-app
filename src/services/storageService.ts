@@ -14,7 +14,7 @@ import {
   STORAGE_ERROR_MESSAGES,
   toStorageError,
 } from '../utils/storageErrors'
-import { getFirebaseStorage } from './firebase'
+import { getFirebaseStorage } from './firebaseStorage'
 import type { ProcessedImage } from './imageService'
 
 export type UploadProgress = (percent: number) => void

@@ -1,25 +1,45 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  connectAuthEmulator,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
-import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage'
 import { resolveFirebaseSetup, type FirebaseSetup } from './firebaseConfig'
 
 let authInstance: Auth | null = null
 let dbInstance: Firestore | null = null
-let storageInstance: FirebaseStorage | null = null
 let cachedSetup: FirebaseSetup | null = null
 
 export function isFirestoreAvailable(): boolean {
   return getSetup().firestoreEmulatorUrl !== null
 }
 
-function getSetup(): FirebaseSetup {
+/** The resolved configuration; also used by `firebaseStorage.ts`. Only `src/services/` may call this. */
+export function getSetup(): FirebaseSetup {
   if (!cachedSetup) cachedSetup = resolveFirebaseSetup(import.meta.env)
   return cachedSetup
 }
 
-function getOrInitApp(): FirebaseApp {
+/** The one Firebase app, created on first use; also used by `firebaseStorage.ts`. */
+export function getOrInitApp(): FirebaseApp {
   return getApps().length > 0 ? getApp() : initializeApp(getSetup().options)
+}
+
+/**
+ * Auth with the same persistence as `getAuth`, but without the popup/redirect
+ * resolver: the app signs in with e-mail and password only, so Google's iframe
+ * script (gapi) and that code are not loaded on start (Issue #79). `getAuth` is
+ * not used even as a fallback, because importing it keeps that code in the bundle;
+ * `initializeAuth` with the same options returns the existing instance (hot reload).
+ */
+function createAuth(app: FirebaseApp): Auth {
+  return initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+  })
 }
 
 /**
@@ -31,7 +51,7 @@ export function getFirebaseAuth(): Auth {
   if (authInstance) return authInstance
 
   const { emulatorUrl } = getSetup()
-  const auth = getAuth(getOrInitApp())
+  const auth = createAuth(getOrInitApp())
   if (emulatorUrl) connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true })
 
   authInstance = auth
@@ -59,27 +79,4 @@ export function getFirebaseDb(): Firestore {
 
   dbInstance = db
   return db
-}
-
-/**
- * The app's single Cloud Storage instance (Issue #33). Available only in emulator mode
- * (D11: no production Storage in Sprint 4). Only `src/services/` may call this.
- */
-export function getFirebaseStorage(): FirebaseStorage {
-  if (storageInstance) return storageInstance
-
-  const { storageEmulatorUrl } = getSetup()
-  if (!storageEmulatorUrl) {
-    throw new Error(
-      'Cloud Storage is only available in emulator mode (VITE_USE_AUTH_EMULATOR=true). ' +
-        'Production Storage is not configured yet.',
-    )
-  }
-
-  const storage = getStorage(getOrInitApp())
-  const url = new URL(storageEmulatorUrl)
-  connectStorageEmulator(storage, url.hostname, Number(url.port))
-
-  storageInstance = storage
-  return storage
 }

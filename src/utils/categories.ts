@@ -21,6 +21,10 @@ export interface CategoryEntry {
 
 const categoryImagePath = (key: string) => `/images/categories/${key}.webp`
 
+/** `srcset` for a cover photo: 360 px (2x of a HOME card) and the 640 px original (Issue #79). */
+export const categoryImageSrcSet = (image: string) =>
+  `${image.replace(/\.webp$/, '-360.webp')} 360w, ${image} 640w`
+
 /**
  * The browsable categories, in display order: fashion split into its
  * subcategories, then every other category. Single source for the header,

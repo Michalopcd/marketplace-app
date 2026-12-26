@@ -13,6 +13,10 @@ vi.mock('firebase/app', () => ({
 
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => fakeAuth),
+  initializeAuth: vi.fn(() => fakeAuth),
+  indexedDBLocalPersistence: 'indexedDB',
+  browserLocalPersistence: 'local',
+  browserSessionPersistence: 'session',
   connectAuthEmulator: vi.fn(),
 }))
 
@@ -47,7 +51,8 @@ async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], strin
   const authModule = await import('firebase/auth')
   const firestoreModule = await import('firebase/firestore')
   const storageModule = await import('firebase/storage')
-  const { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, isFirestoreAvailable } = await import('./firebase')
+  const { getFirebaseAuth, getFirebaseDb, isFirestoreAvailable } = await import('./firebase')
+  const { getFirebaseStorage } = await import('./firebaseStorage')
   return { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, isFirestoreAvailable, appModule, authModule, firestoreModule, storageModule }
 }
 
@@ -90,6 +95,19 @@ describe('getFirebaseAuth', () => {
       expect.objectContaining({ apiKey: 'api-key', projectId: 'now-marketplace' }),
     )
     expect(authModule.connectAuthEmulator).not.toHaveBeenCalled()
+  })
+
+  // Issue #79: `getAuth` also loads the popup/redirect sign-in code and Google's
+  // iframe script (gapi), which the app never uses (e-mail and password only).
+  it('creates Auth with the default persistence but without the popup/redirect resolver', async () => {
+    const { getFirebaseAuth, authModule } = await loadFirebase({ VITE_USE_AUTH_EMULATOR: 'true' })
+
+    getFirebaseAuth()
+
+    expect(authModule.initializeAuth).toHaveBeenCalledWith(expect.anything(), {
+      persistence: ['indexedDB', 'local', 'session'],
+    })
+    expect(authModule.getAuth).not.toHaveBeenCalled()
   })
 
   it('initializes Firebase once and returns the same Auth instance', async () => {
@@ -187,7 +205,22 @@ describe('isFirestoreAvailable', () => {
   })
 })
 
-describe('getFirebaseStorage', () => {
+describe('getFirebaseStorage (firebaseStorage.ts)', () => {
+  // Issue #79: one Firebase app for Auth, Firestore and Storage, even though
+  // Storage lives in its own module.
+  it('uses the same Firebase app as Auth, initialized once', async () => {
+    const { getFirebaseAuth, getFirebaseStorage, appModule, storageModule } = await loadFirebase({
+      VITE_USE_AUTH_EMULATOR: 'true',
+    })
+
+    getFirebaseAuth()
+    vi.mocked(appModule.getApps).mockReturnValue([fakeApp as never])
+    getFirebaseStorage()
+
+    expect(appModule.initializeApp).toHaveBeenCalledTimes(1)
+    expect(storageModule.getStorage).toHaveBeenCalledWith(fakeApp)
+  })
+
   it('connects to the Storage Emulator when VITE_USE_AUTH_EMULATOR=true', async () => {
     const { getFirebaseStorage, storageModule } = await loadFirebase({
       VITE_USE_AUTH_EMULATOR: 'true',

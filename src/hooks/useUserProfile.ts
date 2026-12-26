@@ -7,7 +7,7 @@ import {
   selectProfileStatus,
   type ProfileStatus,
 } from '../redux/slices/authSlice'
-import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/authSchemas'
+import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/profileLimits'
 
 export interface UserProfileState {
   profileStatus: ProfileStatus
