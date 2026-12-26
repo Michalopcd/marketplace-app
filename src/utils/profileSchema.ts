@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { AUTH_VALIDATION_MESSAGES, NAME_MAX_LENGTH, NAME_MIN_LENGTH } from './authSchemas'
+import { BIO_MAX_LENGTH, LOCATION_MAX_LENGTH } from './profileLimits'
 
 /**
  * Validation of the editable profile fields (Issue #56). The limits match
  * `firestore.rules` → `/users/{uid}`; the avatar has its own service and the
  * e-mail never belongs to the public profile, so both are dropped here.
  */
-export const BIO_MAX_LENGTH = 500
-export const LOCATION_MAX_LENGTH = 60
+export { BIO_MAX_LENGTH, LOCATION_MAX_LENGTH }
 
 export const PROFILE_VALIDATION_MESSAGES = {
   nameRequired: AUTH_VALIDATION_MESSAGES.nameRequired,

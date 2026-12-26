@@ -10,8 +10,8 @@ import {
 } from 'firebase/firestore'
 import { mockUsers } from '../data/mockUsers'
 import type { PublicUser, UserId } from '../types/user'
-import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/authSchemas'
-import { profileSchema, type ProfileFormValues } from '../utils/profileSchema'
+import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/profileLimits'
+import type { ProfileFormValues } from '../utils/profileSchema'
 import { toPublicUser } from '../utils/user'
 import { getFirebaseDb, isFirestoreAvailable } from './firebase'
 
@@ -132,6 +132,8 @@ export async function getPublicUser(userId: UserId): Promise<PublicUser | null> 
  * Throws on invalid input and on Firestore errors.
  */
 export async function updateProfile(uid: string, input: ProfileFormValues): Promise<void> {
+  // Loaded here, not on start: zod is needed only when a profile is saved (Issue #79).
+  const { profileSchema } = await import('../utils/profileSchema')
   const { name, bio, location } = profileSchema.parse(input)
 
   await updateDoc(doc(getFirebaseDb(), 'users', uid), {

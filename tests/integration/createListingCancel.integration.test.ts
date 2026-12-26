@@ -2,8 +2,8 @@
  * Issue #39 – cancelling, failing and re-trying a publish against the local
  * emulators (Auth 9099, Firestore 8080, Storage 9199, project demo-now-marketplace).
  *
- * Uses the real Storage and Firestore services: only `firebase.ts` is replaced
- * so the service code talks to this test's app instance.
+ * Uses the real Storage and Firestore services: only `firebase.ts` and
+ * `firebaseStorage.ts` are replaced so the service code talks to this test's app instance.
  *
  * Non-destructive on purpose: it never clears the emulators. Each run signs up
  * its own account, the checks only look inside that account's folder, and the
@@ -34,11 +34,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
-  getFirebaseStorage: vi.fn(),
   isFirestoreAvailable: vi.fn(() => true),
 }))
 
-import { getFirebaseDb, getFirebaseStorage } from '../../src/services/firebase'
+vi.mock('../../src/services/firebaseStorage', () => ({ getFirebaseStorage: vi.fn() }))
+
+import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseStorage } from '../../src/services/firebaseStorage'
 import type { ProcessedImage } from '../../src/services/imageService'
 import {
   createListing,

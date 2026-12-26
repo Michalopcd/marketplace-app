@@ -15,6 +15,14 @@ export const HERO = {
   secondaryCta: "Zacznij sprzedawać",
   image: {
     src: "https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=1200&q=80",
+    // Same photo in three widths; the browser picks one for the screen (Issue #79).
+    srcSet: [480, 800, 1200]
+      .map(
+        (w) =>
+          `https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=${w}&q=80 ${w}w`,
+      )
+      .join(", "),
+    sizes: "(min-width: 768px) 50vw, 100vw",
     alt: "Starannie wybrane ubrania wiszące w jasnym studio",
   },
   badge: { lead: "Lepszy wybór", accent: "dla planety" },

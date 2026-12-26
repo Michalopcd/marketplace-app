@@ -68,6 +68,8 @@ export function HomeHero() {
           <div className="relative h-full overflow-hidden">
             <img
               src={HERO.image.src}
+              srcSet={HERO.image.srcSet}
+              sizes={HERO.image.sizes}
               alt={HERO.image.alt}
               width={1200}
               height={1500}

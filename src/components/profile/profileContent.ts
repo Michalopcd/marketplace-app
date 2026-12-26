@@ -1,4 +1,4 @@
-import { BIO_MAX_LENGTH } from '../../utils/profileSchema'
+import { BIO_MAX_LENGTH } from '../../utils/profileLimits'
 
 /** Polish copy of PROFILE and EDIT PROFILE (Issue #57, mockups docs/mockups/sprint-5-profile.html). */
 export const PROFILE_CONTENT = {

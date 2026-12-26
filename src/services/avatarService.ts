@@ -1,4 +1,4 @@
-import { getFirebaseStorage } from './firebase'
+import { getFirebaseStorage } from './firebaseStorage'
 import { processImage } from './imageService'
 import { deleteFile, uploadBlob } from './storageService'
 import { getAvatarUrlFromServer, setAvatarUrl } from './usersService'

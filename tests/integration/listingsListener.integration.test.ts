@@ -33,11 +33,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
-  getFirebaseStorage: vi.fn(),
   isFirestoreAvailable: vi.fn(() => true),
 }))
 
-import { getFirebaseDb, getFirebaseStorage } from '../../src/services/firebase'
+vi.mock('../../src/services/firebaseStorage', () => ({ getFirebaseStorage: vi.fn() }))
+
+import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseStorage } from '../../src/services/firebaseStorage'
 import type { ProcessedImage } from '../../src/services/imageService'
 import {
   createListing,

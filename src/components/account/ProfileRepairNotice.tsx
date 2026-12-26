@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useUserProfile } from '../../hooks/useUserProfile'
-import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../../utils/authSchemas'
+import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../../utils/profileLimits'
 import { AlertIcon } from '../icons/icons'
 import { Button } from '../ui/Button'
 import { ACCOUNT_CONTENT as C } from './accountContent'

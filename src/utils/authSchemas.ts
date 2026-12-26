@@ -1,12 +1,12 @@
 import { z } from 'zod'
+import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from './profileLimits'
 
 /**
  * Validation of the LOGIN and REGISTER forms (Issue #24). Used by React Hook Form
  * through `zodResolver`; mistakes are shown next to the field before Firebase is
  * called. The REGISTER password rules are stricter than Firebase's own 6 characters.
  */
-export const NAME_MIN_LENGTH = 2
-export const NAME_MAX_LENGTH = 50
+export { NAME_MAX_LENGTH, NAME_MIN_LENGTH }
 /** NÓW password policy for new accounts (Firebase alone would accept 6 characters). */
 export const PASSWORD_MIN_LENGTH = 8
 /** At least one uppercase letter A–Z (ASCII only, as the policy says). */

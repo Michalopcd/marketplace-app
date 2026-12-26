@@ -4,13 +4,19 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- One request for all fonts: Bodoni Moda (logo), DM Serif Display (headings), Manrope (text) -->
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700&family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap"
-    />
+    <!-- HOME: start the hero photo (the LCP element) before the JS renders it (Issue #79).
+         Same srcset and sizes as the <img> in HomeHero, so the browser picks one file. -->
+    <script>
+      if (location.pathname === '%BASE_URL%') {
+        const link = document.createElement('link')
+        link.rel = 'preload'
+        link.as = 'image'
+        link.fetchPriority = 'high'
+        link.imageSrcset = "https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=480&q=80 480w, https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=800&q=80 800w, https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=1200&q=80 1200w"
+        link.imageSizes = "(min-width: 768px) 50vw, 100vw"
+        document.head.appendChild(link)
+      }
+    </script>
     <title>NÓW Marketplace</title>
   </head>
   <body>

@@ -19,7 +19,7 @@ vi.mock('./usersService', () => ({
 }))
 
 const BUCKET = 'demo-now-marketplace.firebasestorage.app'
-vi.mock('./firebase', () => ({
+vi.mock('./firebaseStorage', () => ({
   getFirebaseStorage: () => ({ app: { options: { storageBucket: BUCKET } } }),
 }))
 
