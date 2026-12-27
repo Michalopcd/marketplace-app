@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,
@@ -32,6 +32,23 @@ function upload(storage: CompatStorage, path: string, data: Uint8Array, contentT
   })
 }
 
+/** An unsigned token, accepted only by the emulator. */
+function emulatorToken(uid: string): string {
+  const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  const claims = { iss: `https://securetoken.google.com/${PROJECT_ID}`, aud: PROJECT_ID, sub: uid, user_id: uid, iat: now, exp: now + 3600 }
+  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode(claims)}.`
+}
+
+/** HTTP status of listing a folder as this user (`null`: guest): 200 allowed, 403 denied by the rules. */
+async function listStatus(folder: string, uid: string | null): Promise<number> {
+  const response = await fetch(
+    `http://127.0.0.1:9199/v0/b/${PROJECT_ID}.appspot.com/o?delimiter=%2F&prefix=${encodeURIComponent(folder)}`,
+    { headers: uid === null ? {} : { Authorization: `Firebase ${emulatorToken(uid)}` } },
+  )
+  return response.status
+}
+
 function webpBlob() {
   return new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
 }
@@ -60,29 +77,27 @@ describe('Storage rules', () => {
   })
 
   describe('list', () => {
-    // Positive owner listAll() cannot be tested: the compat SDK
-    // (`@firebase/rules-unit-testing` v6) always returns `storage/unauthorized`
-    // for list operations on the Storage emulator, regardless of auth or rules.
-    // Diagnosed empirically: upload as owner → listAll() as owner → unauthorized.
-    // The modular SDK (`firebase/storage` v9+) is not exposed by the test env.
-    // The `allow list` rule in storage.rules is syntactically correct (owner only)
-    // and will work in production. For cleanup, the app can delete files using
-    // the `path` and `thumbPath` stored in the Firestore listing document,
-    // which does not require list permission. Orphaned files not referenced
-    // in the document won't be found by that approach.
+    // Over HTTP (Issue #80): `listAll()` of the compat SDK used by the test environment
+    // fails for everyone on the emulator, so it cannot show whether a rule works.
+    const LISTING_FOLDER = `${PREFIX}/`
+    const AVATAR_FOLDER = `users/${OWNER}/avatar/`
 
-    it('rejects listing by another user', async () => {
-      const storage = env.authenticatedContext(OTHER).storage()
-      await assertFails(
-        storage.ref(PREFIX).listAll(),
-      )
+    // The emulator also answers 403 to a broken token. Each user listing their own folder
+    // proves that both tokens work, so the 403s below come from the rules.
+    it.each([OWNER, OTHER])('lets %s list only their own avatar folder', async (uid) => {
+      expect(await listStatus(`users/${uid}/avatar/`, uid)).toBe(200)
+      expect(await listStatus(`users/${uid === OWNER ? OTHER : OWNER}/avatar/`, uid)).toBe(403)
     })
 
-    it('rejects listing by unauthenticated user', async () => {
-      const storage = env.unauthenticatedContext().storage()
-      await assertFails(
-        storage.ref(PREFIX).listAll(),
-      )
+    it.each([
+      ['another user', OTHER],
+      ['guest', null],
+    ])('rejects listing by %s', async (_, uid) => {
+      expect(await listStatus(AVATAR_FOLDER, uid)).toBe(403)
+      expect(await listStatus(LISTING_FOLDER, uid)).toBe(403)
+      expect(await listStatus('users/', uid)).toBe(403)
+      expect(await listStatus(`users/${OWNER}/listings/`, uid)).toBe(403)
+      expect(await listStatus('', uid)).toBe(403)
     })
   })
 
@@ -183,6 +198,24 @@ describe('Storage rules', () => {
 
       const otherStorage = env.authenticatedContext(OTHER).storage()
       await assertFails(otherStorage.ref(path).delete())
+    })
+  })
+
+  describe('another user and a guest (Issue #80)', () => {
+    it.each([
+      ['another user', () => env.authenticatedContext(OTHER).storage()],
+      ['guest', () => env.unauthenticatedContext().storage()],
+    ] as const)('%s can only read a listing photo', async (_, storage) => {
+      const path = uniquePath()
+      await upload(env.authenticatedContext(OWNER).storage(), path, webpBlob(), 'image/webp')
+
+      await assertSucceeds(storage().ref(path).getMetadata())
+      await assertFails(upload(storage(), path, webpBlob(), 'image/webp'))
+      await assertFails(upload(storage(), uniquePath(), webpBlob(), 'image/webp'))
+      await assertFails(storage().ref(path).updateMetadata({ cacheControl: 'no-store' }))
+      await assertFails(storage().ref(path).delete())
+      // Still there after all the rejected attempts.
+      await assertSucceeds(storage().ref(path).getMetadata())
     })
   })
 
