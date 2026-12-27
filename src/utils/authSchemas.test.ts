@@ -159,6 +159,16 @@ describe('registerSchema', () => {
     ).toEqual({ name: M.nameLength, confirmPassword: M.passwordsDiffer })
   })
 
+  it('waits with the comparison until the confirmation is filled in', () => {
+    expect(fieldErrors(registerSchema.safeParse({ ...validRegistration, confirmPassword: '' }))).toEqual({
+      confirmPassword: M.confirmRequired,
+    })
+  })
+
+  it.each([null, undefined])('rejects %s instead of throwing', (value) => {
+    expect(registerSchema.safeParse(value).success).toBe(false)
+  })
+
   it('writes every message in Polish', () => {
     for (const message of Object.values(M)) {
       expect(message).toMatch(/[A-ZĄĆĘŁŃÓŚŹŻ].*\.$/)

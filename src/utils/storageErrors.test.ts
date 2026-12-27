@@ -63,6 +63,10 @@ describe('getStorageErrorMessage', () => {
     expect(getStorageErrorMessage(new Error('oops'))).toBe(STORAGE_ERROR_MESSAGES.unknown)
   })
 
+  it('returns unknown for a code that is not a string', () => {
+    expect(getStorageErrorMessage({ code: 404 })).toBe(STORAGE_ERROR_MESSAGES.unknown)
+  })
+
   it('returns unknown for null', () => {
     expect(getStorageErrorMessage(null)).toBe(STORAGE_ERROR_MESSAGES.unknown)
   })

@@ -55,6 +55,10 @@ describe('getAuthErrorMessage - fallbacks', () => {
     )
   })
 
+  it('does not call a failure of another service wrong credentials', () => {
+    expect(getAuthErrorMessage(firebaseError('firestore/unavailable'), 'login')).toBe(AUTH_ERROR_MESSAGES.unknown)
+  })
+
   it.each([new Error('boom'), 'boom', null, undefined, { code: 42 }])(
     'uses the default message for a non-Firebase error (%s)',
     (error) => {

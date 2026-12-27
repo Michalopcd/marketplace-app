@@ -266,8 +266,11 @@ test.describe('Names and the photo picker without a mouse (Issue #78)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Dodaj ogłoszenie' })).toBeVisible()
     const zone = page.getByRole('button', { name: /Przeciągnij zdjęcia tutaj/ })
     await expect(zone).toHaveAccessibleDescription(/Dodaj od 1 do 10 zdjęć/)
-    await zone.focus()
+    // Listen first, then focus: Playwright turns the interception on without waiting for it,
+    // so on a slow machine a listener added right before Enter could miss the picker (Issue #81).
     const chooser = page.waitForEvent('filechooser')
+    await zone.focus()
+    await expect(zone).toBeFocused()
     await page.keyboard.press('Enter')
     await (await chooser).setFiles({ name: 'lampa.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(page, 800, 600) })
     await expect(page.getByRole('button', { name: 'Usuń: zdjęcie 1' })).toBeVisible()

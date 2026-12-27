@@ -102,7 +102,12 @@ export async function getPublicUser(userId: UserId): Promise<PublicUser | null> 
   if (!isFirestoreAvailable()) return null
 
   const db = getFirebaseDb()
-  const snap = await getDoc(doc(db, 'users', userId))
+  const ref = doc(db, 'users', userId)
+  let snap = await getDoc(ref)
+  // "Missing" may be out of date (Issue #71): the SDK shares one server listener between
+  // reads of a document, so this read can get the answer of the session check that
+  // started before the profile was saved. A transaction always reads the current state.
+  if (!snap.exists()) snap = await runTransaction(db, (tx) => tx.get(ref))
   if (!snap.exists()) return null
 
   const data = snap.data()
