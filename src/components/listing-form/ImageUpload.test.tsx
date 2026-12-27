@@ -216,6 +216,54 @@ describe('ImageUpload', () => {
     expect(screen.getByText('10/10')).toBeInTheDocument()
   })
 
+  describe('dropping files', () => {
+    const jpeg = (name: string) => new File(['image'], name, { type: 'image/jpeg' })
+    const zone = () => screen.getByRole('button', { name: /zdjęcia tutaj/ })
+    const drop = (files: File[]) =>
+      act(async () => {
+        fireEvent.drop(zone(), { dataTransfer: { files } })
+      })
+
+    it('adds the dropped files', async () => {
+      const { onChange } = renderImageUpload()
+      await drop([jpeg('a.jpg'), jpeg('b.jpg')])
+
+      const added = onChange.mock.calls[0][0] as NewImageFile[]
+      expect(added.map((img) => img.file.name)).toEqual(['a.jpg', 'b.jpg'])
+    })
+
+    it('invites to drop while files are held over the zone', () => {
+      renderImageUpload()
+      fireEvent.dragOver(zone())
+      expect(zone()).toHaveTextContent('Upuść zdjęcia tutaj')
+      fireEvent.dragLeave(zone())
+      expect(zone()).toHaveTextContent('Przeciągnij zdjęcia tutaj')
+    })
+
+    it('takes only the files that fit and says that the limit was reached', async () => {
+      const { onChange } = renderImageUpload([createNewImage()], { maxImages: 2 })
+      await drop([jpeg('fits.jpg'), jpeg('extra.jpg')])
+
+      expect(onChange.mock.calls[0][0]).toHaveLength(2)
+      expect(screen.getByRole('alert')).toHaveTextContent('Osiągnięto limit 2 zdjęć.')
+    })
+
+    it('adds nothing when the limit is already reached', async () => {
+      const { onChange } = renderImageUpload([createNewImage()], { maxImages: 1 })
+      await drop([jpeg('extra.jpg')])
+
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent('Osiągnięto limit 1 zdjęć.')
+    })
+
+    it('ignores the drop when disabled', async () => {
+      const { onChange } = renderImageUpload([], { disabled: true })
+      await drop([jpeg('a.jpg')])
+
+      expect(onChange).not.toHaveBeenCalled()
+    })
+  })
+
   it('processes files added via input', async () => {
     let latestImages: ImageFile[] = []
     function StatefulWrapper() {

@@ -26,7 +26,8 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   use: {
     baseURL: `http://${E2E_HOST}:${E2E_PORT}`,
-    trace: 'on-first-retry',
+    // Retries are off, so a failed test must leave its trace on the first run (Issue #81).
+    trace: 'retain-on-failure',
     navigationTimeout: 60_000,
   },
   projects: [

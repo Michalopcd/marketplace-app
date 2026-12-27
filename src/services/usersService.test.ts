@@ -30,6 +30,13 @@ vi.mock('./firebase', () => ({
   isFirestoreAvailable: () => mockIsFirestoreAvailable(),
 }))
 
+/** The next transaction reads this snapshot. */
+function mockTransactionRead(snapshot: unknown) {
+  mockRunTransaction.mockImplementationOnce(async (_db, run) =>
+    (run as (tx: unknown) => Promise<unknown>)({ get: () => Promise.resolve(snapshot) }),
+  )
+}
+
 describe('usersService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -93,7 +100,29 @@ describe('usersService', () => {
       const { getPublicUser } = await import('./usersService')
       mockGetDoc.mockResolvedValue({ exists: () => false })
 
+      mockTransactionRead({ exists: () => false })
+
       expect(await getPublicUser('nonexistent-user')).toBeNull()
+    })
+
+    it('confirms a missing profile with a transaction, so an answer from before the save is not used (#71)', async () => {
+      const { getPublicUser } = await import('./usersService')
+      const ts = { toDate: () => new Date('2026-01-01T00:00:00.000Z') }
+      mockGetDoc.mockResolvedValue({ exists: () => false })
+      mockTransactionRead({
+        exists: () => true,
+        data: () => ({ name: 'Anna Testowa', avatarUrl: null, bio: '', createdAt: ts, updatedAt: ts }),
+      })
+
+      expect(await getPublicUser('just-registered')).toMatchObject({ id: 'just-registered', name: 'Anna Testowa' })
+    })
+
+    it('reports a failed confirmation as an error, not as a missing profile (#71)', async () => {
+      const { getPublicUser } = await import('./usersService')
+      mockGetDoc.mockResolvedValue({ exists: () => false })
+      mockRunTransaction.mockRejectedValueOnce(new Error('unavailable'))
+
+      await expect(getPublicUser('just-registered')).rejects.toThrow('unavailable')
     })
 
     it('re-throws network errors from Firestore', async () => {

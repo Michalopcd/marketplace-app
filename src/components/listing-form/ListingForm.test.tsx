@@ -211,6 +211,24 @@ describe('ListingForm', () => {
     })
   })
 
+  it('does not submit more photos than the limit', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <ListingForm
+        onSubmit={onSubmit}
+        initialValues={VALID_VALUES}
+        initialImages={Array.from({ length: 11 }, () => createMockImage())}
+      />,
+    )
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /opublikuj/i }))
+    })
+
+    expect(await screen.findByText('Możesz dodać maksymalnie 10 zdjęć.')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('renders footer when provided', () => {
     render(<ListingForm onSubmit={vi.fn()} footer={<p>Footer content</p>} />)
     expect(screen.getByText('Footer content')).toBeInTheDocument()

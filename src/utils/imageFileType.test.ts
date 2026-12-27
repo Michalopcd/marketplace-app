@@ -125,6 +125,11 @@ it('rejects PNG bytes with JPG extension', async () => {
     expect(result).toEqual({ valid: false, reason: FILE_TYPE_ERRORS.unsupported })
   })
 
+  it.each(['photo', 'photo.', '.jpg', 'photo.txt'])('rejects JPEG bytes in a file named "%s"', async (name) => {
+    const result = await validateFileType(makeFile(jpegHeader(), 'image/jpeg', name))
+    expect(result).toEqual({ valid: false, reason: FILE_TYPE_ERRORS.unsupported })
+  })
+
   it('rejects empty file', async () => {
     const result = await validateFileType(new File([], 'empty.jpg', { type: 'image/jpeg' }))
     expect(result).toEqual({ valid: false, reason: FILE_TYPE_ERRORS.empty })

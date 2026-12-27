@@ -23,9 +23,17 @@ export default defineConfig({
       exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/types/**'],
       // skipFull: false – keep fully covered files (e.g. src/redux) visible in the console table.
       reporter: [['text', { skipFull: false }], 'html'],
-      // Issue #5: the Redux layer must stay above 80% on every metric.
+      // Issues #5 and #81: Redux, utils and the validation schemas must stay above 80% on every metric.
       thresholds: {
-        'src/redux/**': { lines: 80, functions: 80, branches: 80, statements: 80 },
+        'src/redux/**': { lines: 85, functions: 85, branches: 85, statements: 85 },
+        'src/utils/**': { lines: 85, functions: 85, branches: 85, statements: 85 },
+        'src/utils/*Schema*.ts': {
+          perFile: true,
+          lines: 85,
+          functions: 85,
+          branches: 85,
+          statements: 85,
+        },
         // Issue #10: search, filter, sort and URL-sync logic must stay above 90%.
         'src/{utils/listingFilters*,hooks/useListingFilters,hooks/useMarketplaceListings}.ts': {
           perFile: true,
