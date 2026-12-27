@@ -134,9 +134,9 @@ Moduł **chat między użytkownikami** zaplanowany jako **osobny etap po MVP**, 
 ## 📚 Dokumentacja
 
 - **[Full Implementation Plan](./implementation-plan.md)** – Szczegółowy plan z opisem każdego sprintu
-- **[Setup Guide](./SETUP.md)** – Jak zainstalować i uruchomić projekt (będzie dostępny)
-- **[Architecture](./ARCHITECTURE.md)** – Redux, Firestore, API patterns (będzie dostępny)
-- **[Security](./SECURITY.md)** – Firestore Rules, auth flow (będzie dostępny)
+- **[Setup Guide](./SETUP.md)** – Jak zainstalować i uruchomić projekt
+- **[Architecture](./ARCHITECTURE.md)** – Redux, Firestore, API patterns
+- **[Security](./SECURITY.md)** – Firestore Rules, auth flow
 
 ---
 
