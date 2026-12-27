@@ -14,6 +14,21 @@ coverage
 *.tsbuildinfo
 *.local
 
+# Environment files (Issue #80): only the ones without secrets are committed
+.env
+.env.*
+!.env.example
+!.env.e2e
+!.env.emulators
+# Private keys and Google service account keys
+*.pem
+*.key
+*.p12
+*.pfx
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+
 # Local Firebase Emulator data of npm run dev:local (Issue #63)
 /.emulator-data/
 /.emulator-tmp/

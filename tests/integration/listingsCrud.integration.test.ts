@@ -37,7 +37,7 @@ import {
 } from 'vitest'
 import type { ListingImage } from '../../src/types/listing'
 import type { UploadListingImageResult } from '../../src/services/storageService'
-import { deleteTestUsersData, listingIdsOf, PROJECT_ID } from './emulatorAdmin'
+import { BUCKET, deleteTestUsersData, listingIdsOf, PROJECT_ID } from './emulatorAdmin'
 
 vi.mock('../../src/services/firebase', () => ({
   getFirebaseDb: vi.fn(),
@@ -108,12 +108,18 @@ function makeImage(
   listingId: string,
   imgId: string,
 ): ListingImage {
+  const path = `users/${userId}/listings/${listingId}/${imgId}.webp`
+  const thumbPath = `users/${userId}/listings/${listingId}/${imgId}_thumb.webp`
+  // The same form as the address returned by getDownloadURL(); the rules check it (Issue #80).
+  const downloadUrl = (file: string) =>
+    `http://127.0.0.1:9199/v0/b/${BUCKET}/o/${encodeURIComponent(file)}?alt=media&token=test-token`
+
   return {
     id: imgId,
-    path: `users/${userId}/listings/${listingId}/${imgId}.webp`,
-    thumbPath: `users/${userId}/listings/${listingId}/${imgId}_thumb.webp`,
-    url: `http://127.0.0.1:9199/v0/b/${PROJECT_ID}.appspot.com/o/${imgId}.webp`,
-    thumbUrl: `http://127.0.0.1:9199/v0/b/${PROJECT_ID}.appspot.com/o/${imgId}_thumb.webp`,
+    path,
+    thumbPath,
+    url: downloadUrl(path),
+    thumbUrl: downloadUrl(thumbPath),
     width: 800,
     height: 600,
   }

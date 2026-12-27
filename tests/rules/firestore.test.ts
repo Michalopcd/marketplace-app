@@ -56,13 +56,20 @@ function validFashionListing(userId: string, listingId: string) {
   }
 }
 
+/** The address the Storage emulator returns for a file. */
+function downloadUrl(path: string) {
+  return `http://127.0.0.1:9199/v0/b/demo-now-marketplace.firebasestorage.app/o/${encodeURIComponent(path)}?alt=media&token=test-token`
+}
+
 function validImage(userId: string, listingId: string, imgId: string) {
+  const path = `users/${userId}/listings/${listingId}/${imgId}.webp`
+  const thumbPath = `users/${userId}/listings/${listingId}/${imgId}_thumb.webp`
   return {
     id: imgId,
-    path: `users/${userId}/listings/${listingId}/${imgId}.webp`,
-    thumbPath: `users/${userId}/listings/${listingId}/${imgId}_thumb.webp`,
-    url: `https://storage.example.com/${imgId}.webp`,
-    thumbUrl: `https://storage.example.com/${imgId}_thumb.webp`,
+    path,
+    thumbPath,
+    url: downloadUrl(path),
+    thumbUrl: downloadUrl(thumbPath),
     width: 640,
     height: 800,
   }
