@@ -1,0 +1,230 @@
+# Architektura
+
+Jak zbudowana jest aplikacja i jak przepływają w niej dane. Uruchomienie: [SETUP](SETUP.md). Uprawnienia i walidacja: [SECURITY](SECURITY.md).
+
+## Ogólny obraz
+
+Aplikacja jest typu SPA: działa w całości w przeglądarce i łączy się bezpośrednio z Firebase. Nie ma własnego serwera ani Cloud Functions, więc dostęp do danych chronią reguły Firestore i Storage.
+
+```mermaid
+flowchart LR
+  UI[Strony i komponenty] --> H[Custom hooks]
+  H --> R[Redux]
+  H --> S[Serwisy]
+  R -->|thunki| S
+  S --> A[Authentication]
+  S --> F[Firestore]
+  S --> C[Storage]
+```
+
+Obecnie wszystkie trzy usługi działają na lokalnych emulatorach. Produkcja to przyszły etap ([Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84)).
+
+## Struktura katalogów
+
+```text
+src/
+├── main.tsx, App.tsx   start aplikacji, dostawca Redux i router
+├── routes.tsx          drzewo tras
+├── pages/              strony, po jednej na trasę, oraz widok błędu
+├── components/         komponenty pogrupowane według obszaru
+│   └── ui/             elementy wspólne: przyciski, komunikaty, toasty
+├── hooks/              dane i akcje dla stron i komponentów
+├── redux/              store, typowane hooki i slices/
+├── services/           jedyne miejsce kontaktu z SDK Firebase
+├── utils/              czysta logika: schematy Zod, filtry, błędy, stałe
+├── types/              typy domenowe
+├── data/               przykładowe dane dla seeda i testów
+├── styles/, assets/    style globalne i fonty
+└── test/               narzędzia testowe
+e2e/                    testy Playwright
+tests/rules/            testy reguł Firestore i Storage
+tests/integration/      testy serwisów na emulatorach
+scripts/                dev:local i seed:local
+public/                 pliki statyczne, w tym zdjęcia
+docs/                   dokumentacja i audyty
+```
+
+Testy jednostkowe leżą obok testowanego pliku jako `*.test.ts` lub `*.test.tsx`.
+
+## Warstwy
+
+| Warstwa | Odpowiada za | Zasada |
+|---|---|---|
+| Strony | układ widoku i połączenie hooków z komponentami | bez wywołań Firebase |
+| Komponenty | prezentacja i interakcje | teksty zwykle w plikach `*Content.ts` |
+| Hooki | subskrypcje, stan operacji, akcje | łączą interfejs z Redux i serwisami |
+| Redux | stan wspólny dla wielu stron | tylko dane serializowalne |
+| Serwisy | odczyt i zapis w Firebase | tylko tu wolno importować SDK `firebase/*` |
+| Utils | walidacja, filtrowanie, formatowanie | bez SDK Firebase |
+
+Wyjątek od podziału: `ImageUpload.tsx` wywołuje bezpośrednio `processImage` z `imageService`. Ta funkcja przetwarza zdjęcie w przeglądarce i nie łączy się z Firebase.
+
+TypeScript działa w trybie `strict`. Główny `tsconfig.json` łączy osobne konfiguracje dla aplikacji, narzędzi i trzech rodzajów testów. React Compiler jest włączony w `vite.config.ts`.
+
+## Stan aplikacji
+
+### Redux
+
+Store (`src/redux/store.ts`) ma trzy slices:
+
+| Slice | Zawartość |
+|---|---|
+| `auth` | stan sesji (`checking`, `authenticated`, `unauthenticated`), użytkownik, błąd i stan profilu w Firestore |
+| `listings` | wszystkie ogłoszenia, stan nasłuchu i informacja, czy dane pochodzą z pamięci podręcznej |
+| `favorites` | identyfikatory ulubionych, trwające zapisy i stan nasłuchu |
+
+W komponentach używaj typowanych `useAppDispatch` i `useAppSelector` z `src/redux/hooks.ts`.
+
+### Context API
+
+Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony, a komponenty wywołują `useToast()`.
+
+### Stan w adresie i stan lokalny
+
+- **Adres URL:** filtry, sortowanie i liczba wczytanych stron na Marketplace. Dzięki temu link i przycisk Wstecz zachowują wynik.
+- **Stan lokalny:** formularze oraz dane jednej strony, na przykład własny profil i „Moje ogłoszenia”.
+
+### Najważniejsze hooki
+
+| Obszar | Hooki |
+|---|---|
+| Sesja | `useAuthListener`, `useAuth`, `useLogout`, `useUserProfile` |
+| Odczyt ogłoszeń | `useListingsSubscription`, `useListingsRequest`, `useMarketplaceListings`, `useFeaturedListings`, `useListing`, `useMyListings` |
+| Zmiany ogłoszeń | `useCreateListing`, `useUpdateListing`, `useDeleteListing`, `useToggleSold` |
+| Filtry i stronicowanie | `useListingFilters`, `useLoadMore` |
+| Ulubione | `useFavoritesSync`, `useFavoriteToggle`, `useFavoriteListings` |
+| Profil | `useOwnProfile`, `useSeller`, `useEditProfile` |
+| Formularze | `useLoginForm`, `useRegisterForm`, `useListingForm` |
+
+## Integracja z Firebase
+
+| Serwis | Zadanie |
+|---|---|
+| `firebaseConfig.ts` | odczyt i sprawdzenie zmiennych środowiskowych |
+| `firebase.ts` | jedna instancja aplikacji, Auth i Firestore |
+| `firebaseStorage.ts` | instancja Storage, osobno od kodu startowego |
+| `authService.ts` | rejestracja, logowanie, wylogowanie, nasłuch sesji |
+| `usersService.ts` | profile w Firestore |
+| `listingsService.ts` | odczyt, nasłuch i zmiany ogłoszeń |
+| `favoritesService.ts` | ulubione użytkownika |
+| `imageService.ts` | sprawdzanie, zmniejszanie i kompresja zdjęć |
+| `storageService.ts` | wysyłanie i usuwanie plików |
+| `avatarService.ts` | zdjęcie profilowe |
+
+- Instancje powstają przy pierwszym użyciu, a nie przy imporcie.
+- `getFirebaseDb()` i `getFirebaseStorage()` zgłaszają błąd poza trybem emulatora. To celowe ograniczenie do czasu #84.
+- Kod Storage jest pobierany dopiero przy zapisie lub usuwaniu zdjęć, a Zod przy stronach z formularzami i zapisie profilu.
+- Obiekt `User` z Firebase nie opuszcza serwisów. Reszta aplikacji dostaje własny typ `AuthUser`.
+
+## Model danych
+
+### Firestore
+
+| Ścieżka | Pola |
+|---|---|
+| `/users/{uid}` | `name`, `avatarUrl`, `bio`, `location?`, `createdAt`, `updatedAt` |
+| `/users/{uid}/favorites/{listingId}` | `createdAt` |
+| `/listings/{listingId}` | `userId`, `title`, `description`, `price`, `category`, `subcategory?`, `size?`, `condition`, `images[]`, `isSold`, `createdAt`, `updatedAt` |
+
+Każdy element `images[]` ma pola `id`, `path`, `thumbPath`, `url`, `thumbUrl`, `width` i `height`. Pierwsze zdjęcie jest główne.
+
+- Podkategoria jest wymagana w kategorii `fashion` i niedozwolona w pozostałych. Rozmiar jest opcjonalny i dotyczy tylko Mody.
+- E-mail jest w Firebase Authentication, nie w publicznym profilu.
+- W aplikacji daty są tekstem ISO 8601; serwisy zamieniają na niego typ `Timestamp`.
+- Dokumenty ogłoszeń o nieprawidłowej strukturze są pomijane przy odczycie list.
+
+Pełna lista kategorii, rozmiarów i limitów: [wymagania](requirements.md#43-ogłoszenia). W kodzie: `src/utils/constants.ts`.
+
+### Storage
+
+```text
+users/{uid}/listings/{listingId}/{imageId}.webp         zdjęcie, najwyżej 1200×900
+users/{uid}/listings/{listingId}/{imageId}_thumb.webp   miniatura, najwyżej 400×300
+users/{uid}/avatar/{avatarId}.webp                      zdjęcie profilowe
+```
+
+Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg`.
+
+## Przepływ danych
+
+### Odczyt ogłoszeń
+
+1. Strona wywołuje `useListingsRequest`, zwykle przez hook taki jak `useMarketplaceListings`.
+2. `useListingsSubscription` w `RootLayout` uruchamia jeden nasłuch całej kolekcji i utrzymuje go podczas zmiany stron.
+3. Wynik trafia do slice `listings`, a strony wybierają z niego dane selektorami.
+4. Filtrowanie, wyszukiwanie, sortowanie i stronicowanie odbywają się w przeglądarce.
+
+Każda subskrypcja ma identyfikator, więc store ignoruje spóźnione odpowiedzi zatrzymanego nasłuchu. „Moje ogłoszenia” mają osobny nasłuch z filtrem `userId`.
+
+> **Ograniczenie:** aplikacja pobiera wszystkie ogłoszenia naraz. „Załaduj więcej” odsłania po 20 już pobranych pozycji. To wystarcza dla MVP, ale przy dużej bazie będzie potrzebne stronicowanie w Firestore.
+
+### Dodawanie ogłoszenia
+
+1. `ImageUpload` przekazuje pliki do `processImage`, które tworzy zdjęcie główne i miniaturę.
+2. Schemat `listingFormSchema` (Zod) sprawdza pola formularza.
+3. `createListing` wysyła zdjęcia po kolei; przejściowe błędy ponawia najwyżej dwa razy.
+4. Dokument w Firestore powstaje dopiero po wysłaniu wszystkich zdjęć.
+5. Przy błędzie lub anulowaniu przed zapisem serwis próbuje usunąć wysłane pliki.
+6. Nowe ogłoszenie trafia od razu do Redux, a nasłuch je potwierdza.
+
+Przy usuwaniu kolejność jest odwrotna: najpierw dokument, potem pliki. Nieudane usunięcie plików nie przywraca ogłoszenia.
+
+### Ulubione
+
+Kliknięcie serca zmienia widok od razu, a zapis trwa w tle. Przy błędzie zmiana jest wycofywana i pojawia się komunikat. Gość trafia na logowanie, a potem wraca na poprzednią stronę.
+
+### Sesja i profil
+
+`useAuthListener` w `RootLayout` śledzi sesję Firebase. Po zalogowaniu sprawdza, czy istnieje `/users/{uid}`, i w razie potrzeby tworzy brakujący profil. Jeśli się to nie uda, strona profilu pozwala ponowić próbę.
+
+Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, kopia nazwy i zdjęcia w Firebase Auth. Źródłem prawdy jest dokument w Firestore.
+
+## Routing
+
+| Adres | Strona | Dostęp |
+|---|---|---|
+| `/` | Strona główna | wszyscy |
+| `/marketplace` | Lista ogłoszeń | wszyscy |
+| `/product/:id` | Szczegóły ogłoszenia | wszyscy |
+| `/auth/login`, `/auth/register` | Logowanie, rejestracja | niezalogowani; pozostali są przekierowani |
+| `/profile`, `/profile/edit` | Profil i jego edycja | zalogowani |
+| `/favorites` | Ulubione | zalogowani |
+| `/listing/create` | Nowe ogłoszenie | zalogowani |
+| `/listing/:id/edit` | Edycja ogłoszenia | właściciel; inni widzą „Nie znaleziono ogłoszenia” |
+| pozostałe | Nie znaleziono strony | wszyscy |
+
+- Kod strony głównej, `NotFound` i `RouteError` jest pobierany na starcie. Pozostałe strony są ładowane na żądanie.
+- `ProtectedRoute` czeka na sprawdzenie sesji, a gościa kieruje na logowanie z zapamiętanym adresem powrotu.
+- `RootLayout` zawiera nagłówek, stopkę, toasty i trzy globalne nasłuchy: sesji, ogłoszeń i ulubionych.
+- Adresy buduj przez `PATHS` i funkcje z `src/utils/paths.ts`.
+
+## Obsługa błędów
+
+| Rodzaj błędu | Obsługa |
+|---|---|
+| Firebase | `authErrors.ts`, `listingErrors.ts` i `storageErrors.ts` zamieniają kody na polskie komunikaty |
+| Formularz | błąd walidacji przy polu, błąd zapisu w osobnym komunikacie formularza |
+| Wczytywanie danych | `ErrorMessage` z przyciskiem „Spróbuj ponownie” |
+| Brak połączenia | dane z pamięci podręcznej z informacją `StaleDataNotice`; bez danych – komunikat o braku połączenia |
+| Awaria strony | `RouteError` wewnątrz układu; błąd samego układu zajmuje cały ekran |
+| Nieudane pobranie kodu strony | `RouteError`, a „Spróbuj ponownie” przeładowuje stronę |
+| Wynik zapisu ogłoszenia | toast po dodaniu lub edycji |
+
+## Testy
+
+| Poziom | Co sprawdza |
+|---|---|
+| Vitest i React Testing Library | logikę, slices, hooki, serwisy z atrapami Firebase i komponenty |
+| Testy reguł | uprawnienia i walidację w `firestore.rules` i `storage.rules` |
+| Testy integracyjne | prawdziwe serwisy na emulatorach |
+| Playwright | pełne scenariusze, układ na różnych ekranach i dostępność (axe) |
+
+`setupStore()` pozwala testom tworzyć osobny store z wybranym stanem. Polecenia: [SETUP](SETUP.md#testy).
+
+## Znane ograniczenia
+
+- Firestore i Storage działają tylko na emulatorach.
+- JavaScript pobierany na starcie ma około 307 KB gzip, a cel to poniżej 200 KB. Poprawa należy do #84; szczegóły w [audycie wydajności](audits/sprint-6-performance-audit.md).
+- Licznik w nieaktywnej zakładce „Moich ogłoszeń” ma za mały kontrast (`MyListingsSection.tsx`), przez co test dostępności nie przechodzi.
+- Zdjęcie na górze strony głównej pochodzi z serwera Unsplash, więc wymaga internetu także w trybie lokalnym.
+- Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `listingsService.ts` i `firestore.rules`. Zmieniaj je razem.
