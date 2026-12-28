@@ -10,6 +10,21 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Firestore is most of the Firebase code. With it and its regex library (re2js) in
+        // files of their own, no chunk passes Vite's 500 kB warning (Issue #83). They still
+        // load at startup; loading Firestore later belongs to #84.
+        codeSplitting: {
+          groups: [
+            { name: 're2js', test: /node_modules[\\/]re2js[\\/]/ },
+            { name: 'firestore', test: /node_modules[\\/]@firebase[\\/](firestore|webchannel-wrapper)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     // Pure logic tests run in Node; component tests opt in with `// @vitest-environment jsdom`.
     environment: 'node',

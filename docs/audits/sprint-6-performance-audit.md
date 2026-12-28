@@ -197,7 +197,7 @@ Bez C lub E kryteria #79 dla telefonu nie zostaną spełnione.
 - `e2e/hero-image.spec.ts` (nowy, 3 testy, zielone): na telefonie (375 px → `w=480`) i desktopie (1440 px → `w=800`) zdjęcie pobiera się **raz**, właściwy plik jest wyświetlony (`currentSrc`), ma `fetchpriority="high"` i nie ma `loading="lazy"`; MARKETPLACE i logowanie nie mają preloadu ani nie pobierają zdjęcia.
 - `tsc -b` 0, ESLint 0, Vitest 104 pliki / 1654 testy, `npm run build` OK.
 - E2E regresji (przeglądanie, deep link, telefon, 404, profil, dodawanie ogłoszenia, axe): 24/25.
-  - Jedyna porażka to `accessibility.spec.ts` → profil: licznik „(0)” w nieaktywnej zakładce „Sprzedane” ma kontrast **3,41:1** (`text-muted` z `opacity-80`, `MyListingsSection.tsx`). Błąd powtarza się w każdym przebiegu.
+  - Jedyna porażka to `accessibility.spec.ts` → profil: licznik „(0)” w nieaktywnej zakładce „Sprzedane” ma kontrast **3,41:1** (`text-muted` z `opacity-80`, `MyListingsSection.tsx`). Błąd powtarza się w każdym przebiegu. **Naprawione w #83**, zob. [audyt Sprintu 6](sprint-6-audit.md).
   - Nie wynika z #79: plik nie zmienił się od #77. Test z #78 przechodził wcześniej, bo axe mierzył profil, zanim zakładki się wyrenderowały (pokazują się dopiero po wczytaniu ogłoszeń).
   - To rzeczywisty problem dostępności spoza zakresu #79 – do osobnej poprawki.
 
@@ -354,7 +354,7 @@ Domyślny Lighthouse *symuluje* wolną sieć. Z faktycznym spowolnieniem (`--thr
 
 ### Osobny problem dostępności (nie z #79)
 
-Licznik „(0)” w nieaktywnej zakładce profilu (`MyListingsSection.tsx`, `text-muted` z `opacity-80`) ma kontrast 3,41:1 przy wymaganych 4,5:1. Istnieje od #57/#77. Wymaga osobnej poprawki.
+Licznik „(0)” w nieaktywnej zakładce profilu (`MyListingsSection.tsx`, `text-muted` z `opacity-80`) ma kontrast 3,41:1 przy wymaganych 4,5:1. Istnieje od #57/#77. **Naprawione w #83**, zob. [audyt Sprintu 6](sprint-6-audit.md).
 
 ### Ścieżki zasobów pod GitHub Pages (dla #84)
 
@@ -410,7 +410,7 @@ Trzy ostatnie punkty istniały przed #79 i należą do #84.
 
 Lighthouse zmierzono przed dodaniem wczesnego pobierania kodu profilu. Ta poprawka działa tylko na stronach logowania i rejestracji, a JS na starcie się nie zmienił.
 
-**Jedyna porażka E2E to istniejący błąd aplikacji, nie z #79:** kontrast licznika „(0)” w nieaktywnej zakładce profilu (3,41:1, `MyListingsSection.tsx`). Wymaga osobnej poprawki.
+**Jedyna porażka E2E to istniejący błąd aplikacji, nie z #79:** kontrast licznika „(0)” w nieaktywnej zakładce profilu (3,41:1, `MyListingsSection.tsx`). **Naprawione w #83**, zob. [audyt Sprintu 6](sprint-6-audit.md).
 
 ### Rejestracja i leniwy PROFILE
 

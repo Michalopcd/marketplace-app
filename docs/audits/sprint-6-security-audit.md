@@ -100,7 +100,7 @@ Poprawne ogłoszenia z każdą liczbą zdjęć od 1 do 10 zapisują się i edytu
 
 Porażki E2E nie wynikają z #80:
 
-1. Znany kontrast licznika „(0)” w profilu (`MyListingsSection.tsx`).
+1. Znany kontrast licznika „(0)” w profilu (`MyListingsSection.tsx`). **Naprawione w #83**, zob. [audyt Sprintu 6](sprint-6-audit.md).
 2. `listing-mobile`: formularz nie pojawia się w 5 s po wejściu na stronę, przed jakimkolwiek zapisem. W logu nie ma odmowy uprawnień, są za to komunikaty „Could not reach Cloud Firestore backend” (#70). Test powtórzony 6 razy na starych regułach padł 4 razy, na nowych 3 razy.
 3. W drugim przebiegu dodatkowo `accessibility` (FAVORITES), `auth-a11y` (profil) i `mobile` (filtry): strona nie doczekała się danych w limicie czasu. `mobile` przeszedł potem we wszystkich 12 powtórzeniach. Dwa pierwsze powtórzono po 60 razy na każdej wersji reguł: 13 porażek na starych, 3 na nowych. W logach nie ma odmowy uprawnień, więc to niestabilność środowiska (#70), a nie skutek #80.
 

@@ -69,7 +69,7 @@ Aby zakończyć, naciśnij **Ctrl+C raz** i poczekaj na komunikat `Stopped. It i
 | `npm run test:watch` | To samo w trybie ciągłym |
 | `npm run test:coverage` | Testy z raportem pokrycia |
 | `npm run test:rules` | Testy reguł bezpieczeństwa i integracyjne (wymagają `npm run emulators`) |
-| `npm run test:e2e` | Testy E2E; same uruchamiają emulatory i aplikację |
+| `npm run test:e2e` | Testy E2E w Chromium, Firefoksie i WebKit; same uruchamiają emulatory i aplikację |
 
 Testy nie łączą się z prawdziwym projektem Firebase. Pull requesty do `main` uruchamiają w GitHub Actions testy reguł, integracyjne i E2E. Przygotowanie środowiska testowego: [docs/SETUP.md](docs/SETUP.md#testy).
 

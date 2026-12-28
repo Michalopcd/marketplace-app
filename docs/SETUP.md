@@ -172,10 +172,10 @@ npx firebase emulators:exec --only auth,firestore,storage --project demo-now-mar
 
 ### Testy E2E
 
-Jednorazowo zainstaluj przeglądarkę:
+Jednorazowo zainstaluj przeglądarki (na Linuksie dodaj `--with-deps`):
 
 ```bash
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 ```
 
 Potem uruchom testy:
@@ -184,21 +184,33 @@ Potem uruchom testy:
 npm run test:e2e
 ```
 
-Playwright sam uruchamia emulatory i Vite na porcie 5174. Lokalnie korzysta z emulatorów testowych, jeśli już działają. Testy mają dwa projekty: `desktop` (1440×900) i `mobile` (375×812). Każdy test używa własnego konta i usuwa tylko jego dane.
+Playwright sam uruchamia emulatory i Vite na porcie 5174. Lokalnie korzysta z emulatorów testowych, jeśli już działają. Każdy test używa własnego konta i usuwa tylko jego dane.
+
+Testy działają w trzech silnikach, każdy na dwóch ekranach (1440×900 i 375×812):
+
+| Silnik | Projekty Playwright |
+|---|---|
+| Chromium | `desktop`, `mobile` |
+| Firefox | `firefox-desktop`, `firefox-mobile` |
+| WebKit (Safari) | `webkit-desktop`, `webkit-mobile` |
+
+Na co dzień wystarczy Chromium. Pełne sprawdzenie uruchamiaj osobno dla każdego silnika, a przy `--repeat-each=3` także osobno dla każdego projektu. Po około 300 testach w jednym przebiegu emulatorowi Firestore może zabraknąć pamięci Javy, a przy bazie z 60 ogłoszeniami już po około 90; wtedy kolejne testy kończą się komunikatem `the client is offline`.
+
+Podczas testów zamknij programy mocno obciążające procesor. Na zajętym komputerze testy przekraczają limit 5 s na reakcję strony.
 
 Przydatne warianty:
 
 ```bash
-npx playwright test e2e/auth-flow.spec.ts
-npx playwright test --repeat-each=3
+npx playwright test --project=desktop --project=mobile
+npx playwright test --project=firefox-desktop --project=firefox-mobile
+npx playwright test --project=webkit-desktop --project=webkit-mobile
+npx playwright test e2e/auth-flow.spec.ts --project=desktop --repeat-each=3
 npx playwright show-report
 ```
 
 ### GitHub Actions
 
-Workflow [`e2e.yml`](../.github/workflows/e2e.yml) działa dla pull requestów do `main` i po ręcznym uruchomieniu. Na Node.js 24 i JDK 21 wykonuje `test:rules`, a potem testy E2E z trzykrotnym powtórzeniem każdego testu. Raport Playwright jest dostępny jako artefakt przez 14 dni.
-
-**Znany błąd (stan z 27.12.2026):** krok E2E kończy się niepowodzeniem, bo test dostępności `e2e/accessibility.spec.ts` wykrywa zbyt mały kontrast licznika w nieaktywnej zakładce „Moich ogłoszeń”. To błąd aplikacji, nie środowiska; opis w [audycie wydajności](audits/sprint-6-performance-audit.md).
+Workflow [`e2e.yml`](../.github/workflows/e2e.yml) działa dla pull requestów do `main` i po ręcznym uruchomieniu. Na Node.js 24 i JDK 21 uruchamia trzy równoległe zadania: `rules-and-e2e` (`test:rules`, a potem E2E w Chromium, każdy test 3 razy), `e2e-firefox` i `e2e-webkit` (każdy test raz). Raporty Playwright są dostępne jako artefakty przez 14 dni.
 
 Workflow **nie uruchamia** ESLint, `npm test` ani `npm run build`. Przed oddaniem zmian uruchom je lokalnie.
 
@@ -227,10 +239,13 @@ Get-NetTCPConnection -LocalPort 8081 -State Listen | Select-Object OwningProcess
 
 ### Niestabilne testy E2E na Windows
 
-Pojedyncze testy mogą kończyć się komunikatem `Could not reach Cloud Firestore backend` lub przekroczeniem czasu. Na komputerze deweloperskim z Windows lokalne połączenia zatrzymywały się na około 10 sekund. Przyczyny nie ustalono. Najczęściej dotyczy to testu rejestracji. W GitHub Actions na Linuksie tego problemu nie zaobserwowano.
+Pojedyncze testy mogą kończyć się komunikatem `Could not reach Cloud Firestore backend` lub przekroczeniem czasu. Na komputerze deweloperskim z Windows lokalne połączenia zatrzymywały się na około 10 sekund. Przyczyny nie ustalono, ale dotyczy ona systemu, a nie projektu: w czasie testów zatrzymują się także połączenia, w których nie bierze udziału ani aplikacja, ani przeglądarka. W GitHub Actions i w WSL na tym samym komputerze problem nie występuje.
 
 - Nie zwiększaj liczby workerów; konfiguracja celowo używa jednego.
 - Nie wydłużaj limitów czasu, aby ukryć problem.
 - Zatrzymaj inne serwery projektu i uruchom ponownie sam nieudany test.
+- Wiarygodny wynik całego zestawu da GitHub Actions albo kopia projektu w WSL (Node.js 24, Java 21), w systemie plików Linuksa.
 
-Pomiary i diagnostyka: [Issue #70](https://github.com/Michalopcd/marketplace-app/issues/70), [audyt Sprintu 4](audits/sprint-4-audit.md) i [audyt Sprintu 5](audits/sprint-5-audit.md).
+Jeśli Firefox nie startuje (`browserType.launch: spawn UNKNOWN`), a w dzienniku zdarzeń Windows jest błąd `SideBySide` dotyczący `mozglue`, zainstaluj przeglądarki w innym folderze: ustaw zmienną `PLAYWRIGHT_BROWSERS_PATH` przed `npx playwright install` i przed testami.
+
+Pomiary i diagnostyka: [Issue #70](https://github.com/Michalopcd/marketplace-app/issues/70), [audyt Sprintu 4](audits/sprint-4-audit.md), [audyt Sprintu 5](audits/sprint-5-audit.md) i [audyt Sprintu 6](audits/sprint-6-audit.md).

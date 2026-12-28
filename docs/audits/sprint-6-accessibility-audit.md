@@ -90,7 +90,7 @@ W pełnym przebiegu 3 testy axe padły, zanim axe cokolwiek zmierzył: strony pr
 
 - **Brak testów z czytnikiem ekranu** (NVDA, VoiceOver). Nazwy, role i regiony `aria-live` sprawdzono w drzewie dostępności, ale nie to, jak faktycznie są odczytywane.
 - **Lighthouse nie był uruchamiany, więc wynik „Lighthouse Accessibility > 90” pozostaje niezweryfikowany.** Brak naruszeń w axe go nie zastępuje: Lighthouse liczy wynik ze swojego zestawu audytów i wag. Wymaga osobnego pomiaru, np. w #79 (wydajność) albo #83.
-- **Tylko Chromium.** Firefox i WebKit sprawdzi #83.
+- **Tylko Chromium.** Firefox i WebKit sprawdzono w #83, zob. [audyt Sprintu 6](sprint-6-audit.md).
 - **Reflow (1.4.10) to symulacja** wąskim oknem 320 CSS px, a nie rzeczywiste powiększenie przeglądarki do 400 % (Ctrl +).
 - **Powiększenie tekstu (1.4.4)** sprawdzono tylko tą symulacją, a nie przez samo powiększenie czcionki w przeglądarce. Część rozmiarów tekstu jest w px (`text-[13px]`), które skalują się przy powiększeniu strony, ale nie przy zmianie samego domyślnego rozmiaru czcionki.
 - **Odstępy w tekście (1.4.12)**, **orientacja (1.3.4)** i **wiele dróg (2.4.5)** – oceniane tylko przeglądem kodu.

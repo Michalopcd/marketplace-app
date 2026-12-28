@@ -90,6 +90,15 @@ async function layoutReport(page: Page): Promise<LayoutReport> {
     const clipped = all
       .filter((el) => hasOwnText(el) && !el.matches('input, textarea, select') && !inScroller(el))
       .filter((el) => !truncatesOnPurpose(el))
+      // An inline element has no box of its own: its clientWidth is always 0, and Firefox
+      // reports its text width as scrollWidth (Issue #83). Its block parent clips it, so
+      // the text is measured there.
+      .map((el) => {
+        let box = el
+        while (box.parentElement && getComputedStyle(box).display === 'inline') box = box.parentElement
+        return box
+      })
+      .filter((el, i, boxes) => boxes.indexOf(el) === i && !truncatesOnPurpose(el))
       .filter((el) => el.scrollWidth > el.clientWidth + 1)
       .map((el) => `${describe(el)} ${el.scrollWidth}>${el.clientWidth}`)
 
@@ -184,7 +193,7 @@ test.describe('Responsive audit (Issue #77)', () => {
       await expect(p.getByRole('heading', { level: 1, name: 'Wszystkie produkty' })).toBeVisible()
       // "Brak wyników" when other listings exist, "Jeszcze nic tu nie ma" on an empty database.
       await expect(
-        p.getByRole('heading', { level: 2, name: 'Brak wyników' })
+        p.getByRole('heading', { level: 3, name: 'Brak wyników' })
           .or(p.getByRole('heading', { level: 2, name: 'Jeszcze nic tu nie ma' })),
       ).toBeVisible()
     })

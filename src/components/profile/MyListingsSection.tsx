@@ -74,7 +74,7 @@ export function MyListingsSection({ uid }: { uid: UserId }) {
                   )}
                 >
                   {isSoldGroup ? C.sold : C.active}{' '}
-                  <span className="font-semibold opacity-80">({isSoldGroup ? sold.length : active.length})</span>
+                  <span className="font-semibold">({isSoldGroup ? sold.length : active.length})</span>
                 </button>
               ))}
             </div>

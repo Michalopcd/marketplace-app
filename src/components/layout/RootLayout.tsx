@@ -2,6 +2,7 @@ import { Outlet, useNavigation } from 'react-router'
 import { useAuthListener } from '../../hooks/useAuthListener'
 import { useFavoritesSync } from '../../hooks/useFavoritesSync'
 import { useFillsViewport } from '../../hooks/useFillsViewport'
+import { useFocusBelowHeader } from '../../hooks/useFocusBelowHeader'
 import { useListingsSubscription } from '../../hooks/useListingsSubscription'
 import { cn } from '../../utils/cn'
 import { ToastProvider } from '../ui/Toast'
@@ -18,6 +19,8 @@ export function RootLayout() {
   useListingsSubscription()
   // Favorites of the signed-in user, cleared on sign-out (Issue #58).
   useFavoritesSync()
+  // Focused fields never stay behind the sticky phone header, also in Safari (Issue #83).
+  useFocusBelowHeader()
   // True while the router loads the next page's code (lazy LOGIN/REGISTER, Issue #24).
   const isLoadingPage = useNavigation().state === 'loading'
   const fillsViewport = useFillsViewport()
