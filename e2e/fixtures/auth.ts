@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { createAccount, deleteUserData, findAccountId, type EmulatorAccount } from '../emulator'
 import { loc } from '../helpers'
 import { test as base, expect } from './base'
+import { watchConsole } from './console'
 
 /**
  * Playwright fixtures for auth E2E tests (Issue #26).
@@ -61,15 +62,7 @@ export const test = base.extend<AuthFixtures>({
   },
 
   consoleErrors: async ({ page }, use) => {
-    const errors: string[] = []
-    page.on('console', (message) => {
-      if (message.type() !== 'error') return
-      // "Failed to load resource" carries no URL in its text; the location has it.
-      const { url } = message.location()
-      errors.push(url ? `${message.text()} (${url})` : message.text())
-    })
-    page.on('pageerror', (error) => errors.push(error.message))
-    await use(errors)
+    await use(await watchConsole(page, ['error']))
   },
 })
 

@@ -16,6 +16,8 @@ interface FocusStop {
   inViewport: boolean
   /** The same element as at the previous stop: Tab did not move focus (a trap). */
   same: boolean
+  /** The last element of the page that takes focus. */
+  last: boolean
 }
 
 /**
@@ -72,8 +74,12 @@ async function focusStop(page: Page): Promise<FocusStop | null> {
     w.__lastStop = el
     const r = el.getBoundingClientRect()
     const name = el.getAttribute('aria-label') ?? el.innerText?.trim().slice(0, 40) ?? ''
+    const focusable = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex="0"]')].filter(
+      (other) => other.getClientRects().length > 0 && !other.matches(':disabled'),
+    )
     return {
       same,
+      last: focusable.at(-1) === el,
       name: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} "${name}"`,
       ring: el.matches(':focus-visible') && (before === undefined ? ownRing : w.__ringLook(el) !== before),
       inViewport: r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth,
@@ -86,7 +92,13 @@ async function tabThrough(page: Page, count: number) {
   const problems: string[] = []
   for (let i = 0; i < count; i++) {
     await page.keyboard.press('Tab')
-    const stop = await focusStop(page)
+    let stop = await focusStop(page)
+    if (stop?.same && stop.last) {
+      // The end of the page: Firefox moves focus on to its own toolbar, while the page still
+      // names its last element (Issue #83). One more Tab must leave it, or it is a trap.
+      await page.keyboard.press('Tab')
+      stop = await focusStop(page)
+    }
     if (!stop) break
     if (!stop.ring) problems.push(`no focus ring: ${stop.name}`)
     if (!stop.inViewport) problems.push(`off screen: ${stop.name}`)

@@ -59,7 +59,7 @@ Problemy 1–3 i 5–7 zostały wykryte testem przed poprawką (test był czerwo
 
 ## 4. Ograniczenia
 
-- Jedna przeglądarka (Chromium). Firefox i WebKit – w ramach #83.
+- Jedna przeglądarka (Chromium). Firefox i WebKit sprawdzono w #83, zob. [audyt Sprintu 6](sprint-6-audit.md).
 - Stany ładowania (szkielety) widać tylko przez ułamek sekundy, więc nie zostały zmierzone; ich układ powtarza układ gotowych kart i stron.
 - Vitest (jsdom) nie liczy układu, dlatego poprawki CSS są sprawdzane tylko w Playwright; istniejące testy komponentów potwierdzają brak regresji zachowania.
 - Ostrzeżenia Firestore „Could not reach backend” w logach E2E to znany problem #70 – nie ukrywano ich i nie zmieniano timeoutów.

@@ -217,7 +217,7 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 | Vitest i React Testing Library | logikę, slices, hooki, serwisy z atrapami Firebase i komponenty |
 | Testy reguł | uprawnienia i walidację w `firestore.rules` i `storage.rules` |
 | Testy integracyjne | prawdziwe serwisy na emulatorach |
-| Playwright | pełne scenariusze, układ na różnych ekranach i dostępność (axe) |
+| Playwright | pełne scenariusze, układ na różnych ekranach, konsolę i dostępność (axe) w Chromium, Firefoksie i WebKit |
 
 `setupStore()` pozwala testom tworzyć osobny store z wybranym stanem. Polecenia: [SETUP](SETUP.md#testy).
 
@@ -225,6 +225,5 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 
 - Firestore i Storage działają tylko na emulatorach.
 - JavaScript pobierany na starcie ma około 307 KB gzip, a cel to poniżej 200 KB. Poprawa należy do #84; szczegóły w [audycie wydajności](audits/sprint-6-performance-audit.md).
-- Licznik w nieaktywnej zakładce „Moich ogłoszeń” ma za mały kontrast (`MyListingsSection.tsx`), przez co test dostępności nie przechodzi.
 - Zdjęcie na górze strony głównej pochodzi z serwera Unsplash, więc wymaga internetu także w trybie lokalnym.
 - Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `listingsService.ts` i `firestore.rules`. Zmieniaj je razem.
