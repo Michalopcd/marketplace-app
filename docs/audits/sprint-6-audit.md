@@ -7,7 +7,7 @@
 - ❌ Lighthouse Performance na telefonie: 75–80 przy wymaganym > 90;
 - ❌ JavaScript na starcie: ok. 307 KB gzip przy limicie 200 KB.
 
-Zmian z #83 nie sprawdziło jeszcze GitHub Actions, bo nie zostały wypchnięte.
+Pierwszy przebieg GitHub Actions wykrył błąd w hooku `useFocusBelowHeader` (sekcja 6, nr 14). Po poprawce pełny zestaw E2E przeszedł lokalnie w trzech silnikach; CI jeszcze jej nie sprawdziło.
 
 ## 1. Zakres audytu
 
@@ -44,7 +44,7 @@ Zmian z #83 nie sprawdziło jeszcze GitHub Actions, bo nie zostały wypchnięte.
 | `npm run build` | ✅ bez błędów i ostrzeżeń |
 | `npm run lint` | ✅ bez błędów i ostrzeżeń (ESLint pomija `e2e/`; typy tych plików sprawdza `tsc`) |
 | `npx tsc -b --force` | ✅ bez błędów |
-| `npm run test:coverage` | ✅ 1687/1687 w 107 plikach, wszystkie progi spełnione |
+| `npm run test:coverage` | ✅ 1690/1690 w 107 plikach, wszystkie progi spełnione |
 | `npm run test:rules` | ✅ 293/293 w 10 plikach (reguły i testy integracyjne) |
 
 Pokrycie:
@@ -54,7 +54,7 @@ Pokrycie:
 | Całość | 94,33 % | 88,93 % | 98,25 % | 98,20 % |
 | `src/redux/slices` | 98,19 % | 93,91 % | 100 % | 98,76 % |
 | `src/utils` (z walidacją) | 100 % | 98,82 % | 100 % | 100 % |
-| `src/hooks` | 98,40 % | 95,14 % | 97,12 % | 98,86 % |
+| `src/hooks` | 98,40 % | 95,14 % | 97,12 % | 98,87 % |
 | `src/services` | 94,85 % | 89,74 % | 97,29 % | 94,60 % |
 
 Build wypisuje komunikat informacyjny `[PLUGIN_TIMINGS]`: większość czasu budowania zajmuje React Compiler. Nie jest to ostrzeżenie o aplikacji, więc go nie wyciszono.
@@ -63,16 +63,19 @@ Build wypisuje komunikat informacyjny `[PLUGIN_TIMINGS]`: większość czasu bud
 
 | Silnik | Wynik | Czas |
 |---|---|---|
-| Chromium, komputer (każdy test 3 razy) | ✅ 288/288 | 18,7 min |
-| Chromium, telefon (każdy test 3 razy) | ✅ 30/30 | 1,9 min |
-| Firefox | ✅ 106/106 w drugim przebiegu; w pierwszym 105/106 (opis niżej) | 9,7 min |
-| WebKit | ✅ 106/106 | 10,5 min |
+| Chromium, komputer (każdy test 3 razy) | ✅ 288/288 | 16,7 min |
+| Chromium, telefon (każdy test 3 razy) | ✅ 33/33 | 1,7 min |
+| Firefox | ✅ 107/107 | 8,6 min |
+| WebKit | ✅ 107/107 | 6,8 min |
+| Test klawiatury, 375 i 1440 px, po 15 razy w każdym silniku | ✅ 90/90 | 9,7 min |
 
 Wyniki Firefoksa i WebKit obejmują oba ekrany. Żadnego testu nie wyłączono i nie podniesiono żadnego limitu czasu.
 
 **Pełna i pusta baza.** Każdy test usuwa swoje dane, więc zwykle zestaw działa na prawie pustej bazie. Dlatego cały zestaw Chromium uruchomiono też na bazie z 60 ogłoszeniami: 106/106 w trzech częściach, każda ze świeżym emulatorem. Pierwsza próba w jednym przebiegu wyczerpała pamięć emulatora po 88 udanych testach. Po dwóch częściach, w których to sprawdzono, w bazie nadal było 60 ogłoszeń: testy nie usuwają cudzych danych.
 
-**Porażki w przebiegach i ich przyczyny.** Nie znaleziono wśród nich błędu aplikacji:
+**Pierwszy przebieg GitHub Actions dla #83.** Chromium na komputerze 287/288, WebKit 105/106, Firefox 106/106, Chromium na telefonie 30/30. Obie porażki to ten sam test klawiatury przy 375 px i **prawdziwy błąd aplikacji** wprowadzony w #83: sekcja 6, nr 14.
+
+**Porażki w przebiegach lokalnych i ich przyczyny.** Nie znaleziono wśród nich błędu aplikacji:
 
 - **Firefox, 105/106.** Jeden test przekroczył limit 5 s, bo przeglądarka na kilka sekund stanęła: samo otwarcie karty trwało 2,5 s, a odczyt IndexedDB 4,2 s (zwykle 42 ms, najdłużej 108 ms w 60 próbach). Źródła zastoju nie ustalono. Ten sam test przeszedł potem 15/15, a cały zestaw 106/106.
 
@@ -80,7 +83,7 @@ Wyniki Firefoksa i WebKit obejmują oba ekrany. Żadnego testu nie wyłączono i
 - **Powtórka z 4 GB, 308/309.** Jeden błąd `auth/user-token-expired`. W trakcie tego testu system WSL przestawił zegar, a emulator Auth odrzuca token starszy niż konto. Dziennik systemu potwierdza, że zegar bywał cofany.
 - **Osobny telefon × 3, dwa razy 19/21.** Trzy różne miejsca przekroczyły limit 5 s: wczytanie strony, zapis ogłoszenia i zmiana filtra. W tym czasie inny program zajmował większość procesora. Po zwolnieniu procesora ten sam kod dał 21/21 w 1,5 minuty zamiast ok. 5.
 
-Wyniki w tabeli pochodzą z przebiegów po ostatnich zmianach w testach.
+Wyniki w tabeli pochodzą z przebiegów po poprawce nr 14, na wolnym procesorze. Porażki opisane wyżej wystąpiły wcześniej.
 
 Przepływy wymagane w #83 są sprawdzone w każdym silniku:
 
@@ -128,6 +131,7 @@ Obie zakładki są sprawdzane w obu stanach przy 375, 768 i 1440 px.
 | 1 | Za mały kontrast licznika w nieaktywnej zakładce profilu | `opacity-80` na tekście | usunięta przezroczystość; licznik wyróżnia lżejszy krój (`MyListingsSection.tsx`) | `accessibility.spec.ts`: „PROFILE listing tabs, active and inactive” |
 | 2 | Telefon, WebKit i częściowo Firefox: element z fokusem chował się pod przyklejonym nagłówkiem, np. pole z błędem po nieudanym zapisie profilu | WebKit nie uwzględnia `scroll-padding` przy `focus()`; w Firefoksie dotyczyło to jednego elementu | hook `useFocusBelowHeader` w `RootLayout` przewija pole pod nagłówek; nie działa w trakcie kliknięcia, aby strona nie przesunęła się pod kursorem | `useFocusBelowHeader.test.tsx`, `focus-mobile.spec.ts`, `profile.spec.ts` |
 | 3 | Ostrzeżenie builda o pliku większym niż 500 KB | cały Firebase w jednym pliku (572,8 KB) | osobne pliki dla Firestore i `re2js` (`vite.config.ts`); największy ma 349,8 KB. Łączny rozmiar na starcie **się nie zmienił** | `npm run build` |
+| 14 | Telefon: przy szybkim Tab z karty do stopki strona cofała się i element z fokusem znikał z ekranu. Błąd wprowadzony w #83, wykryty przez CI | hook planował przewinięcie na następną klatkę, ale nie anulował go, gdy fokus przeszedł poza `<main>` albo do okna dialogowego | każda zmiana fokusu i naciśnięcie przycisku myszy anulują zaplanowane przewinięcie | `useFocusBelowHeader.test.tsx` (3 nowe przypadki), `focus-mobile.spec.ts`: „quick Tabs from the last card to the footer do not pull the page back” |
 
 ### Błędy testów i środowiska testowego
 

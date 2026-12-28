@@ -19,6 +19,9 @@ function Page() {
           <button>Usuń</button>
         </dialog>
       </main>
+      <footer>
+        <a href="/">Strona główna</a>
+      </footer>
     </>
   )
 }
@@ -66,6 +69,28 @@ describe('useFocusBelowHeader (Issue #83)', () => {
     fireEvent.pointerUp(field)
     focusAt(field, 49)
     expect(scrollIntoView).toHaveBeenCalledOnce()
+  })
+
+  // A quick Tab moves focus on before the frame runs. The old field is above the screen by
+  // then, and scrolling back to it took the newly focused element off the screen.
+  it.each([
+    ['the footer', () => screen.getByRole('link', { name: 'Strona główna' })],
+    ['a dialog', () => screen.getByRole('button', { name: 'Usuń' })],
+  ])('drops the planned scroll when focus has already moved on to %s', (_, next) => {
+    const field = screen.getByLabelText('Imię')
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -900, 300, 48))
+    fireEvent.focusIn(field)
+    focusAt(next(), 400)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('drops the planned scroll when a mouse button is pressed before it runs', () => {
+    const field = screen.getByLabelText('Imię')
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 49, 300, 48))
+    fireEvent.focusIn(field)
+    fireEvent.pointerDown(document.body)
+    vi.advanceTimersToNextFrame()
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('ignores the header itself, <main> and dialogs, which lie over the page', () => {

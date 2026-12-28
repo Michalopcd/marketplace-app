@@ -16,16 +16,19 @@ export function useFocusBelowHeader(): void {
     let isPressed = false
     const onPress = () => {
       isPressed = true
+      cancelAnimationFrame(frame)
     }
     const onRelease = () => {
       isPressed = false
     }
     const onFocusIn = ({ target }: FocusEvent) => {
+      // Wherever focus goes, the scroll planned for the previous element is out of date:
+      // left to run, it pulled the page back and the new element off the screen.
+      cancelAnimationFrame(frame)
       if (isPressed) return
       if (!(target instanceof HTMLElement) || !target.matches('main *') || target.closest('dialog, [role="dialog"]')) {
         return
       }
-      cancelAnimationFrame(frame)
       // The browser's own scroll comes first.
       frame = requestAnimationFrame(() => {
         const header = document.querySelector('header')

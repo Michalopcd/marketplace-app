@@ -64,6 +64,24 @@ test.describe('Focus below the sticky header (Issue #83)', () => {
     }
   })
 
+  test('quick Tabs from the last card to the footer do not pull the page back', async ({ page, ownListing }) => {
+    await page.goto('/')
+    await expect(loc.productCards(page).filter({ hasText: ownListing.title })).toBeVisible()
+    // Two Tabs within one frame: a key press cannot promise that, two focus() calls can.
+    await page.evaluate(() => {
+      const links = [...document.querySelectorAll<HTMLElement>('main a[href]')]
+      links.at(-1)?.focus()
+      document.querySelector<HTMLElement>('footer a[href]')?.focus()
+    })
+    await nextFrames(page)
+    const logo = page.getByRole('contentinfo').getByRole('link').first()
+    await expect(logo).toBeFocused()
+    // Measured once, not polled: the page must not jump back even for a moment.
+    const box = await logo.boundingBox()
+    expect(box?.y).toBeGreaterThanOrEqual(0)
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(812)
+  })
+
   test('a failed listing form moves focus to a field that is not under the header', async ({ page, registeredUser }) => {
     await logIn(page, registeredUser)
     await page.goto('/listing/create')
