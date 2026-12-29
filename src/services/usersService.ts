@@ -8,18 +8,12 @@ import {
   updateDoc,
   type Timestamp,
 } from 'firebase/firestore'
-import { mockUsers } from '../data/mockUsers'
 import type { PublicUser, UserId } from '../types/user'
 import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/profileLimits'
 import type { ProfileFormValues } from '../utils/profileSchema'
-import { toPublicUser } from '../utils/user'
 import { getFirebaseDb, isFirestoreAvailable } from './firebase'
 
 export type ProfileCheckResult = 'ready' | 'missing' | 'error'
-
-function isMockUser(userId: UserId): boolean {
-  return mockUsers.some((u) => u.id === userId)
-}
 
 function isTimestamp(v: unknown): v is Timestamp {
   return v !== null && typeof v === 'object' && 'toDate' in (v as Record<string, unknown>)
@@ -91,14 +85,10 @@ export async function checkAndRepairProfile(
 }
 
 /**
- * Public profile for product details (D3, D6). Mock users are served from local
- * data; real users are fetched from Firestore. Returns `null` for missing profiles
- * and re-throws network errors so the caller can distinguish "not found" from "failed".
+ * Public profile for product details (D3, D6), read from Firestore. Only the public
+ * fields are copied. Returns `null` for missing profiles and re-throws network errors so the caller can distinguish "not found" from "failed".
  */
 export async function getPublicUser(userId: UserId): Promise<PublicUser | null> {
-  const mockUser = mockUsers.find((u) => u.id === userId)
-  if (mockUser) return toPublicUser(mockUser)
-
   if (!isFirestoreAvailable()) return null
 
   const db = getFirebaseDb()
@@ -177,5 +167,3 @@ export async function getAvatarUrlFromServer(uid: string): Promise<string | null
   const avatarUrl: unknown = snap.exists() ? snap.data().avatarUrl : null
   return typeof avatarUrl === 'string' ? avatarUrl : null
 }
-
-export { isMockUser }

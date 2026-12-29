@@ -2,6 +2,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
+import { TEST_ENV } from './vitest.env.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -26,6 +27,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Never the real project, whatever .env.local or .env.production contains (Issue #84).
+    env: TEST_ENV,
     // Pure logic tests run in Node; component tests opt in with `// @vitest-environment jsdom`.
     environment: 'node',
     // Playwright E2E files live in e2e/ – keep them out of Vitest (Issue #15).

@@ -26,7 +26,6 @@ vi.mock('../services/usersService', () => ({
   updateProfile: vi.fn(),
   ensureUserProfile: vi.fn(),
   checkAndRepairProfile: vi.fn(),
-  isMockUser: vi.fn(),
   isFirestoreAvailable: vi.fn(),
 }))
 vi.mock('../services/avatarService', () => ({ uploadAvatar: vi.fn(), removeAvatar: vi.fn() }))

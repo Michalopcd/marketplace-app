@@ -9,11 +9,15 @@ import {
   type FirebaseEnv,
 } from './firebaseConfig'
 
+/** A complete production setup, as `vite build` sees it with `.env.production`. */
 const realEnv: FirebaseEnv = {
+  MODE: 'production',
+  DEV: false,
+  VITE_FIREBASE_TARGET: 'production',
   VITE_FIREBASE_API_KEY: 'api-key',
   VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
   VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
-  VITE_FIREBASE_STORAGE_BUCKET: 'now-marketplace.appspot.com',
+  VITE_FIREBASE_STORAGE_BUCKET: 'now-marketplace.firebasestorage.app',
   VITE_FIREBASE_MESSAGING_SENDER_ID: '123',
   VITE_FIREBASE_APP_ID: '1:123:web:abc',
 }
@@ -25,7 +29,7 @@ describe('resolveFirebaseSetup – real project', () => {
         apiKey: 'api-key',
         authDomain: 'now.firebaseapp.com',
         projectId: 'now-marketplace',
-        storageBucket: 'now-marketplace.appspot.com',
+        storageBucket: 'now-marketplace.firebasestorage.app',
         messagingSenderId: '123',
         appId: '1:123:web:abc',
       },
@@ -38,19 +42,23 @@ describe('resolveFirebaseSetup – real project', () => {
   it('leaves out optional keys that are not set', () => {
     const { options } = resolveFirebaseSetup({
       ...realEnv,
-      VITE_FIREBASE_STORAGE_BUCKET: '',
       VITE_FIREBASE_MESSAGING_SENDER_ID: undefined,
     })
 
-    expect(options).not.toHaveProperty('storageBucket')
     expect(options).not.toHaveProperty('messagingSenderId')
   })
 
   it('names every missing required variable (and no values) in the error', () => {
     expect(() =>
-      resolveFirebaseSetup({ VITE_FIREBASE_API_KEY: 'secret-value', VITE_FIREBASE_APP_ID: '  ' }),
+      resolveFirebaseSetup({
+        MODE: 'production',
+        DEV: false,
+        VITE_FIREBASE_TARGET: 'production',
+        VITE_FIREBASE_API_KEY: 'secret-value',
+        VITE_FIREBASE_APP_ID: '  ',
+      }),
     ).toThrow(
-      'Missing Firebase configuration: VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID. See .env.example.',
+      'Missing Firebase configuration: VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_APP_ID. See .env.example.',
     )
   })
 
@@ -63,6 +71,41 @@ describe('resolveFirebaseSetup – real project', () => {
       expect(setup.storageEmulatorUrl).toBeNull()
     },
   )
+})
+
+// Issue #84: tests and local development must never reach the real project.
+describe('resolveFirebaseSetup – guards of the real project', () => {
+  it.each(['development', 'test', 'e2e', 'emulators', 'staging', undefined])(
+    'refuses the real project in mode %s, even with a complete configuration',
+    (MODE) => {
+      expect(() => resolveFirebaseSetup({ ...realEnv, MODE })).toThrow(/npm run dev:local/)
+    },
+  )
+
+  it.each([true, undefined])('refuses the real project on a dev server, e.g. "vite --mode production" (DEV=%s)', (DEV) => {
+    expect(() => resolveFirebaseSetup({ ...realEnv, DEV })).toThrow(/npm run dev:local/)
+  })
+
+  it.each([undefined, '', 'Production', 'true', 'emulator'])(
+    'refuses the real project when VITE_FIREBASE_TARGET is %s (e.g. only an old .env.local)',
+    (target) => {
+      expect(() => resolveFirebaseSetup({ ...realEnv, VITE_FIREBASE_TARGET: target })).toThrow(/VITE_FIREBASE_TARGET/)
+    },
+  )
+
+  it('refuses contradictory settings: production target with the emulators on', () => {
+    expect(() => resolveFirebaseSetup({ ...realEnv, VITE_USE_AUTH_EMULATOR: 'true' })).toThrow(/VITE_USE_AUTH_EMULATOR/)
+  })
+
+  it('refuses a demo project as the real one', () => {
+    expect(() => resolveFirebaseSetup({ ...realEnv, VITE_FIREBASE_PROJECT_ID: 'demo-now-marketplace' })).toThrow(/demo-/)
+  })
+
+  it('never puts configuration values in an error', () => {
+    for (const env of [{ ...realEnv, MODE: 'test' }, { ...realEnv, VITE_FIREBASE_TARGET: '' }]) {
+      expect(() => resolveFirebaseSetup(env)).toThrow(/^(?!.*api-key)(?!.*now-marketplace)/s)
+    }
+  })
 })
 
 describe('resolveFirebaseSetup - Emulators', () => {
@@ -81,7 +124,7 @@ describe('resolveFirebaseSetup - Emulators', () => {
   })
 
   it('ignores real project values, so emulator runs never reach a real project', () => {
-    const { options } = resolveFirebaseSetup({ ...realEnv, VITE_USE_AUTH_EMULATOR: 'true' })
+    const { options } = resolveFirebaseSetup({ ...realEnv, VITE_FIREBASE_TARGET: '', VITE_USE_AUTH_EMULATOR: 'true' })
 
     expect(options.projectId).toBe(DEMO_PROJECT_ID)
     expect(options.projectId?.startsWith('demo-')).toBe(true)
@@ -105,6 +148,7 @@ describe('resolveFirebaseSetup - Emulators', () => {
     it('still ignores real project values next to it', () => {
       const { options } = resolveFirebaseSetup({
         ...realEnv,
+        VITE_FIREBASE_TARGET: '',
         VITE_USE_AUTH_EMULATOR: 'true',
         VITE_EMULATOR_PROJECT_ID: 'demo-now-marketplace-local',
       })

@@ -24,7 +24,7 @@ export interface UseCreateListingResult {
   ) => Promise<Listing | null>
   /** Cancels a running publish while images upload; uploaded files are removed. */
   cancel: () => void
-  /** False outside emulator mode: listings cannot be saved anywhere yet (D11). */
+  /** False without a usable Firebase configuration (e.g. plain `npm run dev`): nothing can be saved. */
   isAvailable: boolean
   isLoading: boolean
   stage: CreateListingStage

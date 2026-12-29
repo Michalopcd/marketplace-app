@@ -31,6 +31,8 @@ vi.mock('firebase/storage', () => ({
 }))
 
 const ENV_KEYS = [
+  'MODE',
+  'VITE_FIREBASE_TARGET',
   'VITE_FIREBASE_API_KEY',
   'VITE_FIREBASE_AUTH_DOMAIN',
   'VITE_FIREBASE_PROJECT_ID',
@@ -41,9 +43,23 @@ const ENV_KEYS = [
   'VITE_AUTH_EMULATOR_URL',
   'VITE_FIRESTORE_EMULATOR_URL',
   'VITE_STORAGE_EMULATOR_URL',
+  'VITE_EMULATOR_PROJECT_ID',
 ] as const
 
-async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], string>>) {
+/** What a production build with `.env.production` contains (Issue #84). */
+const PRODUCTION_ENV = {
+  MODE: 'production',
+  VITE_FIREBASE_TARGET: 'production',
+  VITE_FIREBASE_API_KEY: 'api-key',
+  VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
+  VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
+  VITE_FIREBASE_STORAGE_BUCKET: 'now-marketplace.firebasestorage.app',
+  VITE_FIREBASE_APP_ID: '1:123:web:abc',
+}
+
+/** `DEV` is false as in every build; pass true for a dev server. */
+async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], string>>, DEV = false) {
+  vi.stubEnv('DEV', DEV)
   for (const key of ENV_KEYS) vi.stubEnv(key, env[key] ?? '')
   vi.resetModules()
 
@@ -81,13 +97,8 @@ describe('getFirebaseAuth', () => {
     )
   })
 
-  it('uses the real project and never the emulator otherwise', async () => {
-    const { getFirebaseAuth, appModule, authModule } = await loadFirebase({
-      VITE_FIREBASE_API_KEY: 'api-key',
-      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
-      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
-      VITE_FIREBASE_APP_ID: '1:123:web:abc',
-    })
+  it('uses the real project and never the emulator in a production build', async () => {
+    const { getFirebaseAuth, appModule, authModule } = await loadFirebase(PRODUCTION_ENV)
 
     getFirebaseAuth()
 
@@ -137,7 +148,7 @@ describe('getFirebaseAuth', () => {
   })
 
   it('throws a clear error when the configuration is missing', async () => {
-    const { getFirebaseAuth } = await loadFirebase({})
+    const { getFirebaseAuth } = await loadFirebase({ MODE: 'production', VITE_FIREBASE_TARGET: 'production' })
 
     expect(() => getFirebaseAuth()).toThrow('Missing Firebase configuration')
   })
@@ -162,15 +173,26 @@ describe('getFirebaseDb', () => {
     expect(firestoreModule.connectFirestoreEmulator).toHaveBeenCalledTimes(1)
   })
 
-  it('throws outside emulator mode (D11)', async () => {
-    const { getFirebaseDb } = await loadFirebase({
-      VITE_FIREBASE_API_KEY: 'api-key',
-      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
-      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
-      VITE_FIREBASE_APP_ID: '1:123:web:abc',
-    })
+  it('uses the real Firestore in a production build, without the emulator (Issue #84)', async () => {
+    const { getFirebaseDb, firestoreModule } = await loadFirebase(PRODUCTION_ENV)
 
-    expect(() => getFirebaseDb()).toThrow('Firestore is only available in emulator mode')
+    expect(getFirebaseDb()).toBe(fakeDb)
+    expect(firestoreModule.connectFirestoreEmulator).not.toHaveBeenCalled()
+  })
+
+  it('never opens the real Firestore on a dev server in production mode', async () => {
+    const { getFirebaseDb, appModule } = await loadFirebase(PRODUCTION_ENV, true)
+
+    expect(() => getFirebaseDb()).toThrow(/npm run dev:local/)
+    expect(appModule.initializeApp).not.toHaveBeenCalled()
+  })
+
+  it.each(['test', 'development', 'e2e'])('never opens the real Firestore in mode %s', async (MODE) => {
+    const { getFirebaseDb, appModule, firestoreModule } = await loadFirebase({ ...PRODUCTION_ENV, MODE })
+
+    expect(() => getFirebaseDb()).toThrow(/npm run dev:local/)
+    expect(appModule.initializeApp).not.toHaveBeenCalled()
+    expect(firestoreModule.getFirestore).not.toHaveBeenCalled()
   })
 
   it('uses a custom Firestore emulator URL when set', async () => {
@@ -193,13 +215,14 @@ describe('isFirestoreAvailable', () => {
     expect(isFirestoreAvailable()).toBe(true)
   })
 
-  it('returns false when emulators are off (production mode)', async () => {
-    const { isFirestoreAvailable } = await loadFirebase({
-      VITE_FIREBASE_API_KEY: 'api-key',
-      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
-      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
-      VITE_FIREBASE_APP_ID: '1:123:web:abc',
-    })
+  it('returns true in a production build (Issue #84)', async () => {
+    const { isFirestoreAvailable } = await loadFirebase(PRODUCTION_ENV)
+
+    expect(isFirestoreAvailable()).toBe(true)
+  })
+
+  it('returns false without a usable configuration instead of breaking the page', async () => {
+    const { isFirestoreAvailable } = await loadFirebase({ MODE: 'development' })
 
     expect(isFirestoreAvailable()).toBe(false)
   })
@@ -239,15 +262,18 @@ describe('getFirebaseStorage (firebaseStorage.ts)', () => {
     expect(storageModule.connectStorageEmulator).toHaveBeenCalledTimes(1)
   })
 
-  it('throws outside emulator mode (D11)', async () => {
-    const { getFirebaseStorage } = await loadFirebase({
-      VITE_FIREBASE_API_KEY: 'api-key',
-      VITE_FIREBASE_AUTH_DOMAIN: 'now.firebaseapp.com',
-      VITE_FIREBASE_PROJECT_ID: 'now-marketplace',
-      VITE_FIREBASE_APP_ID: '1:123:web:abc',
-    })
+  it('uses the real Storage in a production build, without the emulator (Issue #84)', async () => {
+    const { getFirebaseStorage, storageModule } = await loadFirebase(PRODUCTION_ENV)
 
-    expect(() => getFirebaseStorage()).toThrow('Cloud Storage is only available in emulator mode')
+    expect(getFirebaseStorage()).toBe(fakeStorage)
+    expect(storageModule.connectStorageEmulator).not.toHaveBeenCalled()
+  })
+
+  it('never opens the real Storage in tests', async () => {
+    const { getFirebaseStorage, storageModule } = await loadFirebase({ ...PRODUCTION_ENV, MODE: 'test' })
+
+    expect(() => getFirebaseStorage()).toThrow(/npm run dev:local/)
+    expect(storageModule.getStorage).not.toHaveBeenCalled()
   })
 
   it('uses a custom Storage emulator URL when set', async () => {

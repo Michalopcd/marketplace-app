@@ -140,6 +140,18 @@ describe('/listings/{listingId} data', () => {
     ["thumbnail path in another listing's folder", { thumbPath: 'users/user-1/listings/listing-2/a_thumb.webp' }],
     ['path to another file type', { path: 'users/user-1/listings/listing-1/a.html' }],
     ['fractional width', { width: 1.5 }],
+    // Issue #84: the id, both files and both addresses must name the same photo.
+    ['id of another photo', { id: 'img-2' }],
+    ['id that is only part of the file name', { id: 'img' }],
+    ['id with an alternative that matches anything', { id: 'img-1|.*|x' }],
+    ['id that is a wildcard', { id: '.*' }],
+    ['id with a line break', { id: 'img-1\n' }],
+    ['empty id', { id: '' }],
+    ['path to another photo', { path: 'users/user-1/listings/listing-1/img-2.webp' }],
+    ['path to the thumbnail', { path: 'users/user-1/listings/listing-1/img-1_thumb.webp' }],
+    ['thumbnail path to the large photo', { thumbPath: 'users/user-1/listings/listing-1/img-1.webp' }],
+    ['address of another photo', { url: downloadUrl('users/user-1/listings/listing-1/img-2.webp') }],
+    ['thumbnail address of another photo', { thumbUrl: downloadUrl('users/user-1/listings/listing-1/img-2_thumb.webp') }],
   ])('rejects a photo with an %s', async (_, changes) => {
     await assertFails(create(listing({ images: [{ ...image('img-1'), ...changes }] })))
   })
@@ -182,6 +194,27 @@ describe('/listings/{listingId} data', () => {
       const write = create(listing({ category: 'fashion', subcategory, size, images: [image('img-1', id)] }), id)
       await (allowed.has(size) ? assertSucceeds(write) : assertFails(write))
     }
+  })
+
+  // Issue #84: one photo is WebP or JPEG as a whole, so the address always names the stored file.
+  it.each(['path', 'thumbPath', 'url', 'thumbUrl'])('rejects a photo whose %s alone has the other extension', async (field) => {
+    const photo = image('img-1')
+    await assertFails(create(listing({ images: [{ ...photo, [field]: String(photo[field]).replace('.webp', '.jpg') }] })))
+  })
+
+  it('accepts a JPEG photo', async () => {
+    const jpeg = Object.fromEntries(
+      Object.entries(image('img-1')).map(([key, value]) => [key, typeof value === 'string' ? value.replace('.webp', '.jpg') : value]),
+    )
+    await assertSucceeds(create(listing({ images: [jpeg] })))
+  })
+
+  // The local rules know only the emulators: the cloud belongs to the production variant (Issue #84).
+  it('rejects photos from the real Storage', async () => {
+    const cloud = 'https://firebasestorage.googleapis.com/v0/b/now-marketplace.firebasestorage.app/o/'
+    const photo = image('img-1')
+    const urls = { url: downloadUrl(String(photo.path), cloud), thumbUrl: downloadUrl(String(photo.thumbPath), cloud) }
+    await assertFails(create(listing({ images: [{ ...photo, ...urls }] })))
   })
 
   it('accepts photos from the Storage emulator of npm run dev:local', async () => {

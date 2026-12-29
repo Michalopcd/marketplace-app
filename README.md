@@ -60,7 +60,8 @@ Aby zakończyć, naciśnij **Ctrl+C raz** i poczekaj na komunikat `Stopped. It i
 |---|---|
 | `npm run dev:local` | Aplikacja i emulatory z trwałymi danymi (zalecane) |
 | `npm run seed:local` | Przykładowe ogłoszenia dla działającego `dev:local` |
-| `npm run dev` | Sama aplikacja, konfiguracja z `.env.local` |
+| `npm run dev` | Sama aplikacja, bez Firebase lub z emulatorami testowymi; nigdy z prawdziwym projektem |
+| `npm run build:production` | Build z `.env.production` i reguły dla produkcji; niczego nie wdraża |
 | `npm run emulators` | Same emulatory do testów, dane tylko w pamięci |
 | `npm run build` | Sprawdzenie typów i build do `dist/` |
 | `npm run preview` | Podgląd gotowego buildu |

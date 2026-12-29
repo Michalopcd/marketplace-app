@@ -28,7 +28,6 @@ vi.mock('../services/usersService', () => ({
   ensureUserProfile: (...args: unknown[]) => mockEnsureUserProfile(...args),
   checkAndRepairProfile: vi.fn(),
   getPublicUser: vi.fn(),
-  isMockUser: vi.fn(),
   isFirestoreAvailable: vi.fn(),
 }))
 

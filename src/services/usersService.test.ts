@@ -1,5 +1,4 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { mockUsers } from '../data/mockUsers'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockRunTransaction = vi.fn<any>()
@@ -43,30 +42,27 @@ describe('usersService', () => {
   })
 
   describe('getPublicUser', () => {
-    it('returns mock user without hitting Firestore', async () => {
+    // Issue #84: the sample users are for tests and the seed only, never for the app.
+    it('reads an id of the sample catalogue from Firestore like any other', async () => {
       const { getPublicUser } = await import('./usersService')
-      const [user] = mockUsers
-      const result = await getPublicUser(user.id)
+      mockGetDoc.mockResolvedValue({ exists: () => false })
+      mockTransactionRead({ exists: () => false })
 
-      expect(result).toEqual({
-        id: user.id,
-        name: user.name,
-        avatarUrl: user.avatarUrl,
-        bio: user.bio,
-        location: user.location,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      })
-      expect(mockGetDoc).not.toHaveBeenCalled()
+      expect(await getPublicUser('user-1')).toBeNull()
+      expect(mockGetDoc).toHaveBeenCalled()
     })
 
     it('never exposes the e-mail address (CLAUDE.md → PublicUser)', async () => {
       const { getPublicUser } = await import('./usersService')
-      for (const user of mockUsers) {
-        const profile = await getPublicUser(user.id)
-        expect(profile).not.toHaveProperty('email')
-        expect(JSON.stringify(profile)).not.toContain(user.email)
-      }
+      const ts = { toDate: () => new Date('2026-01-01T00:00:00.000Z') }
+      mockGetDoc.mockResolvedValue({
+        exists: () => true,
+        data: () => ({ name: 'Ola', email: 'ola@example.com', avatarUrl: null, bio: '', createdAt: ts, updatedAt: ts }),
+      })
+      const profile = await getPublicUser('u1')
+      expect(profile).toMatchObject({ id: 'u1', name: 'Ola' })
+      expect(profile).not.toHaveProperty('email')
+      expect(JSON.stringify(profile)).not.toContain('ola@example.com')
     })
 
     it('fetches from Firestore for unknown user', async () => {
@@ -284,22 +280,12 @@ describe('usersService', () => {
       expect(mockRunTransaction).not.toHaveBeenCalled()
     })
 
-    it('getPublicUser returns null for non-mock user', async () => {
+    it('getPublicUser returns null without reading', async () => {
       mockIsFirestoreAvailable.mockReturnValue(false)
       const { getPublicUser } = await import('./usersService')
 
       expect(await getPublicUser('unknown-user')).toBeNull()
       expect(mockGetDoc).not.toHaveBeenCalled()
-    })
-
-    it('getPublicUser still returns mock users', async () => {
-      mockIsFirestoreAvailable.mockReturnValue(false)
-      const { getPublicUser } = await import('./usersService')
-      const [user] = mockUsers
-
-      const result = await getPublicUser(user.id)
-      expect(result).not.toBeNull()
-      expect(result!.name).toBe(user.name)
     })
   })
 

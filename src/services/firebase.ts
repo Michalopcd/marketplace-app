@@ -14,8 +14,17 @@ let authInstance: Auth | null = null
 let dbInstance: Firestore | null = null
 let cachedSetup: FirebaseSetup | null = null
 
+/**
+ * False when this environment has no usable Firebase configuration, e.g. `npm run dev`
+ * without emulators. The reason is logged by the auth listener, which needs Firebase first.
+ */
 export function isFirestoreAvailable(): boolean {
-  return getSetup().firestoreEmulatorUrl !== null
+  try {
+    getSetup()
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The resolved configuration; also used by `firebaseStorage.ts`. Only `src/services/` may call this. */
@@ -59,23 +68,18 @@ export function getFirebaseAuth(): Auth {
 }
 
 /**
- * The app's single Firestore instance (Issue #33). Available only in emulator mode
- * (D11: no production Firestore in Sprint 4). Only `src/services/` may call this.
+ * The app's single Firestore instance (Issue #33): the emulator, or the real project in a
+ * production build (Issue #84, see firebaseConfig.ts). Only `src/services/` may call this.
  */
 export function getFirebaseDb(): Firestore {
   if (dbInstance) return dbInstance
 
   const { firestoreEmulatorUrl } = getSetup()
-  if (!firestoreEmulatorUrl) {
-    throw new Error(
-      'Firestore is only available in emulator mode (VITE_USE_AUTH_EMULATOR=true). ' +
-        'Production Firestore is not configured yet.',
-    )
-  }
-
   const db = getFirestore(getOrInitApp())
-  const url = new URL(firestoreEmulatorUrl)
-  connectFirestoreEmulator(db, url.hostname, Number(url.port))
+  if (firestoreEmulatorUrl) {
+    const url = new URL(firestoreEmulatorUrl)
+    connectFirestoreEmulator(db, url.hostname, Number(url.port))
+  }
 
   dbInstance = db
   return db

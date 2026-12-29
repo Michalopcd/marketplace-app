@@ -20,6 +20,10 @@ coverage
 !.env.example
 !.env.e2e
 !.env.emulators
+# Generated production rules (npm run build:production, Issue #84)
+/.firebase-production/
+# Firebase CLI cache
+/.firebase/
 # Private keys and Google service account keys
 *.pem
 *.key

@@ -10,8 +10,8 @@ import { defineConfig } from '@playwright/test'
  * - `webServer` starts two servers:
  *   1. Firebase Emulators: Auth (9099), Firestore (8080), Storage (9199) via `npm run emulators`;
  *   2. Vite in `e2e` mode on its own address 127.0.0.1:5174, so it reads `.env.e2e` and talks
- *      only to the emulators. It is never shared with a dev server on 5173, which
- *      may use the real Firebase project from `.env.local`.
+ *      only to the emulators. It is never shared with a dev server on 5173, which has other
+ *      settings: no Firebase, or the emulators chosen in `.env.local` or `.env.emulators`.
  * - `globalSetup` checks all three emulators are local and serve the demo project; it deletes nothing.
  */
 const E2E_HOST = '127.0.0.1'

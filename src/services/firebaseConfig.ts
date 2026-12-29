@@ -2,9 +2,20 @@ import type { FirebaseOptions } from 'firebase/app'
 
 /**
  * Reads the Firebase setup from Vite env variables (Issues #22, #33). Pure, so it can
- * be tested without Firebase. Values come from `.env.local` (never committed); see `.env.example`.
+ * be tested without Firebase.
+ *
+ * Three environments (Issue #84): development and tests use only the local emulators;
+ * the real project opens only in a production build with `VITE_FIREBASE_TARGET=production`
+ * (`.env.production`, never committed; see `.env.example`). Everything else is an error,
+ * so a wrong or leftover variable can stop the app but never lead a test to real data.
  */
 export interface FirebaseEnv {
+  /** Vite's mode: `production` for `vite build`, `development`, `test`, `e2e` or `emulators`. */
+  MODE?: string
+  /** Vite's flag of a dev server; exactly `false` in a build. */
+  DEV?: boolean
+  /** Exactly `production` allows the real project, and only together with that mode. */
+  VITE_FIREBASE_TARGET?: string
   VITE_FIREBASE_API_KEY?: string
   VITE_FIREBASE_AUTH_DOMAIN?: string
   VITE_FIREBASE_PROJECT_ID?: string
@@ -23,9 +34,9 @@ export interface FirebaseSetup {
   options: FirebaseOptions
   /** Auth Emulator URL, or `null` to use the real Firebase project. */
   emulatorUrl: string | null
-  /** Firestore Emulator URL, or `null` when emulators are off (D11: no production Firestore). */
+  /** Firestore Emulator URL, or `null` to use the real Firebase project. */
   firestoreEmulatorUrl: string | null
-  /** Storage Emulator URL, or `null` when emulators are off (D11: no production Storage). */
+  /** Storage Emulator URL, or `null` to use the real Firebase project. */
   storageEmulatorUrl: string | null
 }
 
@@ -48,6 +59,7 @@ const REQUIRED_KEYS = [
   'VITE_FIREBASE_API_KEY',
   'VITE_FIREBASE_AUTH_DOMAIN',
   'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
   'VITE_FIREBASE_APP_ID',
 ] as const satisfies readonly (keyof FirebaseEnv)[]
 
@@ -56,7 +68,7 @@ const DEMO_PROJECT_PATTERN = /^demo-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
-function read(env: FirebaseEnv, key: keyof FirebaseEnv): string | undefined {
+function read(env: FirebaseEnv, key: Exclude<keyof FirebaseEnv, 'DEV'>): string | undefined {
   const value = env[key]?.trim()
   return value ? value : undefined
 }
@@ -127,8 +139,26 @@ function resolveDemoOptions(env: FirebaseEnv): FirebaseOptions {
   }
 }
 
+/** Throws unless this is a production build (not `vite --mode production`) that asks for the real project. */
+function assertProductionTarget(env: FirebaseEnv): void {
+  if (env.MODE !== 'production' || env.DEV !== false) {
+    throw new Error(
+      'The real Firebase project is available only in a production build. ' +
+        'For local work run "npm run dev:local", or set VITE_USE_AUTH_EMULATOR=true.',
+    )
+  }
+  if (read(env, 'VITE_FIREBASE_TARGET') !== 'production') {
+    throw new Error(
+      'This build has no Firebase target. Set VITE_FIREBASE_TARGET=production in .env.production. See .env.example.',
+    )
+  }
+}
+
 export function resolveFirebaseSetup(env: FirebaseEnv): FirebaseSetup {
   if (read(env, 'VITE_USE_AUTH_EMULATOR') === 'true') {
+    if (read(env, 'VITE_FIREBASE_TARGET') === 'production') {
+      throw new Error('VITE_FIREBASE_TARGET=production cannot be used together with VITE_USE_AUTH_EMULATOR=true.')
+    }
     return {
       options: resolveDemoOptions(env),
       emulatorUrl: resolveEmulatorUrl(env, 'VITE_AUTH_EMULATOR_URL', DEFAULT_AUTH_EMULATOR_URL),
@@ -137,20 +167,25 @@ export function resolveFirebaseSetup(env: FirebaseEnv): FirebaseSetup {
     }
   }
 
+  assertProductionTarget(env)
+
   const missing = REQUIRED_KEYS.filter((key) => read(env, key) === undefined)
   if (missing.length > 0) {
     throw new Error(`Missing Firebase configuration: ${missing.join(', ')}. See .env.example.`)
+  }
+
+  if (read(env, 'VITE_FIREBASE_PROJECT_ID')?.startsWith('demo-')) {
+    throw new Error('VITE_FIREBASE_PROJECT_ID is a "demo-" project, which exists only in the emulators.')
   }
 
   const options: FirebaseOptions = {
     apiKey: read(env, 'VITE_FIREBASE_API_KEY'),
     authDomain: read(env, 'VITE_FIREBASE_AUTH_DOMAIN'),
     projectId: read(env, 'VITE_FIREBASE_PROJECT_ID'),
+    storageBucket: read(env, 'VITE_FIREBASE_STORAGE_BUCKET'),
     appId: read(env, 'VITE_FIREBASE_APP_ID'),
   }
-  const storageBucket = read(env, 'VITE_FIREBASE_STORAGE_BUCKET')
   const messagingSenderId = read(env, 'VITE_FIREBASE_MESSAGING_SENDER_ID')
-  if (storageBucket) options.storageBucket = storageBucket
   if (messagingSenderId) options.messagingSenderId = messagingSenderId
 
   return { options, emulatorUrl: null, firestoreEmulatorUrl: null, storageEmulatorUrl: null }

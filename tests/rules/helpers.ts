@@ -14,15 +14,19 @@ export type { RulesTestEnvironment }
 
 const ROOT = resolve(import.meta.dirname, '../..')
 
-function readRules(name: string): string {
+export function readRules(name: string): string {
   return readFileSync(resolve(ROOT, name), 'utf-8')
 }
 
-export async function setupFirestoreEnv(projectId: string): Promise<RulesTestEnvironment> {
+/** `rules`: the emulator rules by default, or a variant of them, e.g. the production one (Issue #84). */
+export async function setupFirestoreEnv(
+  projectId: string,
+  rules = readRules('firestore.rules'),
+): Promise<RulesTestEnvironment> {
   return initializeTestEnvironment({
     projectId,
     firestore: {
-      rules: readRules('firestore.rules'),
+      rules,
       host: '127.0.0.1',
       port: 8080,
     },

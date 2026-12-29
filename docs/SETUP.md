@@ -87,7 +87,7 @@ Sprzedający z tych danych nie mają kont logowania. Aby dodawać i edytować og
 |---|---|---|---|
 | Konfiguracja aplikacji | `.env.emulators` | `.env.e2e` (tylko E2E) | `.env.local` |
 | Konfiguracja emulatorów | `firebase.local.json` | `firebase.json` | – |
-| Projekt Firebase | `demo-now-marketplace-local` | `demo-now-marketplace` | według `.env.local` |
+| Projekt Firebase | `demo-now-marketplace-local` | `demo-now-marketplace` | żaden albo `demo-now-marketplace` ([opis](#npm-run-dev-z-emulatorami-testowymi)) |
 | Aplikacja | 127.0.0.1:5173 | 127.0.0.1:5174 (tylko E2E) | localhost:5173 |
 | Auth | 9098 | 9099 | – |
 | Firestore | 8081 | 8080 | – |
@@ -99,25 +99,32 @@ Sprzedający z tych danych nie mają kont logowania. Aby dodawać i edytować og
 
 ## Zmienne środowiskowe
 
-Do `dev:local` i testów **nie trzeba niczego konfigurować**. Własny plik `.env.local` jest potrzebny tylko dla `npm run dev`. Utwórz go z szablonu:
+Do `dev:local` i testów **nie trzeba niczego konfigurować**. Szablon [`.env.example`](../.env.example) dotyczy produkcji.
 
-```powershell
-Copy-Item .env.example .env.local
-```
+Projekt ma trzy rozdzielone środowiska:
+
+| Środowisko | Firebase | Skąd konfiguracja |
+|---|---|---|
+| Deweloperskie (`dev:local`, `dev`) | tylko emulatory | `.env.emulators` albo własny `.env.local` |
+| Testowe (Vitest, reguły, Playwright) | tylko emulatory; testy jednostkowe nie łączą się z niczym | `vitest.env.ts`, `.env.e2e` |
+| Produkcyjne (`build:production`) | prawdziwy projekt | własny `.env.production` |
+
+Aplikacja otworzy prawdziwy projekt **tylko w buildzie produkcyjnym** z `VITE_FIREBASE_TARGET=production`. W każdym innym trybie i na każdym serwerze deweloperskim, także `vite --mode production`, zgłosi błąd, nawet gdy `.env.local` zawiera pełną konfigurację prawdziwego projektu.
 
 | Zmienna | Znaczenie |
 |---|---|
+| `VITE_FIREBASE_TARGET` | `production` pozwala buildowi produkcyjnemu użyć prawdziwego projektu; w innych trybach nie działa |
 | `VITE_USE_AUTH_EMULATOR` | `true` włącza **wszystkie trzy** emulatory i pomija wartości `VITE_FIREBASE_*` |
 | `VITE_AUTH_EMULATOR_URL`, `VITE_FIRESTORE_EMULATOR_URL`, `VITE_STORAGE_EMULATOR_URL` | Opcjonalne adresy emulatorów, wyłącznie `http://localhost:<port>` lub `http://127.0.0.1:<port>`; domyślnie porty 9099, 8080 i 9199 |
 | `VITE_EMULATOR_PROJECT_ID` | Opcjonalny projekt emulatora; musi zaczynać się od `demo-` |
-| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | Konfiguracja prawdziwego projektu; wymagane, gdy emulatory są wyłączone |
-| `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` | Opcjonalne pola tej konfiguracji |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_APP_ID` | Konfiguracja prawdziwego projektu; wszystkie wymagane na produkcji |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Opcjonalne pole tej konfiguracji |
 
 Po zmianie pliku `.env*` uruchom Vite ponownie. Zasady przechowywania tych wartości: [SECURITY](SECURITY.md#sekrety-i-zmienne-środowiskowe).
 
 ### `npm run dev` z emulatorami testowymi
 
-Ustaw `VITE_USE_AUTH_EMULATOR=true` w `.env.local`, a potem uruchom w dwóch terminalach:
+Samo `npm run dev` nie połączy się z żadnym Firebase: ogłoszenia się nie wczytają, a logowanie będzie niedostępne. Aby użyć emulatorów testowych, ustaw `VITE_USE_AUTH_EMULATOR=true` w `.env.local`, a potem uruchom w dwóch terminalach:
 
 ```bash
 npm run emulators
@@ -131,13 +138,45 @@ Dane znikają po zatrzymaniu emulatorów. Do codziennej pracy wygodniejsze jest 
 
 ### Build i podgląd
 
-`npm run build` nie wymaga konfiguracji, ale wbudowuje do plików wartości z `.env.local`. Dlatego `npm run preview` działa tak jak `npm run dev`: bez emulatorów nie pokaże ogłoszeń. Po zmianie zmiennych zbuduj aplikację ponownie.
+`npm run build` nie wymaga konfiguracji i sprawdza, czy aplikacja się buduje. Bez `.env.production` wynik nie połączy się z prawdziwym projektem, więc `npm run preview` nie pokaże ogłoszeń.
 
-### Prawdziwy projekt Firebase
+Gdy `.env.production` istnieje, `npm run preview` otwiera **prawdziwą bazę**. Nie testuj na niej zapisu ani usuwania.
 
-Przy `VITE_USE_AUTH_EMULATOR=false` działa obecnie **tylko Firebase Authentication**. Firestore i Storage są w kodzie dostępne wyłącznie w trybie emulatora, więc ogłoszenia się nie wczytają, a zapisywanie ogłoszeń, profilu i ulubionych nie będzie możliwe.
+### Build produkcyjny
 
-Pełne połączenie z chmurą i Firebase Hosting to przyszły etap: [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84).
+> Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Konfiguracja jest gotowa, a wdrożenie to dalszy etap [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84).
+
+1. Utwórz plik i wpisz dane z Firebase Console:
+
+   ```powershell
+   Copy-Item .env.example .env.production
+   ```
+
+2. Zbuduj aplikację:
+
+   ```bash
+   npm run build:production
+   ```
+
+Polecenie najpierw sprawdza, czy Vite użyje dokładnie wartości z `.env.production`. Odmawia, gdy coś zmienia je lub uzupełnia: `.env.local`, inny plik `.env*`, zmienna powłoki albo znak `$` w wartości. Potem buduje `dist/`, a w `.firebase-production/` zapisuje reguły Firestore dla produkcyjnego bucketa i znacznik buildu. Niczego nie wdraża.
+
+Pliki konfiguracji Firebase:
+
+| Plik | Do czego |
+|---|---|
+| `firebase.json`, `firebase.local.json` | tylko emulatory; próba wdrożenia kończy się odmową |
+| `firebase.production.json` | wdrożenie: Hosting, reguły i indeksy |
+| `.firebaserc` | domyślny projekt `demo-now-marketplace`; produkcję zawsze podaje się jawnie w `--project` |
+
+Przed każdym wdrożeniem `scripts/check-deploy.mjs` sprawdza, czy projekt zgadza się z `.env.production`, a reguły są aktualne. Znacznik buildu potwierdza, że `dist/` pochodzi z `build:production` i nic się od tego czasu nie zmieniło: ani `dist/`, ani kod, ani konfiguracja.
+
+Hosting można sprawdzić lokalnie, bez chmury, pod adresem http://127.0.0.1:5175/:
+
+```bash
+npx firebase emulators:start --only hosting --project demo-now-marketplace --config firebase.production.json
+```
+
+Adresy aplikacji prowadzą do `index.html`, a brakujące pliki w `/assets/` i `/images/` dają błąd 404.
 
 ## Testy
 
@@ -227,7 +266,9 @@ Workflow **nie uruchamia** ESLint, `npm test` ani `npm run build`. Przed oddanie
 | Marketplace jest pusty | Nowa baza nie ma ogłoszeń; uruchom `npm run seed:local` |
 | Po restarcie `dev:local` trzeba się zalogować | Sesja wygasa razem z emulatorem. Konto zostaje, zaloguj się ponownie |
 | Przy `npm run dev` ogłoszenia się nie wczytują | Emulatory są wyłączone lub nie działają; użyj `npm run dev:local` |
-| `Missing Firebase configuration` w konsoli | Uzupełnij `.env.local` albo użyj `npm run dev:local` |
+| `The real Firebase project is available only in a production build` w konsoli | Celowa blokada w `npm run dev`; użyj `npm run dev:local` |
+| `This build has no Firebase target` w konsoli | Zwykły build bez `.env.production`; to nie błąd aplikacji |
+| `Odmowa: …` przy `build:production` lub wdrożeniu | Komunikat podaje, co poprawić w `.env.production` albo że trzeba zbudować ponownie |
 | `EPERM … rename` przy zatrzymaniu na Windows | Skrypt sam kopiuje dane na miejsce. Jeśli zgłosi błąd, poda folder, w którym zostały |
 | `WARNING: the export did not finish` | Przywróć dane z `.emulator-backup/` |
 

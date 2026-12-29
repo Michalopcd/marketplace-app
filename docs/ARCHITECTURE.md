@@ -17,7 +17,7 @@ flowchart LR
   S --> C[Storage]
 ```
 
-Obecnie wszystkie trzy usługi działają na lokalnych emulatorach. Produkcja to przyszły etap ([Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84)).
+Obecnie wszystkie trzy usługi działają na lokalnych emulatorach. Kod i konfiguracja obsługują już build produkcyjny. Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Wdrożenie to przyszły etap ([Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84)).
 
 ## Struktura katalogów
 
@@ -112,7 +112,8 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | `avatarService.ts` | zdjęcie profilowe |
 
 - Instancje powstają przy pierwszym użyciu, a nie przy imporcie.
-- `getFirebaseDb()` i `getFirebaseStorage()` zgłaszają błąd poza trybem emulatora. To celowe ograniczenie do czasu #84.
+- `firebaseConfig.ts` wybiera emulatory albo, tylko w buildzie produkcyjnym z `VITE_FIREBASE_TARGET=production`, prawdziwy projekt. W każdym innym przypadku `getFirebaseAuth()`, `getFirebaseDb()` i `getFirebaseStorage()` zgłaszają błąd ([środowiska](SETUP.md#zmienne-środowiskowe)).
+- Przykładowi użytkownicy i ogłoszenia z `src/data/` służą tylko testom i `seed:local`; kod aplikacji ich nie importuje.
 - Kod Storage jest pobierany dopiero przy zapisie lub usuwaniu zdjęć, a Zod przy stronach z formularzami i zapisie profilu.
 - Obiekt `User` z Firebase nie opuszcza serwisów. Reszta aplikacji dostaje własny typ `AuthUser`.
 
@@ -223,7 +224,7 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 
 ## Znane ograniczenia
 
-- Firestore i Storage działają tylko na emulatorach.
+- Aplikacja nie była jeszcze uruchomiona z prawdziwym projektem Firebase.
 - JavaScript pobierany na starcie ma około 307 KB gzip, a cel to poniżej 200 KB. Poprawa należy do #84; szczegóły w [audycie wydajności](audits/sprint-6-performance-audit.md).
 - Zdjęcie na górze strony głównej pochodzi z serwera Unsplash, więc wymaga internetu także w trybie lokalnym.
 - Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `listingsService.ts` i `firestore.rules`. Zmieniaj je razem.

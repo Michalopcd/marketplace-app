@@ -9,23 +9,18 @@ import { getOrInitApp, getSetup } from './firebase'
 let storageInstance: FirebaseStorage | null = null
 
 /**
- * The app's single Cloud Storage instance (Issue #33). Available only in emulator mode
- * (D11: no production Storage in Sprint 4). Only `src/services/` may call this.
+ * The app's single Cloud Storage instance (Issue #33): the emulator, or the real project in
+ * a production build (Issue #84, see firebaseConfig.ts). Only `src/services/` may call this.
  */
 export function getFirebaseStorage(): FirebaseStorage {
   if (storageInstance) return storageInstance
 
   const { storageEmulatorUrl } = getSetup()
-  if (!storageEmulatorUrl) {
-    throw new Error(
-      'Cloud Storage is only available in emulator mode (VITE_USE_AUTH_EMULATOR=true). ' +
-        'Production Storage is not configured yet.',
-    )
-  }
-
   const storage = getStorage(getOrInitApp())
-  const url = new URL(storageEmulatorUrl)
-  connectStorageEmulator(storage, url.hostname, Number(url.port))
+  if (storageEmulatorUrl) {
+    const url = new URL(storageEmulatorUrl)
+    connectStorageEmulator(storage, url.hostname, Number(url.port))
+  }
 
   storageInstance = storage
   return storage

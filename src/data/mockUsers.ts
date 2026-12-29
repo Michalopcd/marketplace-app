@@ -1,6 +1,6 @@
 import type { User } from '../types/user'
 
-/** Sample sellers used until Firebase is connected (Sprint 3–5). */
+/** Sample sellers for the tests and `npm run seed:local` only; the app never imports them (Issue #84). */
 export const mockUsers: readonly User[] = [
   {
     id: 'user-1',

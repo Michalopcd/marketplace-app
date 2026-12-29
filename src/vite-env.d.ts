@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 
-// Typed Vite env variables (Issues #22, #33). Values live in .env.local; see .env.example.
+// Typed Vite env variables (Issues #22, #33). Values live in .env files; see .env.example.
 interface ImportMetaEnv {
+  readonly VITE_FIREBASE_TARGET?: string
   readonly VITE_FIREBASE_API_KEY?: string
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string
   readonly VITE_FIREBASE_PROJECT_ID?: string

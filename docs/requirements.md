@@ -86,7 +86,7 @@ Nie należy wybierać dodatkowych technologii bez wcześniejszego przeanalizowan
 - Profil w `/users/{uid}` jest publiczny i nie zawiera adresu e-mail; dane innych osób przechodzą przez `toPublicUser()`.
 - Profil i awatar zmienia wyłącznie jego właściciel; data utworzenia konta jest niezmienna.
 - Awatar jest zapisywany w Storage jako `users/{uid}/avatar/{id}.webp|jpg`. Każda zmiana tworzy nowy plik, a poprzedni jest usuwany po zapisaniu profilu.
-- `avatarUrl` w profilu może wskazywać tylko na plik we własnym folderze awatara, w skonfigurowanym Storage (na razie emulatory: testowy 9199 i `dev:local` 9198). Adres prawdziwego Firebase Storage zostanie dodany do reguł przy konfiguracji chmury po Sprincie 5.
+- `avatarUrl` w profilu może wskazywać tylko na plik we własnym folderze awatara, w dozwolonym Storage: lokalnie w emulatorach (testowy 9199 i `dev:local` 9198), a na produkcji w jednym produkcyjnym buckecie. To samo dotyczy zdjęć ogłoszeń, których nazwy plików muszą też odpowiadać `id` zdjęcia i mieć jedno rozszerzenie.
 
 ### 4.3 Ogłoszenia
 

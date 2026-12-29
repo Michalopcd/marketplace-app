@@ -74,6 +74,19 @@ React domyślnie zabezpiecza wyświetlany tekst przed wstrzyknięciem HTML, a ap
 
 Dwa pierwsze etapy działają w przeglądarce. Reguły Storage widzą typ podany przez klienta, ale **nie sprawdzają treści pliku** ani nie usuwają metadanych.
 
+### Adresy zdjęć
+
+Ogłoszenie i profil mogą zawierać tylko adres pliku w dozwolonym Storage: pełny początek adresu (protokół, host i bucket), folder właściciela, a w ogłoszeniu także folder tego ogłoszenia. Nazwy obu plików i oba adresy muszą odpowiadać `id` zdjęcia i mieć to samo rozszerzenie: `webp` albo `jpg`.
+
+Dozwolony Storage zwraca jedna funkcja, `storageOrigin()` w `firestore.rules`:
+
+| Wariant reguł | Dozwolony początek adresu |
+|---|---|
+| `firestore.rules` w repozytorium | dwa lokalne emulatory, każdy ze swoim bucketem |
+| `.firebase-production/firestore.rules` | `https://firebasestorage.googleapis.com/v0/b/<bucket>/o/` |
+
+Wariant produkcyjny tworzy `npm run build:production`: podmienia tylko ten jeden wiersz i odmawia, gdy reguły zawierają adres Storage w innym miejscu. Nazwę bucketa bierze z `.env.production`. Nie korzysta z tokenu użytkownika ani identyfikatora projektu, bo odczyt jest publiczny, a bucket może mieć inną nazwę niż projekt. Emulatory nie przyjmują adresów z chmury, a produkcja adresów emulatorów. Oba warianty mają testy w `tests/rules/`.
+
 ### Zmiana reguł
 
 1. Zmień reguły razem z odpowiednimi schematami i stałymi.
@@ -87,6 +100,7 @@ Dwa pierwsze etapy działają w przeglądarce. Reguły Storage widzą typ podany
 |---|---|---|
 | `.env.example` | tak | szablon bez wartości projektu |
 | `.env.emulators`, `.env.e2e` | tak | dane projektów `demo-`, bez sekretów |
+| `.env.production` | nie | konfiguracja prawdziwego projektu |
 | `.env.local` i pozostałe `.env*` | nie | konfiguracja lokalna |
 
 - Zmienne z prefiksem `VITE_` trafiają do kodu w przeglądarce i **każdy może je odczytać**. Nie zapisuj w nich haseł, tokenów ani kluczy prywatnych.
@@ -99,6 +113,8 @@ Jeśli sekret trafi do repozytorium, najpierw **unieważnij go u dostawcy**. Sam
 
 ## Bezpieczne korzystanie z emulatorów
 
+- Aplikacja otwiera prawdziwy projekt tylko w buildzie produkcyjnym z `VITE_FIREBASE_TARGET=production`. Na serwerze deweloperskim, także `vite --mode production`, oraz w trybach `test` i `e2e` zgłasza błąd, niezależnie od zawartości plików `.env*`.
+- Testy jednostkowe mają pustą konfigurację Firebase (`vitest.env.ts`), a test E2E nie przechodzi, jeśli strona wyśle żądanie do chmury Firebase (`e2e/fixtures/base.ts`).
 - Projekty mają prefiks `demo-`, dzięki któremu emulatory nie łączą się z prawdziwymi zasobami Firebase.
 - Aplikacja przyjmuje tylko adresy emulatorów na `localhost` lub `127.0.0.1`.
 - Pomocnicze funkcje E2E i `seed:local` odmawiają działania poza swoimi lokalnymi projektami i portami.
@@ -133,11 +149,12 @@ Audyt nie był testem penetracyjnym i nie obejmował działającego środowiska 
 
 ## Przed wdrożeniem produkcyjnym (#84)
 
-To lista przyszłych prac, a nie opis obecnej konfiguracji:
+Zaznaczone punkty są gotowe w kodzie, ale nie zostały jeszcze sprawdzone na prawdziwym projekcie:
 
-- [ ] Dodać produkcyjny adres i bucket Storage w `imagePattern` i `validAvatarUrl` w `firestore.rules`. Obecnie reguły przyjmują tylko adresy emulatorów, więc odrzucą zdjęcia z chmury.
-- [ ] Rozdzielić konfigurację produkcyjną i testową tak, aby testy nie mogły połączyć się z produkcją.
+- [x] Reguły dla produkcyjnego adresu i bucketa Storage ([opis](#adresy-zdjęć)).
+- [x] Rozdzielenie konfiguracji produkcyjnej i testowej.
 - [ ] Wdrożyć reguły i sprawdzić je w docelowym projekcie.
+- [ ] Sprawdzić na wdrożonej stronie nagłówki i to, czy odpowiedź 404 dla `/assets/` nie jest przechowywana przez rok. Emulator Hostingu dodaje do niej ten sam nagłówek cache co do istniejących plików.
 - [ ] Ustawić autoryzowane domeny i politykę haseł w Firebase Authentication.
 - [ ] Rozważyć ograniczenie klucza API do domeny aplikacji i App Check.
 - [ ] Zaktualizować podatne zależności.

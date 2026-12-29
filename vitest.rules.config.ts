@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { TEST_ENV } from './vitest.env.ts'
 
 export default defineConfig({
   test: {
+    env: TEST_ENV,
     environment: 'node',
     include: ['tests/rules/**/*.test.ts', 'tests/integration/**/*.test.ts'],
     testTimeout: 30_000,
