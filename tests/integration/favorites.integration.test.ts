@@ -22,9 +22,13 @@ import {
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../src/services/firebase', () => ({ getFirebaseDb: vi.fn() }))
+vi.mock('../../src/services/firebase', () => ({
+  isFirestoreAvailable: () => true,
+  currentUserId: () => null,
+}))
+vi.mock('../../src/services/firestore/db', () => ({ getFirebaseDb: vi.fn() }))
 
-import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseDb } from '../../src/services/firestore/db'
 import {
   addFavorite,
   getFavorites,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import { subscribeToUserListings } from '../services/listingsService'
 import type { Listing } from '../types/listing'
 import type { UserId } from '../types/user'
@@ -60,7 +61,9 @@ export function useMyListings(uid: UserId): MyListings {
     }
   }, [uid, key])
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const retry = useCallback(() => {
+    if (!reloadAfterFailedDownload()) setAttempt((n) => n + 1)
+  }, [])
 
   if (snapshot?.key !== key) return { listings: [], isLoading: true, error: null, isStale: false, retry }
   return { listings: snapshot.listings, isLoading: false, error: snapshot.error, isStale: snapshot.isStale, retry }

@@ -5,7 +5,7 @@
 **Wynik:** build, lint, TypeScript, Vitest, testy reguł i E2E w trzech silnikach przechodzą, a axe nie zgłasza naruszeń. Z 12 kryteriów Sprintu 6 spełnionych jest 10. Dwa kryteria wydajności **nie są spełnione** i przechodzą do #84:
 
 - ❌ Lighthouse Performance na telefonie: 75–80 przy wymaganym > 90;
-- ❌ JavaScript na starcie: ok. 307 KB gzip przy limicie 200 KB.
+- ❌ JavaScript na starcie: ok. 307 KB gzip przy limicie 200 KB. **Spełnione później w #84** (170,8 kB), zob. [audyt wydajności](sprint-6-performance-audit.md).
 
 Pierwszy przebieg GitHub Actions wykrył błąd w hooku `useFocusBelowHeader` (sekcja 6, nr 14). Po poprawce pełny zestaw E2E przeszedł lokalnie w trzech silnikach; CI jeszcze jej nie sprawdziło.
 

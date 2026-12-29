@@ -40,9 +40,10 @@ import type { UploadListingImageResult } from '../../src/services/storageService
 import { BUCKET, deleteTestUsersData, listingIdsOf, PROJECT_ID } from './emulatorAdmin'
 
 vi.mock('../../src/services/firebase', () => ({
-  getFirebaseDb: vi.fn(),
-  isFirestoreAvailable: vi.fn().mockReturnValue(true),
+  isFirestoreAvailable: () => true,
+  currentUserId: () => null,
 }))
+vi.mock('../../src/services/firestore/db', () => ({ getFirebaseDb: vi.fn() }))
 
 vi.mock('../../src/services/storageService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/storageService')>()
@@ -55,7 +56,7 @@ vi.mock('../../src/services/storageService', async (importOriginal) => {
   }
 })
 
-import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseDb } from '../../src/services/firestore/db'
 import {
   createListing,
   deleteListing,

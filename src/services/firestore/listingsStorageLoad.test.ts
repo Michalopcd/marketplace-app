@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { STORAGE_ERROR_MESSAGES } from '../utils/storageErrors'
-import { createListing } from './listingsService'
+import { STORAGE_ERROR_MESSAGES } from '../../utils/storageErrors'
+import { createListing } from './listings'
 
 /**
  * The Storage code is downloaded when photos are saved (Issue #79). When that
  * download fails (lost connection, new deploy), the user gets a Polish message,
  * not the browser's "Failed to fetch dynamically imported module: …".
  */
-vi.mock('./storageService', () => {
+vi.mock('../storageService', () => {
   throw new TypeError('Failed to fetch dynamically imported module: http://x/assets/storageService.js')
 })
 
@@ -17,7 +17,7 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(() => ({ id: 'listing-1' })),
   setDoc,
 }))
-vi.mock('./firebase', () => ({ getFirebaseDb: () => ({}) }))
+vi.mock('./db', () => ({ getFirebaseDb: () => ({}) }))
 
 describe('listingsService when the Storage code cannot be downloaded', () => {
   it('rejects with a Polish connection message and saves no listing', async () => {

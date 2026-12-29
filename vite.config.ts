@@ -14,13 +14,13 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Firestore is most of the Firebase code. With it and its regex library (re2js) in
-        // files of their own, no chunk passes Vite's 500 kB warning (Issue #83). They still
-        // load at startup; loading Firestore later belongs to #84.
+        // Firestore is loaded after the first render (Issue #84, firestoreLoader.ts). Its regex
+        // library has a file of its own, so no chunk comes near Vite's 500 kB warning (#83).
+        // Do not add a group for Firestore: it would also take the Firebase code that Auth
+        // shares with it, and the start would load it all (npm run check:start-js).
         codeSplitting: {
           groups: [
             { name: 're2js', test: /node_modules[\\/]re2js[\\/]/ },
-            { name: 'firestore', test: /node_modules[\\/]@firebase[\\/](firestore|webchannel-wrapper)[\\/]/ },
           ],
         },
       },

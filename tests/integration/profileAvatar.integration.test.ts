@@ -33,16 +33,17 @@ import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'fireba
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/services/firebase', () => ({
-  getFirebaseDb: vi.fn(),
-  isFirestoreAvailable: vi.fn(() => true),
+  isFirestoreAvailable: () => true,
+  currentUserId: () => null,
 }))
+vi.mock('../../src/services/firestore/db', () => ({ getFirebaseDb: vi.fn() }))
 
 vi.mock('../../src/services/firebaseStorage', () => ({ getFirebaseStorage: vi.fn() }))
 
 vi.mock('../../src/services/imageService', () => ({ processImage: vi.fn() }))
 
 import { removeAvatar, uploadAvatar } from '../../src/services/avatarService'
-import { getFirebaseDb } from '../../src/services/firebase'
+import { getFirebaseDb } from '../../src/services/firestore/db'
 import { getFirebaseStorage } from '../../src/services/firebaseStorage'
 import { processImage, type ProcessedImage } from '../../src/services/imageService'
 import { getPublicUser, updateProfile } from '../../src/services/usersService'

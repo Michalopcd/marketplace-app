@@ -7,6 +7,7 @@ import {
   selectProfileStatus,
   type ProfileStatus,
 } from '../redux/slices/authSlice'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../utils/profileLimits'
 
 export interface UserProfileState {
@@ -28,6 +29,8 @@ export function useUserProfile(): UserProfileState {
 
   const retryProfile = useCallback(
     async (formName?: string) => {
+      // A name just typed in is not lost: then the download is tried again without a reload.
+      if (formName === undefined && reloadAfterFailedDownload()) return
       const name = formName ?? displayName
       await dispatch(retryProfileCreation(name)).unwrap()
     },

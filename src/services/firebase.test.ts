@@ -67,7 +67,8 @@ async function loadFirebase(env: Partial<Record<(typeof ENV_KEYS)[number], strin
   const authModule = await import('firebase/auth')
   const firestoreModule = await import('firebase/firestore')
   const storageModule = await import('firebase/storage')
-  const { getFirebaseAuth, getFirebaseDb, isFirestoreAvailable } = await import('./firebase')
+  const { getFirebaseAuth, isFirestoreAvailable } = await import('./firebase')
+  const { getFirebaseDb } = await import('./firestore/db')
   const { getFirebaseStorage } = await import('./firebaseStorage')
   return { getFirebaseAuth, getFirebaseDb, getFirebaseStorage, isFirestoreAvailable, appModule, authModule, firestoreModule, storageModule }
 }

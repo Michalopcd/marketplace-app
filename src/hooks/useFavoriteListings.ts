@@ -6,6 +6,7 @@ import {
   selectFavoritesStatus,
 } from '../redux/slices/favoritesSlice'
 import { selectListings } from '../redux/slices/listingsSlice'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import type { Listing } from '../types/listing'
 import { PRODUCT_DETAILS } from '../components/product-details/productDetailsContent'
 import { useListingsRequest } from './useListingsRequest'
@@ -43,7 +44,9 @@ export function useFavoriteListings(): FavoriteListings {
       isLoading: false,
       error: PRODUCT_DETAILS.favoritesUnavailable,
       isStale: false,
-      retry: () => dispatch(favoritesSyncRetried()),
+      retry: () => {
+        if (!reloadAfterFailedDownload()) dispatch(favoritesSyncRetried())
+      },
     }
   }
 

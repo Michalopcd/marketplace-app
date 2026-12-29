@@ -10,6 +10,7 @@ import {
   selectIsFavoritePending,
   toggleFavoriteRemote,
 } from '../redux/slices/favoritesSlice'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import type { ListingId } from '../types/listing'
 import { PATHS } from '../utils/paths'
 import { returnState } from '../utils/returnLocation'
@@ -38,6 +39,10 @@ export function useFavoriteToggle(listingId: ListingId) {
     if (authStatus === 'authenticated') void dispatch(toggleFavoriteRemote(listingId))
   }
 
+  const retry = () => {
+    if (!reloadAfterFailedDownload()) dispatch(favoritesSyncRetried())
+  }
+
   return {
     isFavorite,
     isPending,
@@ -49,6 +54,6 @@ export function useFavoriteToggle(listingId: ListingId) {
       : loadFailed
         ? PRODUCT_DETAILS.favoritesUnavailable
         : null,
-    onRetry: loadFailed && !saveFailed ? () => dispatch(favoritesSyncRetried()) : undefined,
+    onRetry: loadFailed && !saveFailed ? retry : undefined,
   }
 }

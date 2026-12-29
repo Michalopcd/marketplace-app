@@ -423,3 +423,18 @@ Lighthouse zmierzono przed dodaniem wczesnego pobierania kodu profilu. Ta popraw
 - ❌ JS na starcie < 200 KB gzip (jest 307 KB).
 - ❌ Lighthouse Performance > 90 na telefonie (jest 75–80).
 - Ścieżki zasobów, `basename` i wejście wprost na podstronę, jeśli hostingiem będzie GitHub Pages.
+
+## Aktualizacja z #84: Firestore po pierwszym renderze (29.12.2026)
+
+Kod Firestore jest pobierany dopiero po pierwszym renderze. Kryterium „JS na starcie < 200 KB gzip” jest spełnione.
+
+| Pomiar | Przed | Po |
+|---|---|---|
+| JS na starcie: `index.html`, `modulepreload` i wszystkie importy statyczne (gzip) | 314,5 kB (307,2 KiB) | **170,8 kB (166,8 KiB)** |
+| JS pobrany przed pierwszym renderem w Chromium | 314,5 kB | **170,8 kB** |
+| Cały JS pobrany przez HOME | 314,5 kB | 316,2 kB |
+| First Contentful Paint | 2320 ms | **1576 ms** |
+
+- Pomiar w przeglądarce: mediana z 5 wejść na HOME, ekran telefonu, sieć 1,6 Mb/s z opóźnieniem 150 ms, procesor spowolniony 4 razy, bez zdjęć z zewnątrz. To nie jest wynik Lighthouse.
+- Sam odroczony import nie wystarczył: grupa `firestore` w `vite.config.ts` (#83) zabierała wspólny kod Firebase, z którego korzysta Auth, więc start nadal pobierał 311,5 kB. Grupa została usunięta, a `npm run check:start-js` wykrywa taki powrót.
+- Lighthouse na telefonie nie był ponownie mierzony. To kryterium (> 90) pozostaje otwarte.

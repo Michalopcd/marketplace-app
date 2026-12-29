@@ -69,6 +69,7 @@ Aby zakończyć, naciśnij **Ctrl+C raz** i poczekaj na komunikat `Stopped. It i
 | `npm test` | Testy jednostkowe i komponentów |
 | `npm run test:watch` | To samo w trybie ciągłym |
 | `npm run test:coverage` | Testy z raportem pokrycia |
+| `npm run check:start-js` | Po buildzie: JavaScript ładowany na starcie i limit 200 KB |
 | `npm run test:rules` | Testy reguł bezpieczeństwa i integracyjne (wymagają `npm run emulators`) |
 | `npm run test:e2e` | Testy E2E w Chromium, Firefoksie i WebKit; same uruchamiają emulatory i aplikację |
 

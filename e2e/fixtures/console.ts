@@ -4,8 +4,8 @@ import type { ConsoleMessage, Page } from '@playwright/test'
  * What a page writes to the console (Issues #26 and #83).
  *
  * Leaving a page cuts its open requests. Chromium does that silently; Firefox and
- * WebKit report the Firestore requests (and a font still loading) of the page being left
- * as failed. Those messages, and only those, are skipped in these two engines, and only
+ * WebKit report the Firestore requests of the page being left (and a font or the Firestore
+ * code still loading, Issue #84) as failed. Those messages, and only those, are skipped in these two engines, and only
  * from the moment the page is left until the next document starts. The same message on
  * a page in use is still reported, and so is anything else at any time.
  */
@@ -17,6 +17,7 @@ const CUT_BY_LEAVING = [
   /\/databases\/\(default\)\/documents:batchGet\?.* due to access control checks/,
   /@firebase\/firestore: .*(Could not reach Cloud Firestore backend|WebChannelConnection RPC|RestConnection RPC)/,
   /downloadable font: download failed/,
+  /^\[JavaScript Warning: "Loading failed for the module with source .*\{file: "[^"]*\/src\/services\/(firestore\/|firestoreLoader)/,
 ]
 
 type Level = 'error' | 'warning'

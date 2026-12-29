@@ -1,13 +1,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Listing, ListingImage } from '../types/listing'
+import type { Listing, ListingImage } from '../../types/listing'
 import {
   createListing,
   deleteListing,
   getListing,
   getUserListings,
-  isListingCreationCancelled,
-  ListingCreationCancelledError,
   MAX_UPLOAD_RETRIES,
   setListingSold,
   subscribeToListings,
@@ -16,8 +14,9 @@ import {
   updateListing,
   type CreateListingInput,
   type ImageChanges,
-} from './listingsService'
-import { StorageError } from '../utils/storageErrors'
+} from './listings'
+import { isListingCreationCancelled, ListingCreationCancelledError } from '../../utils/listingErrors'
+import { StorageError } from '../../utils/storageErrors'
 
 // ── Firebase mocks ─────────────────────────────────────────────
 
@@ -63,17 +62,17 @@ vi.mock('firebase/firestore', () => {
   }
 })
 
-vi.mock('./firebase', () => ({
+vi.mock('./db', () => ({
   getFirebaseDb: vi.fn(() => ({})),
 }))
 
-vi.mock('./storageService', () => ({
+vi.mock('../storageService', () => ({
   uploadListingImage: vi.fn(),
   deleteListingImages: vi.fn(),
   deleteListingFolder: vi.fn(),
 }))
 
-vi.mock('./imageService', () => ({}))
+vi.mock('../imageService', () => ({}))
 
 const firestore = await import('firebase/firestore')
 
@@ -81,13 +80,13 @@ const {
   uploadListingImage,
   deleteListingImages,
   deleteListingFolder,
-} = await import('./storageService')
+} = await import('../storageService')
 
 const mockedGetDoc = vi.mocked(firestore.getDoc)
 const mockedGetDocs = vi.mocked(firestore.getDocs)
 const mockedOnSnapshot = vi.mocked(firestore.onSnapshot)
 const mockedWhere = vi.mocked(firestore.where)
-const { getFirebaseDb } = await import('./firebase')
+const { getFirebaseDb } = await import('./db')
 const mockedSetDoc = vi.mocked(firestore.setDoc)
 const mockedUpdateDoc = vi.mocked(firestore.updateDoc)
 const mockedDeleteDoc = vi.mocked(firestore.deleteDoc)

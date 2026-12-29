@@ -24,8 +24,9 @@ vi.mock('firebase/firestore', () => ({
 
 const mockIsFirestoreAvailable = vi.fn(() => true)
 
+vi.mock('./firestore/db', () => ({ getFirebaseDb: () => ({}) }))
 vi.mock('./firebase', () => ({
-  getFirebaseDb: () => ({}),
+  currentUserId: () => null,
   isFirestoreAvailable: () => mockIsFirestoreAvailable(),
 }))
 

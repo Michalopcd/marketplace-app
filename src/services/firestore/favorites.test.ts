@@ -39,9 +39,9 @@ vi.mock('firebase/firestore', () => ({
 }))
 
 const getFirebaseDb = vi.fn(() => ({ name: 'db' }))
-vi.mock('./firebase', () => ({ getFirebaseDb: () => getFirebaseDb() }))
+vi.mock('./db', () => ({ getFirebaseDb: () => getFirebaseDb() }))
 
-const { addFavorite, removeFavorite, getFavorites, subscribeToFavorites } = await import('./favoritesService')
+const { addFavorite, removeFavorite, getFavorites, subscribeToFavorites } = await import('./favorites')
 
 const firebaseError = (code: string) => Object.assign(new Error(`Firebase: raw ${code}`), { code })
 const snapshot = (ids: string[], fromCache = false): FakeSnapshot => ({

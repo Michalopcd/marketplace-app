@@ -7,11 +7,9 @@ import {
   initializeAuth,
   type Auth,
 } from 'firebase/auth'
-import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 import { resolveFirebaseSetup, type FirebaseSetup } from './firebaseConfig'
 
 let authInstance: Auth | null = null
-let dbInstance: Firestore | null = null
 let cachedSetup: FirebaseSetup | null = null
 
 /**
@@ -27,13 +25,13 @@ export function isFirestoreAvailable(): boolean {
   }
 }
 
-/** The resolved configuration; also used by `firebaseStorage.ts`. Only `src/services/` may call this. */
+/** The resolved configuration; also used by `firebaseStorage.ts` and `firestore/db.ts`. Only `src/services/` may call this. */
 export function getSetup(): FirebaseSetup {
   if (!cachedSetup) cachedSetup = resolveFirebaseSetup(import.meta.env)
   return cachedSetup
 }
 
-/** The one Firebase app, created on first use; also used by `firebaseStorage.ts`. */
+/** The one Firebase app, created on first use; also used by `firebaseStorage.ts` and `firestore/db.ts`. */
 export function getOrInitApp(): FirebaseApp {
   return getApps().length > 0 ? getApp() : initializeApp(getSetup().options)
 }
@@ -67,20 +65,7 @@ export function getFirebaseAuth(): Auth {
   return auth
 }
 
-/**
- * The app's single Firestore instance (Issue #33): the emulator, or the real project in a
- * production build (Issue #84, see firebaseConfig.ts). Only `src/services/` may call this.
- */
-export function getFirebaseDb(): Firestore {
-  if (dbInstance) return dbInstance
-
-  const { firestoreEmulatorUrl } = getSetup()
-  const db = getFirestore(getOrInitApp())
-  if (firestoreEmulatorUrl) {
-    const url = new URL(firestoreEmulatorUrl)
-    connectFirestoreEmulator(db, url.hostname, Number(url.port))
-  }
-
-  dbInstance = db
-  return db
+/** The signed-in account right now; `null` for a guest or before Auth is used. */
+export function currentUserId(): string | null {
+  return authInstance?.currentUser?.uid ?? null
 }

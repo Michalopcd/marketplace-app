@@ -54,3 +54,40 @@ export function toListingError(error: unknown): ListingError {
     getErrorCode(error) ?? 'unknown',
   )
 }
+
+/**
+ * Publishing was cancelled by the user (or by leaving the page) before the
+ * document was saved. Not a failure: nothing was published.
+ */
+export class ListingCreationCancelledError extends Error {
+  /** True when some already uploaded files could not be removed. */
+  readonly cleanupFailed: boolean
+
+  constructor(cleanupFailed: boolean, cause?: unknown) {
+    super(
+      cleanupFailed
+        ? 'Publikacja została anulowana, ale nie udało się usunąć części przesłanych zdjęć.'
+        : 'Publikacja została anulowana.',
+      cause === undefined ? undefined : { cause },
+    )
+    this.name = 'ListingCreationCancelledError'
+    this.cleanupFailed = cleanupFailed
+  }
+}
+
+export function isListingCreationCancelled(
+  error: unknown,
+): error is ListingCreationCancelledError {
+  return error instanceof ListingCreationCancelledError
+}
+
+/** The listing is gone, but some of its photos stayed in Storage. */
+export class ListingPartiallyDeletedError extends Error {
+  constructor(cause: unknown) {
+    super(
+      'Ogłoszenie zostało usunięte, ale nie udało się usunąć jego zdjęć.',
+      { cause },
+    )
+    this.name = 'ListingPartiallyDeletedError'
+  }
+}

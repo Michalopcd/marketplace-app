@@ -9,6 +9,7 @@ import {
   selectListingsIsFromCache,
   selectListingsStatus,
 } from '../redux/slices/listingsSlice'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 
 export interface ListingsRequest {
   /** True until the first snapshot arrives (`idle` counts, so there is no flash of empty state). */
@@ -45,7 +46,7 @@ export function useListingsRequest(): ListingsRequest {
   }, [dispatch])
 
   const retry = useCallback(() => {
-    dispatch(listingsRetryRequested())
+    if (!reloadAfterFailedDownload()) dispatch(listingsRetryRequested())
   }, [dispatch])
 
   return {

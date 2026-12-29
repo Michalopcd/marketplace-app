@@ -101,7 +101,9 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | Serwis | Zadanie |
 |---|---|
 | `firebaseConfig.ts` | odczyt i sprawdzenie zmiennych środowiskowych |
-| `firebase.ts` | jedna instancja aplikacji, Auth i Firestore |
+| `firebase.ts` | jedna instancja aplikacji i Auth |
+| `firestoreLoader.ts` | pobiera kod Firestore przy pierwszym użyciu |
+| `firestore/` | cały kod korzystający z biblioteki Firestore: instancja bazy, ogłoszenia, profile, ulubione |
 | `firebaseStorage.ts` | instancja Storage, osobno od kodu startowego |
 | `authService.ts` | rejestracja, logowanie, wylogowanie, nasłuch sesji |
 | `usersService.ts` | profile w Firestore |
@@ -112,6 +114,11 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | `avatarService.ts` | zdjęcie profilowe |
 
 - Instancje powstają przy pierwszym użyciu, a nie przy imporcie.
+- **Firestore ładuje się po pierwszym renderze.** `usersService`, `listingsService` i `favoritesService` to lekkie funkcje, które pobierają `firestore/` jednym wspólnym importem. Poza `firestoreLoader.ts` nikt nie importuje tego folderu, najwyżej same typy.
+  - Funkcje `subscribe*` od razu zwracają funkcję zatrzymującą. Zatrzymanie w trakcie pobierania oznacza, że nasłuch nie powstanie.
+  - Zapis jest odrzucany, jeśli w trakcie pobierania zmieniło się konto albo użytkownik się wylogował.
+  - Po nieudanym pobraniu „Spróbuj ponownie” odświeża stronę, bo Safari zapamiętuje taki błąd.
+  - Pobieranie przerwane przez opuszczenie strony nie jest pokazywane jako błąd.
 - `firebaseConfig.ts` wybiera emulatory albo, tylko w buildzie produkcyjnym z `VITE_FIREBASE_TARGET=production`, prawdziwy projekt. W każdym innym przypadku `getFirebaseAuth()`, `getFirebaseDb()` i `getFirebaseStorage()` zgłaszają błąd ([środowiska](SETUP.md#zmienne-środowiskowe)).
 - Przykładowi użytkownicy i ogłoszenia z `src/data/` służą tylko testom i `seed:local`; kod aplikacji ich nie importuje.
 - Kod Storage jest pobierany dopiero przy zapisie lub usuwaniu zdjęć, a Zod przy stronach z formularzami i zapisie profilu.
@@ -225,6 +232,6 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 ## Znane ograniczenia
 
 - Aplikacja nie była jeszcze uruchomiona z prawdziwym projektem Firebase.
-- JavaScript pobierany na starcie ma około 307 KB gzip, a cel to poniżej 200 KB. Poprawa należy do #84; szczegóły w [audycie wydajności](audits/sprint-6-performance-audit.md).
+- Lighthouse Performance na telefonie to 75–80, a cel to ponad 90. Wynik zmierzono przed odroczeniem Firestore; nowy pomiar należy do dalszych etapów #84 ([audyt wydajności](audits/sprint-6-performance-audit.md)).
 - Zdjęcie na górze strony głównej pochodzi z serwera Unsplash, więc wymaga internetu także w trybie lokalnym.
-- Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `listingsService.ts` i `firestore.rules`. Zmieniaj je razem.
+- Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `firestore/listings.ts` i `firestore.rules`. Zmieniaj je razem.

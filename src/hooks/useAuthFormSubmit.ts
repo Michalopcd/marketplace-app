@@ -1,5 +1,6 @@
-import type { FormEvent } from 'react'
+import { useEffect, type FormEvent } from 'react'
 import type { FieldValues, SubmitHandler, UseFormReturn } from 'react-hook-form'
+import { preloadFirestore } from '../services/firestoreLoader'
 import { AUTH_ERROR_MESSAGES } from '../utils/authErrors'
 
 /** The Polish message a rejected auth action carries (useAuth rejects with a string). */
@@ -18,6 +19,9 @@ export function useAuthFormSubmit<T extends FieldValues>(
 ) {
   const { handleSubmit, setError, formState } = form
   const isSubmitting = formState.isSubmitting
+
+  // The profile is checked or created right after signing in: its code is ready by then.
+  useEffect(preloadFirestore, [])
 
   const submit: SubmitHandler<T> = async (values) => {
     try {

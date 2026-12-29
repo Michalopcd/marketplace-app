@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import { getPublicUser } from '../services/usersService'
 import type { PublicUser, UserId } from '../types/user'
 
@@ -49,7 +50,9 @@ export function useOwnProfile(uid: UserId | null): OwnProfile {
     }
   }, [uid, key])
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const retry = useCallback(() => {
+    if (!reloadAfterFailedDownload()) setAttempt((n) => n + 1)
+  }, [])
 
   if (uid === null) return { profile: null, isLoading: false, error: null, retry }
   if (result?.key !== key) return { profile: null, isLoading: true, error: null, retry }
