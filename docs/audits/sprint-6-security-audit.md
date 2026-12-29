@@ -46,7 +46,7 @@ Profilu nie można usunąć, a plików w Storage nie można nadpisać. Operacje 
 
 ## 4. Pozostałe ryzyka (bez zmian w #80)
 
-- **Zależności:** 30 zgłoszeń `npm audit`, opis w sekcji 5. Aktualizacja będzie osobnym zadaniem przed wdrożeniem produkcyjnym.
+- **Zależności:** 30 zgłoszeń `npm audit`, opis w sekcji 5. Zaktualizowane w #84, zostało 15.
 - **Produkcja (#84):** reguły dopuszczają adresy zdjęć i awatarów tylko z emulatorów. Przed wdrożeniem trzeba dopisać produkcyjny host i bucket w `imagePattern` i `validAvatarUrl`.
 - Reguły sprawdzają typ i rozszerzenie pliku podane przez klienta, nie jego treść.
 - Nie ma limitu liczby ogłoszeń i plików na użytkownika ani wymogu potwierdzenia e-maila. Reguły tego nie zliczą; możliwe środki to App Check i Cloud Functions.
@@ -77,6 +77,18 @@ Wszystkie 4 zgłoszenia mają jedno źródło: `@grpc/grpc-js` 1.9.16 (podatne d
 | `hono` 4.13.23 | niska | Błędna ścieżka za load balancerem AWS | zależność pośrednia | Projekt tego nie używa |
 
 Według npm dla wszystkich zgłoszeń jest dostępna poprawka.
+
+### Aktualizacja z #84 (29.12.2026)
+
+`npm audit fix` bez `--force`: zmienił się tylko `package-lock.json`, a wersje bezpośrednich zależności mieszczą się w dotychczasowych zakresach.
+
+| Grupa | Przed | Po |
+|---|---|---|
+| Produkcyjne | 4 wysokie | **0** |
+| Deweloperskie | 2 krytyczne, 1 wysokie, 22 średnie, 1 niskie | **1 wysokie, 14 średnich** |
+
+- Najważniejsze wersje: `vite` 8.4.6, `firebase` 13.5.1, `cross-spawn` 7.1.2, `eslint` 10.17.0, `firebase-tools` 15.40.0.
+- Pozostałe 15 zgłoszeń (w tym `tar`) pochodzi z `firebase-tools`. To narzędzie nie trafia do aplikacji. Wersję 16.0.1 sprawdzono w osobnym folderze: usuwa zgłoszenie wysokie, ale zostawia 7 średnich, a emulatory wymagają Javy 25 (projekt i CI używają 21) i na Javie 21 się nie uruchamiają. Aktualizacja to osobne zadanie.
 
 ## 6. Czy testy naprawdę pilnują reguł
 

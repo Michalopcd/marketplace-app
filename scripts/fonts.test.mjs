@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest'
  */
 const read = (path) => readFileSync(new URL(path, import.meta.url))
 const css = read('../src/styles/fonts.css').toString()
-const faces = css.match(/@font-face\s*\{[^}]+\}/g) ?? []
+const allFaces = css.match(/@font-face\s*\{[^}]+\}/g) ?? []
+/** The web fonts; the others only resize a font of the device (Issue #84). */
+const faces = allFaces.filter((face) => face.includes('url('))
 
 describe('self-hosted fonts', () => {
   it('loads nothing from another domain', () => {
@@ -39,6 +41,25 @@ describe('self-hosted fonts', () => {
     for (const family of ['Manrope', 'DM Serif Display']) {
       const own = faces.filter((face) => face.includes(`"${family}"`))
       expect(own.some((face) => face.includes('U+0100-02BA')), family).toBe(true)
+    }
+  })
+
+  // Issue #84: until the web font arrives the text has the same width, so nothing wraps
+  // differently and the hero photo does not move (e2e/font-swap.spec.ts).
+  it('shows a device font of the same width until the text font arrives', () => {
+    const globals = read('../src/styles/globals.css').toString()
+    expect(globals).toMatch(/--font-sans: "Manrope", "Manrope Roboto", "Manrope Arial",/)
+    for (const [family, font] of [
+      ['Manrope Roboto', 'Roboto'],
+      ['Manrope Arial', 'Arial'],
+    ]) {
+      const own = allFaces.filter((face) => face.includes(`"${family}"`))
+      expect(own.map((face) => face.match(/font-weight: ([^;]+);/)[1])).toEqual(['400 500', '600 700'])
+      for (const face of own) {
+        expect(face).toContain(`local("${font}`)
+        expect(face).toMatch(/size-adjust: \d+(\.\d+)?%;/)
+        expect(face).not.toContain('url(')
+      }
     }
   })
 

@@ -232,6 +232,6 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 ## Znane ograniczenia
 
 - Aplikacja nie była jeszcze uruchomiona z prawdziwym projektem Firebase.
-- Lighthouse Performance na telefonie to 75–80, a cel to ponad 90. Wynik zmierzono przed odroczeniem Firestore; nowy pomiar należy do dalszych etapów #84 ([audyt wydajności](audits/sprint-6-performance-audit.md)).
-- Zdjęcie na górze strony głównej pochodzi z serwera Unsplash, więc wymaga internetu także w trybie lokalnym.
+- Lighthouse Performance na telefonie jest poniżej celu (ponad 90). Wyniki lokalne i dalsze możliwości: [audyt wydajności](audits/sprint-6-performance-audit.md). Ostateczny pomiar należy zrobić na publicznym adresie po wdrożeniu.
+- Zdjęcie na górze strony głównej jest tylko w formacie AVIF. Przeglądarka bez AVIF (np. Safari starsze niż 16.4) pokazuje w tym miejscu opis zdjęcia; tekst i przyciski działają. Takich przeglądarek nie obsługuje też Tailwind 4.
 - Lista rozmiarów Mody jest zapisana w trzech miejscach: `constants.ts`, `firestore/listings.ts` i `firestore.rules`. Zmieniaj je razem.

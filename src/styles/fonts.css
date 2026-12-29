@@ -80,3 +80,53 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/*
+ * Fonts of the device, resized to the width of Manrope (Issue #84): shown until Manrope
+ * arrives, so the text wraps the same and nothing moves. Roboto is on Android, Arial (or its
+ * twin Liberation Sans) elsewhere. size-adjust = average width of Manrope / of that font.
+ * Bold ends with the regular file, for browsers that find a font only by its family name.
+ */
+@font-face {
+  font-family: "Manrope Roboto";
+  font-style: normal;
+  font-weight: 400 500;
+  src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
+  size-adjust: 103.3%;
+  ascent-override: 103.2%;
+  descent-override: 29%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Roboto";
+  font-style: normal;
+  font-weight: 600 700;
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  size-adjust: 106.6%;
+  ascent-override: 100%;
+  descent-override: 28.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Arial";
+  font-style: normal;
+  font-weight: 400 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 103%;
+  ascent-override: 103.5%;
+  descent-override: 29.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Arial";
+  font-style: normal;
+  font-weight: 600 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arial"), local("Liberation Sans");
+  size-adjust: 101%;
+  ascent-override: 105.5%;
+  descent-override: 29.7%;
+  line-gap-override: 0%;
+}

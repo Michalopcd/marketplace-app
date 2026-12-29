@@ -169,7 +169,7 @@ Przestoje nie zależą od kodu projektu. Ich przyczyny w systemie Windows nie us
 - Dwa niespełnione kryteria wydajności (sekcja 2).
 - Firestore i Storage działają tylko na emulatorach. Reguły przyjmują wyłącznie adresy zdjęć z emulatora.
 - Aplikacja pobiera wszystkie ogłoszenia naraz, co przy dużej bazie będzie wolne i kosztowne.
-- Zdjęcie na górze strony głównej pochodzi z serwera Unsplash.
+- Zdjęcie na górze strony głównej pochodzi z serwera Unsplash. **Naprawione w #84.**
 - Otwarte pozycje bezpieczeństwa, w tym `npm audit`: lista w [SECURITY](../SECURITY.md).
 
 Czego nie sprawdzono:

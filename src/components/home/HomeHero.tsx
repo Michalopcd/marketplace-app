@@ -48,15 +48,21 @@ export function HomeHero() {
             {HERO.description}
           </p>
 
-          <div className="mt-6 flex flex-wrap gap-3.5 lg:mt-8 lg:items-center">
-            <ButtonLink to={PATHS.marketplace} className="whitespace-nowrap">
+          {/* At 412 px (many phones) the buttons fit in one row by 3 px, so the font decided
+              between one row and two, and the photo moved when the font changed. Now narrower
+              screens always stack them, and 412-429 px has 4 px less padding (Issue #84). */}
+          <div className="mt-6 flex flex-wrap gap-3.5 max-[412px]:flex-col max-[412px]:items-start lg:mt-8 lg:items-center">
+            <ButtonLink
+              to={PATHS.marketplace}
+              className="whitespace-nowrap min-[412px]:max-[430px]:px-5"
+            >
               {HERO.primaryCta}
             </ButtonLink>
 
             <ButtonLink
               to={PATHS.createListing}
               variant="secondary"
-              className="whitespace-nowrap"
+              className="whitespace-nowrap min-[412px]:max-[430px]:px-5"
             >
               {HERO.secondaryCta}
             </ButtonLink>
@@ -71,8 +77,8 @@ export function HomeHero() {
               srcSet={HERO.image.srcSet}
               sizes={HERO.image.sizes}
               alt={HERO.image.alt}
-              width={1200}
-              height={1500}
+              width={HERO.image.width}
+              height={HERO.image.height}
               fetchPriority="high"
               className="absolute inset-0 size-full object-cover object-[center_45%] transition-transform duration-700 group-hover/hero:scale-[1.015] md:object-[center_41%]"
             />

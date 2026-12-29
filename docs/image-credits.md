@@ -4,6 +4,8 @@ Wszystkie zdjęcia w `public/images/` pochodzą z serwisu [Unsplash](https://uns
 
 Pliki zostały przycięte do proporcji 4:5 (640×800 px) i zapisane w formacie WebP. Zdjęcia kategorii mają też mniejszy wariant `<kategoria>-360.webp` (360×450 px, Issue #79) z tego samego pliku. Dodatkowe zdjęcia galerii (`listing-N-2.webp`, `listing-N-3.webp`, Issue #14) to kadry wycięte z tego samego zdjęcia źródłowego (Canvas API, bez zniekształcania proporcji), więc dotyczy ich ta sama licencja i ten sam autor. Podanie autorów jest dobrowolne, ale stosujemy je jako dobrą praktykę.
 
+Zdjęcie główne HOME ma oryginalne proporcje 2:3 i cztery szerokości. Pliki zakodowano poza projektem narzędziem `sharp` z pliku o szerokości 2400 px: AVIF z jakością 50. Lista plików jest w `homeContent.ts` i `index.html`; test pilnuje zgodności. Źródło sprawdzono 29.12.2026 na stronie zdjęcia: ten sam plik, zwykła Licencja Unsplash (nie Unsplash+), która pozwala kopiować, zmieniać i rozpowszechniać zdjęcie, także komercyjnie. Na zdjęciu nie ma ludzi. Widać małe metki i logo na ubraniach; licencja nie daje praw do znaków towarowych, więc nie należy ich powiększać ani używać jako oznaczenia marki.
+
 Przy dodawaniu nowych zdjęć: używaj wyłącznie zdjęć z licencją pozwalającą na użycie komercyjne i dopisz je do tej tabeli.
 
 | Plik | Przedstawia | Autor | Źródło |
@@ -49,3 +51,4 @@ Przy dodawaniu nowych zdjęć: używaj wyłącznie zdjęć z licencją pozwalaj�
 | `categories/home.webp` | Kategoria: Dom | [Toa Heftiba](https://unsplash.com/@heftiba) | [Unsplash](https://unsplash.com/photos/TWOnvtstmeU) |
 | `categories/sports.webp` | Kategoria: Sport | [Elizabeth Dunne](https://unsplash.com/@geek_freelance) | [Unsplash](https://unsplash.com/photos/Bm7K7r5IaAU) |
 | `categories/other.webp` | Kategoria: Inne | [Laura V.](https://unsplash.com/@lauravsn_) | [Unsplash](https://unsplash.com/photos/ZP1FN8wkprU) |
+| `home/hero-480.avif`, `-720`, `-1080`, `-1440` | Zdjęcie główne HOME: ubrania na wieszakach w studio (Issue #84) | [Luiz Rogério Nunes](https://unsplash.com/@luizr_ph) | [Unsplash](https://unsplash.com/photos/c1PUO_v5vyU) |

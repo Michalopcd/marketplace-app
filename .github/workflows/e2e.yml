@@ -19,6 +19,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The build and the JavaScript a page loads on start: at most 200 kB gzip, without Firestore
+  # (Issues #79 and #84). Without Firebase settings, so nothing here can reach a project.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check and build
+        run: npm run build
+
+      - name: JavaScript loaded on start (limit 200 kB gzip)
+        run: npm run check:start-js
+
   rules-and-e2e:
     runs-on: ubuntu-latest
     # Guards the whole job against a hung runner; test timeouts stay as configured.

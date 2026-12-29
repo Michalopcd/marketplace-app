@@ -15,15 +15,29 @@ test.describe('HOME startup assets (Issue #79)', () => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    // A face is "loaded" only if its file was fetched and decoded.
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          [...new Set([...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family.replaceAll('"', '')))].sort(),
-        ),
+    // A face is "loaded" only if its file was fetched and decoded. "Manrope Roboto" and
+    // "Manrope Arial" are fonts of the device, shown until Manrope arrives (Issue #84).
+    // With the style, because the italic of DM Serif Display must not stand in for the regular.
+    const appFaces = (status: FontFaceLoadStatus) =>
+      page.evaluate(
+        (wanted) => [
+          ...new Set(
+            [...document.fonts]
+              .filter((face) => face.status === wanted)
+              .map((face) => `${face.family.replaceAll('"', '')} ${face.style}`)
+              .filter((name) => !/^Manrope (Roboto|Arial) /.test(name)),
+          ),
+        ].sort(),
+        status,
       )
-      .toEqual(['Bodoni Moda', 'DM Serif Display', 'Manrope'])
+    await expect
+      .poll(() => appFaces('loaded'))
+      .toEqual(['Bodoni Moda normal', 'DM Serif Display italic', 'DM Serif Display normal', 'Manrope normal'])
+    // Each face has a Latin and an extended (Polish) file; one missing file is an error too.
+    await page.evaluate(() => document.fonts.ready)
+    expect(await appFaces('error'), 'fonts that failed to load').toEqual([])
     expect(google).toEqual([])
+    expect(fonts.length).toBeGreaterThan(0)
     for (const url of fonts) expect(url).toContain(baseURL)
   })
 

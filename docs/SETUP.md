@@ -249,9 +249,9 @@ npx playwright show-report
 
 ### GitHub Actions
 
-Workflow [`e2e.yml`](../.github/workflows/e2e.yml) działa dla pull requestów do `main` i po ręcznym uruchomieniu. Na Node.js 24 i JDK 21 uruchamia trzy równoległe zadania: `rules-and-e2e` (`test:rules`, a potem E2E w Chromium, każdy test 3 razy), `e2e-firefox` i `e2e-webkit` (każdy test raz). Raporty Playwright są dostępne jako artefakty przez 14 dni.
+Workflow [`e2e.yml`](../.github/workflows/e2e.yml) działa dla pull requestów do `main` i po ręcznym uruchomieniu. Na Node.js 24 i JDK 21 uruchamia cztery równoległe zadania: `build` (`npm run build` i `check:start-js`: najwyżej 200 kB JavaScriptu gzip na starcie, bez Firestore), `rules-and-e2e` (`test:rules`, a potem E2E w Chromium, każdy test 3 razy), `e2e-firefox` i `e2e-webkit` (każdy test raz). Raporty Playwright są dostępne jako artefakty przez 14 dni.
 
-Workflow **nie uruchamia** ESLint, `npm test` ani `npm run build`. Przed oddaniem zmian uruchom je lokalnie.
+Workflow **nie uruchamia** ESLint ani `npm test`. Przed oddaniem zmian uruchom je lokalnie.
 
 ## Typowe problemy
 

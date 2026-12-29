@@ -7,7 +7,7 @@
  */
 @theme {
   /* Fonts (declared in fonts.css) */
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope", "Manrope Roboto", "Manrope Arial", ui-sans-serif, system-ui, sans-serif;
   --font-display: "DM Serif Display", ui-serif, Georgia, serif;
   --font-logo: "Bodoni Moda", ui-serif, Georgia, serif; /* NÓW wordmark, 700 only */
 

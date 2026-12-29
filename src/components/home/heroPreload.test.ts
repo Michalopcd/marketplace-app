@@ -14,6 +14,7 @@ describe('hero photo preload in index.html', () => {
     expect(html).toContain(JSON.stringify(HERO.image.sizes))
     expect(html).toMatch(/fetchPriority\s*=\s*'high'/)
     expect(html).toMatch(/\.as\s*=\s*'image'/)
+    expect(html).toMatch(/\.type\s*=\s*'image\/avif'/)
   })
 
   it('is added only on HOME, the one page that shows the photo', () => {

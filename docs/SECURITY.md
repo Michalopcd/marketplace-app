@@ -139,7 +139,7 @@ Audyt z 26.12.2026 objął reguły, konfigurację, pliki repozytorium i histori�
 
 | Ryzyko | Stan |
 |---|---|
-| 30 zgłoszeń `npm audit`: 4 w zależnościach produkcyjnych, 26 w deweloperskich | Aktualizacja zaplanowana jako osobne zadanie przed wdrożeniem. Podatnego pakietu produkcyjnego nie znaleziono w buildzie dla przeglądarki |
+| 15 zgłoszeń `npm audit` (29.12.2026), wszystkie w `firebase-tools`, czyli w narzędziu deweloperskim; w zależnościach aplikacji: 0 | `firebase-tools` 16 zmniejsza liczbę do 7 średnich, ale wymaga Javy 25; do osobnej decyzji |
 | Brak limitu ogłoszeń i plików na użytkownika | Reguły tego nie zliczają; do rozważenia App Check i Cloud Functions |
 | Brak wymogu potwierdzenia e-maila | Otwarte |
 | Reguły Storage nie sprawdzają treści pliku | Otwarte |

@@ -11,9 +11,10 @@
         const link = document.createElement('link')
         link.rel = 'preload'
         link.as = 'image'
+        link.type = 'image/avif'
         link.fetchPriority = 'high'
-        link.imageSrcset = "https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=480&q=80 480w, https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=800&q=80 800w, https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=1200&q=80 1200w"
-        link.imageSizes = "(min-width: 768px) 50vw, 100vw"
+        link.imageSrcset = "/images/home/hero-480.avif 480w, /images/home/hero-720.avif 720w, /images/home/hero-1080.avif 1080w, /images/home/hero-1440.avif 1440w"
+        link.imageSizes = "(min-width: 1376px) 689px, (min-width: 768px) calc(54.5vw - 61px), calc(100vw - 32px)"
         document.head.appendChild(link)
       }
     </script>

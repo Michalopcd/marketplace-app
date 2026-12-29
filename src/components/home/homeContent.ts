@@ -14,15 +14,18 @@ export const HERO = {
   primaryCta: "Odkrywaj perełki",
   secondaryCta: "Zacznij sprzedawać",
   image: {
-    src: "https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=1200&q=80",
-    // Same photo in three widths; the browser picks one for the screen (Issue #79).
-    srcSet: [480, 800, 1200]
-      .map(
-        (w) =>
-          `https://images.unsplash.com/photo-1788500304966-2c60274a5de7?auto=format&fit=crop&w=${w}&q=80 ${w}w`,
-      )
+    // One photo in four widths, source: docs/image-credits.md. index.html preloads it with the
+    // same list (Issues #79 and #84). AVIF only: every browser that Tailwind 4 supports shows
+    // it, and a <picture> with a fallback made Safari's engine download both files.
+    src: "/images/home/hero-720.avif",
+    srcSet: [480, 720, 1080, 1440]
+      .map((width) => `/images/home/hero-${width}.avif ${width}w`)
       .join(", "),
-    sizes: "(min-width: 768px) 50vw, 100vw",
+    // The photo's real width in the layout of HomeHero, so no larger file is fetched.
+    sizes:
+      "(min-width: 1376px) 689px, (min-width: 768px) calc(54.5vw - 61px), calc(100vw - 32px)",
+    width: 1440,
+    height: 2160,
     alt: "Starannie wybrane ubrania wiszące w jasnym studio",
   },
   badge: { lead: "Lepszy wybór", accent: "dla planety" },

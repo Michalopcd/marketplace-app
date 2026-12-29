@@ -96,8 +96,9 @@ describe('Home', () => {
 
       expect(hero).not.toHaveAttribute('loading', 'lazy')
       expect(hero).toHaveAttribute('fetchpriority', 'high')
-      expect(hero.getAttribute('srcset')).toMatch(/w=480\b.* 480w, .*w=800\b.* 800w, .*w=1200\b.* 1200w/)
-      expect(hero).toHaveAttribute('sizes', '(min-width: 768px) 50vw, 100vw')
+      expect(hero.getAttribute('srcset')).toMatch(/hero-480\.avif 480w, .*hero-720\.avif 720w, .*hero-1080\.avif 1080w, .*hero-1440\.avif 1440w$/)
+      // The photo's width in the layout, not the whole screen (Issue #84).
+      expect(hero).toHaveAttribute('sizes', '(min-width: 1376px) 689px, (min-width: 768px) calc(54.5vw - 61px), calc(100vw - 32px)')
     })
   })
 

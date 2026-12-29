@@ -438,3 +438,38 @@ Kod Firestore jest pobierany dopiero po pierwszym renderze. Kryterium „JS na s
 - Pomiar w przeglądarce: mediana z 5 wejść na HOME, ekran telefonu, sieć 1,6 Mb/s z opóźnieniem 150 ms, procesor spowolniony 4 razy, bez zdjęć z zewnątrz. To nie jest wynik Lighthouse.
 - Sam odroczony import nie wystarczył: grupa `firestore` w `vite.config.ts` (#83) zabierała wspólny kod Firebase, z którego korzysta Auth, więc start nadal pobierał 311,5 kB. Grupa została usunięta, a `npm run check:start-js` wykrywa taki powrót.
 - Lighthouse na telefonie nie był ponownie mierzony. To kryterium (> 90) pozostaje otwarte.
+
+## Aktualizacja z #84: zdjęcie główne, fonty i kontrola w CI (29.12.2026)
+
+**Pomiary lokalne:** build z emulatorami Firebase w WSL, Lighthouse 12, HOME, 60 ogłoszeń. To nie są wyniki produkcyjne. Ostateczny pomiar należy zrobić na publicznym adresie po wdrożeniu.
+
+### Zmiany
+
+- **Zdjęcie główne** jest w aplikacji (`public/images/home/`): AVIF, 480–1440 px. Bez zapasu WebP: każda przeglądarka obsługiwana przez Tailwind 4 pokazuje AVIF, a `<picture>` powodował w WebKit pobranie obu plików. `sizes` podaje rzeczywistą szerokość zdjęcia. Na telefonie z pomiaru plik ma 36,7 kB zamiast 98,5 kB, a obce połączenie zniknęło.
+- **Przeskok układu po wczytaniu fontów** (CLS 0,138), wcześniej nieopisany. Przy ok. 412 px font decydował, czy przyciski mieszczą się w jednym rzędzie, i zdjęcie zmieniało położenie o 62 px. Teraz łamanie jest ustalone wprost, a do czasu wczytania Manrope tekst pokazuje font urządzenia o dopasowanej szerokości.
+- **CI:** zadanie `build` uruchamia `npm run check:start-js`.
+
+### Wyniki
+
+Wersje mierzono na przemian w tej samej serii. „Po” to kod końcowy.
+
+| | Przed | Po |
+|---|---|---|
+| Telefon, sieć symulowana (domyślny tryb Lighthouse), 3 przebiegi | 69 / 54 / 60 | 53 / 57 / 58 |
+| LCP w tej serii | 3,7–4,8 s | 4,8 s |
+| Telefon, rzeczywiste spowolnienie, 2 przebiegi | 80 / 85 | **89 / 90** |
+| LCP w tej serii | 3,0–3,2 s | 2,9 s |
+| CLS na telefonie | do 0,138 | **≤ 0,001** |
+| Komputer, 2 przebiegi | 99 / 99 | 99 / 99 |
+| JS na starcie | 170,9 kB | 171,7 kB (nowsze Firebase i Vite) |
+| Cały JS na HOME (transfer) | 318,4 kB | 322,0 kB |
+
+Kryterium > 90 na telefonie **nadal nie jest spełnione**. W trybie symulowanym nie widać poprawy. We wcześniejszej serii, przed zamianą `<picture>` na `<img>`, było 68 / 70 / 72 przed zmianą i 73 / 67 / 74 po niej, czyli różnice mieszczą się w wahaniach pomiaru (TBT 117–920 ms). Zdjęcie jest gotowe wcześniej, ale na ekran trafia dopiero po wykonaniu JavaScriptu.
+
+### Sprawdzone i odrzucone
+
+| Próba | Wynik |
+|---|---|
+| Firestore dopiero po zdarzeniu `load` | 71–72, bez poprawy |
+| Preload fontu Manrope | 69–76 w sieci symulowanej, 84–87 przy rzeczywistym spowolnieniu; bez poprawy |
+| HOME w HTML przed startem JS | 72–84 i 84–86; FCP krótszy o ok. 0,8–1 s, TBT wyższy przy rzeczywistym spowolnieniu. Wymaga osobnego kroku builda. Wracamy do tego tylko, jeśli potwierdzą to pomiary na publicznym adresie. W tej serii wersja bez zmiany miała 56–80 i 85–88 |
