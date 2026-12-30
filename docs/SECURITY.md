@@ -56,6 +56,7 @@ Ulubione widzi tylko ich właściciel.
 Reguły sprawdzają między innymi:
 
 - **Pola:** dozwolony zestaw, bez dodatkowych pól.
+- **`searchTokens`:** lista 1–4000 fragmentów, razem do 40 000 znaków, wymagana w nowym ogłoszeniu. Reguły nie mogą porównać jej z tytułem, ale aplikacja sprawdza każdy wynik, więc fałszywa lista nie podstawi ogłoszenia pod obce hasło. Może najwyżej ukryć własne ogłoszenie albo dodać kilka odczytów.
 - **Ogłoszenie:** długość tytułu i opisu, cenę z najwyżej dwoma miejscami po przecinku, kategorię, podkategorię, rozmiar i stan.
 - **Zdjęcia:** od 1 do 10, w folderze tego ogłoszenia i z adresem skonfigurowanego Storage.
 - **Profil:** długość pól i adres zdjęcia z własnego folderu użytkownika.

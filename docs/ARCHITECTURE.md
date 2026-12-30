@@ -160,7 +160,15 @@ Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg
 1. Strona wywołuje `useListingsRequest`, zwykle przez hook taki jak `useMarketplaceListings`.
 2. `useListingsSubscription` w `RootLayout` uruchamia jeden nasłuch całej kolekcji i utrzymuje go podczas zmiany stron.
 3. Wynik trafia do slice `listings`, a strony wybierają z niego dane selektorami.
-4. Filtrowanie, wyszukiwanie, sortowanie i stronicowanie odbywają się w przeglądarce.
+4. Filtrowanie, wyszukiwanie, sortowanie i stronicowanie odbywają się w przeglądarce. Zapytania stronicowane przez Firestore są gotowe (niżej), ale widoki jeszcze z nich nie korzystają.
+
+**Zapytania po stronie (Issue #84, etap 1).** `getListingsPage(filters, { pageSize, cursor })` pobiera z Firestore jedną stronę dostępnych ogłoszeń zamiast całej kolekcji:
+
+- `listingsQuery.ts` zamienia filtry na zapytanie. Indeksy są w `firestore.indexes.json` (20, darmowy limit to 200). Emulator nie zgłasza braku indeksu, dlatego `listingsQuery.test.ts` porównuje indeksy ze wszystkimi kombinacjami filtrów i sortowania.
+- Strona z 20 ogłoszeniami kosztuje 21 odczytów; dodatkowy mówi, czy jest następna. Jedno wywołanie czyta najwyżej 100 dokumentów. Rzadkie wyszukiwanie może więc zwrócić niepełną stronę z kursorem do dalszej części.
+- Firestore nie ma wyszukiwania tekstu. Ogłoszenie przechowuje w `searchTokens` fragmenty słów (2, 3 i 5 znaków) i słowa bez końcówek (`src/utils/searchText.ts`). Serwer szuka jednego fragmentu najdłuższego słowa, a `matchesSearch` sprawdza całe zapytanie, tak samo jak w obecnych widokach. Zapytanie z samych pojedynczych znaków nie ma fragmentu, więc ogłoszenia są sprawdzane po kolei.
+- Przy identycznym czasie dodania (co do milisekundy) Firestore układa ogłoszenia według malejącego `id`, a obecne widoki według rosnącego. Kolejność takich ogłoszeń jest umowna; żadne nie znika ani się nie powtarza.
+- Ogłoszenia zapisane przed tą zmianą nie mają `searchTokens`. Dostaną je przy edycji; do tego czasu serwer nie znajdzie ich po słowach.
 
 Każda subskrypcja ma identyfikator, więc store ignoruje spóźnione odpowiedzi zatrzymanego nasłuchu. „Moje ogłoszenia” mają osobny nasłuch z filtrem `userId`.
 

@@ -30,6 +30,7 @@ import {
   webpInfo,
   type EmulatorAccount,
 } from '../emulator'
+import { searchTokens } from '../../src/utils/searchText'
 import { closePages, expect, test as authTest } from './auth'
 
 /**
@@ -177,16 +178,18 @@ async function writeListing(
     })
   }
 
+  const description = fields.description ?? 'Ogłoszenie przygotowane przez test E2E (Issue #41).'
   await setDoc(listingRef, {
     userId: uid,
     title,
-    description: fields.description ?? 'Ogłoszenie przygotowane przez test E2E (Issue #41).',
+    description,
     price: fields.price ?? 120,
     category: fields.category ?? 'home',
     ...(fields.subcategory ? { subcategory: fields.subcategory } : {}),
     condition: fields.condition ?? 'good',
     isSold: false,
     images,
+    searchTokens: searchTokens(title, description),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
@@ -200,9 +203,13 @@ export async function updateListingAs(
   listingId: string,
   changes: { title?: string; price?: number; isSold?: boolean },
 ): Promise<void> {
-  await asOwner(owner, ({ db }) =>
-    updateDoc(doc(db, 'listings', listingId), { ...changes, updatedAt: serverTimestamp() }),
-  )
+  await asOwner(owner, async ({ db }) => {
+    const listing = doc(db, 'listings', listingId)
+    const found = changes.title === undefined
+      ? {}
+      : { searchTokens: searchTokens(changes.title, String((await getDoc(listing)).get('description'))) }
+    await updateDoc(listing, { ...changes, ...found, updatedAt: serverTimestamp() })
+  })
 }
 
 /** Deletes a listing document as its owner from another client; the photos go with the account's teardown. */

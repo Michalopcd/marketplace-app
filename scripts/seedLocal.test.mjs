@@ -1,11 +1,13 @@
 // Seed data for the dev:local emulators: pure parts only, no emulator or network needed.
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { searchTokens } from '../src/utils/searchText.ts'
 import {
   LOCAL_TARGET,
   SEED_COUNT,
   assertLocalTarget,
   firestoreFields,
+  listingFields,
   seedListings,
   seedSellers,
 } from './seedLocal.mjs'
@@ -82,6 +84,16 @@ describe('seed data', () => {
       expect(seller.id.startsWith('seed-')).toBe(true)
       expect(Object.keys(seller.fields).sort()).toEqual(['avatarUrl', 'bio', 'createdAt', 'location', 'name', 'updatedAt'])
     }
+  })
+})
+
+describe('listingFields', () => {
+  it('adds the words the listing is found by (Issue #84)', () => {
+    const [listing] = seedListings()
+    const { searchTokens: saved } = listingFields(listing, [])
+    expect(saved.arrayValue.values.map(({ stringValue }) => stringValue)).toEqual(
+      searchTokens(listing.title, listing.description),
+    )
   })
 })
 

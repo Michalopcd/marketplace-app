@@ -49,6 +49,7 @@ const save = (images: Record<string, unknown>[], extra: Record<string, unknown> 
     category: 'home',
     condition: 'good',
     images,
+    searchTokens: ['la', 'lam', 'lampa', '=lamp'],
     isSold: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

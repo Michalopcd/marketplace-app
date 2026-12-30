@@ -16,6 +16,7 @@ import {
   type ImageChanges,
 } from './listings'
 import { isListingCreationCancelled, ListingCreationCancelledError } from '../../utils/listingErrors'
+import { searchTokens } from '../../utils/searchText'
 import { StorageError } from '../../utils/storageErrors'
 
 // ── Firebase mocks ─────────────────────────────────────────────
@@ -528,6 +529,13 @@ describe('createListing', () => {
     expect(progress.at(-1)).toBe(100)
   })
 
+  it('saves the words the listing is found by (Issue #84)', async () => {
+    await createListing(input, [{ processed }])
+
+    const saved = mockedSetDoc.mock.calls[0][1] as Record<string, unknown>
+    expect(saved.searchTokens).toEqual(searchTokens(input.title, input.description))
+  })
+
   it('cleans up images if setDoc fails', async () => {
     mockedSetDoc.mockRejectedValueOnce({
       code: 'permission-denied',
@@ -877,6 +885,13 @@ describe('updateListing', () => {
     ])
 
     expect(result.title).toBe('Updated')
+  })
+
+  it('saves the words of the new title and description (Issue #84)', async () => {
+    await updateListing('listing-1', input, { kept: [existingImage, removedImage], added: [], removed: [] })
+
+    const saved = mockedUpdateDoc.mock.calls[0][1] as unknown as Record<string, unknown>
+    expect(saved.searchTokens).toEqual(searchTokens(input.title, input.description))
   })
 
   it('cleans up new uploads if updateDoc fails', async () => {

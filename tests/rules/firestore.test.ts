@@ -41,6 +41,7 @@ function validListingData(userId: string, listingId: string) {
     category: 'electronics',
     condition: 'good',
     images: [validImage(userId, listingId, 'img-1')],
+    searchTokens: ['la', 'lam', 'lampa', '=lamp'],
     isSold: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

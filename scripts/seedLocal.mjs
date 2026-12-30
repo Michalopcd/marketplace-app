@@ -12,6 +12,7 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mockListings } from '../src/data/mockListings.ts'
 import { mockUsers } from '../src/data/mockUsers.ts'
+import { searchTokens } from '../src/utils/searchText.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -141,6 +142,7 @@ export function listingFields(listing, uploaded) {
       width: PHOTO_WIDTH,
       height: PHOTO_HEIGHT,
     })),
+    searchTokens: searchTokens(listing.title, listing.description),
     createdAt: new Date(createdAt),
     updatedAt: new Date(updatedAt),
   })

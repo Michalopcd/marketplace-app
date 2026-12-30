@@ -106,12 +106,23 @@ service cloud.firestore {
     }
 
     // No unknown fields: the 10 required ones (each is read by the rule) plus only
-    // those of subcategory and size that are present. Cheaper than hasOnly, which
+    // those of subcategory, size and searchTokens that are present. Cheaper than hasOnly, which
     // does not fit in the expression limit together with 10 photos.
     function hasOnlyListingFields(data) {
       return data.keys().size() == 10
           + ('subcategory' in data.keys() ? 1 : 0)
-          + ('size' in data.keys() ? 1 : 0);
+          + ('size' in data.keys() ? 1 : 0)
+          + ('searchTokens' in data.keys() ? 1 : 0);
+    }
+
+    // The words a listing is found by (Issue #84, src/utils/searchText.ts). The rules cannot
+    // compare them with the title; the app checks every result, so false ones only hide the
+    // owner's listing. The limits keep the document within Firestore's 40 000 index entries.
+    function validSearchTokens(tokens) {
+      return tokens is list
+          && tokens.size() >= 1
+          && tokens.size() <= 4000
+          && tokens.join('').size() <= 40000;
     }
 
     function validCategoryFields(data) {
@@ -190,7 +201,8 @@ service cloud.firestore {
       // Required (10): userId, title, description, price, category,
       // condition, images, isSold, createdAt, updatedAt.
       // Optional (fashion only): subcategory, size — guarded by
-      // validCategoryFields. Anything else: hasOnlyListingFields.
+      // validCategoryFields. searchTokens: required in a new listing; older ones
+      // get them on the next edit. Anything else: hasOnlyListingFields.
       allow create: if isSignedIn()
         && userProfileExists()
         && incoming().userId == request.auth.uid
@@ -205,6 +217,7 @@ service cloud.firestore {
         && validCategoryFields(incoming())
         && validCondition(incoming().condition)
         && validImages(incoming().images, incoming().userId, listingId)
+        && validSearchTokens(incoming().searchTokens)
         && incoming().isSold == false
         && isNow(incoming().createdAt)
         && isNow(incoming().updatedAt);
@@ -223,6 +236,7 @@ service cloud.firestore {
         && validCategoryFields(incoming())
         && validCondition(incoming().condition)
         && validImages(incoming().images, incoming().userId, listingId)
+        && (!('searchTokens' in incoming().keys()) || validSearchTokens(incoming().searchTokens))
         && incoming().isSold is bool
         && isNow(incoming().updatedAt);
 

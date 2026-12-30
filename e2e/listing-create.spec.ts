@@ -62,6 +62,7 @@ test.describe('Create listing', () => {
       condition: 'good',
       isSold: false,
     })
+    expect(listing?.searchTokens).toEqual(expect.arrayContaining(['fotel', 'drewn', '=drewn']))
     expect(listing).not.toHaveProperty('subcategory')
     expect(listing).not.toHaveProperty('size')
 

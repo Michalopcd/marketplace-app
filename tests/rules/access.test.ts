@@ -56,6 +56,7 @@ function listing(changes: Record<string, unknown> = {}): Record<string, unknown>
     category: 'home',
     condition: 'good',
     images: [image('img-1')],
+    searchTokens: ['la', 'lam', 'lampa', '=lamp'],
     isSold: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -161,6 +162,34 @@ describe('/listings/{listingId} data', () => {
     await assertFails(create(listing({ images: [...tenImages().slice(0, 9), bad] })))
     await assertSucceeds(create(listing()))
     await assertFails(update({ images: [bad] }))
+  })
+
+  // Issue #84: the words the listing is found by.
+  it('needs search tokens in a new listing', async () => {
+    const without = listing()
+    delete without.searchTokens
+    await assertFails(create(without))
+  })
+
+  it.each([
+    ['text', 'lampa'],
+    ['an empty list', []],
+    ['too many', Array.from({ length: 4001 }, (_, i) => String(i))],
+    ['too much text', ['x'.repeat(40_001)]],
+  ])('rejects search tokens that are %s', async (_, searchTokens) => {
+    await assertFails(create(listing({ searchTokens })))
+    await assertSucceeds(create(listing()))
+    await assertFails(update({ searchTokens }))
+  })
+
+  it('a listing saved before search tokens can still be marked as sold and gets them on edit', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const old = listing()
+      delete old.searchTokens
+      await context.firestore().collection('listings').doc(LISTING).set(old)
+    })
+    await assertSucceeds(update({ isSold: true }))
+    await assertSucceeds(update({ title: 'Lampa', searchTokens: ['lampa'] }))
   })
 
   it('rejects a listing id with pattern characters', async () => {
@@ -279,6 +308,8 @@ describe('/listings/{listingId} data', () => {
       title: 'x'.repeat(100),
       description: 'x'.repeat(5000),
     }
+    const searchTokens = Array.from({ length: 4000 }, (_, i) => String(i).padStart(5, 'x'))
+    Object.assign(largest, { searchTokens })
     await assertSucceeds(create(listing({ ...largest, images: tenImages() })))
     await assertSucceeds(update({ ...largest, images: tenImages(), isSold: true }))
   })

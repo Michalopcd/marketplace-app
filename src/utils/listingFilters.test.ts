@@ -159,9 +159,10 @@ describe('filterListings', () => {
       expect(ids(filterListings([bag], withFilters({ query: 'torba   skorzana' })))).toEqual(['e'])
     })
 
-    it('does not match across the title and the description', () => {
+    it('matches words split between the title and the description (Issue #84)', () => {
       const bag = listing({ id: 'e', title: 'Torba', description: 'Skórzana.' })
-      expect(filterListings([bag], withFilters({ query: 'torba skorzana' }))).toEqual([])
+      expect(ids(filterListings([bag], withFilters({ query: 'torba skorzana' })))).toEqual(['e'])
+      expect(filterListings([bag], withFilters({ query: 'torba welniana' }))).toEqual([])
     })
 
     it('returns an empty list when nothing matches', () => {

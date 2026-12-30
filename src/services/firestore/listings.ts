@@ -25,6 +25,7 @@ import {
   toListingError,
 } from '../../utils/listingErrors'
 import { requireId } from '../../utils/requireId'
+import { searchTokens } from '../../utils/searchText'
 import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../../utils/storageErrors'
 import { getFirebaseDb } from './db'
 import type { UploadProgress } from '../storageService'
@@ -45,7 +46,7 @@ async function loadStorage() {
   }
 }
 
-const LISTINGS_COLLECTION = 'listings'
+export const LISTINGS_COLLECTION = 'listings'
 const MAX_DELETE_RETRIES = 2
 const MAX_LISTING_IMAGES = 10
 
@@ -125,7 +126,7 @@ function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
 }
 
-function docToListing(
+export function docToListing(
   id: string,
   data: Record<string, unknown>,
 ): Listing | null {
@@ -827,6 +828,7 @@ export async function createListing(
     category: input.category,
     condition: input.condition,
     images: uploadedImages,
+    searchTokens: searchTokens(input.title, input.description),
     isSold: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -999,6 +1001,7 @@ export async function updateListing(
     category: input.category,
     condition: input.condition,
     images: allImages,
+    searchTokens: searchTokens(input.title, input.description),
     updatedAt: serverTimestamp(),
     subcategory:
       input.category === 'fashion'

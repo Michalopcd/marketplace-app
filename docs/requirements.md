@@ -153,6 +153,9 @@ Zasady:
 ### 4.5 Wyszukiwanie i filtrowanie
 
 - Wyszukiwanie po nazwie i opisie produktu – bez rozróżniania wielkości liter i polskich znaków (np. „zolw” znajduje „żółw”); Issue #55
+  - Każde słowo zapytania musi wystąpić w nazwie lub opisie, w dowolnej kolejności (Issue #84)
+  - Słowo pasuje jako fragment („urtka” → „kurtka”) albo jako odmiana z inną końcówką („kurtki”, „kurtek” → „kurtka”)
+  - Ograniczenia: odmiany ze zmianą wewnątrz słowa („ręka” – „ręce”) i literówki nie są rozpoznawane. Dla jednego ogłoszenia zapisujemy najwyżej 4000 fragmentów; naturalny opis o długości 5000 znaków się mieści, a w nienaturalnie zróżnicowanym tekście końcówka opisu może nie być wyszukiwana
 - Filtrowanie według kategorii
 - Filtrowanie według podkategorii Mody (Kobiety, Mężczyźni, Dzieci)
 - Filtrowanie według przedziału cenowego

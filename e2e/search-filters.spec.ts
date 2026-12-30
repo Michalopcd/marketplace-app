@@ -36,6 +36,18 @@ test.describe('Search and filters on Firestore listings (Issue #55)', () => {
     await expect(cards).toHaveCount(4)
     await expect(cards.filter({ hasText: `Plecak turystyczny ${token}` })).toHaveCount(1)
 
+    // Issue #84: another form of the words, in another order, finds the same listings.
+    await loc.searchBox(page).fill(`kurtki ${token} żółtej`)
+    await loc.searchBox(page).press('Enter')
+    await expect(page).toHaveURL(/query=kurtki/)
+    await expect(cards).toHaveCount(4)
+    await loc.searchBox(page).fill(`kurtki ${token} czerwone`)
+    await loc.searchBox(page).press('Enter')
+    await expect(cards).toHaveCount(0)
+    await loc.searchBox(page).fill(`zolta kurtka ${token}`)
+    await loc.searchBox(page).press('Enter')
+    await expect(cards).toHaveCount(4)
+
     const sidebar = loc.filtersSidebar(page)
     await sidebar.getByRole('radio', { name: 'Moda' }).click()
     await sidebar.getByRole('radio', { name: 'Kobiety' }).click()

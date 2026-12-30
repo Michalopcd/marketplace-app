@@ -1,0 +1,178 @@
+/**
+ * Issue #84 – pages of listings queried by Firestore (`getListingsPage`) on the local emulator.
+ * Every result is compared with the app's own filters on the same listings. The listings live in
+ * a separate demo project, so nothing else in the emulator changes the pages or is cleared.
+ */
+import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
+import { connectFirestoreEmulator, doc, getFirestore, Timestamp, writeBatch } from 'firebase/firestore'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const reads = vi.hoisted(() => ({ documents: 0 }))
+vi.mock('../../src/services/firebase', () => ({ isFirestoreAvailable: () => true, currentUserId: () => null }))
+vi.mock('../../src/services/firestore/db', () => ({ getFirebaseDb: vi.fn() }))
+vi.mock('firebase/firestore', async (original) => {
+  const real = await original<typeof import('firebase/firestore')>()
+  return {
+    ...real,
+    getDocsFromServer: async (...args: Parameters<typeof real.getDocsFromServer>) => {
+      const snapshot = await real.getDocsFromServer(...args)
+      // Firestore bills at least one read, also for an empty result.
+      reads.documents += Math.max(1, snapshot.size)
+      return snapshot
+    },
+  }
+})
+
+import { mockListings } from '../../src/data/mockListings'
+import { getFirebaseDb } from '../../src/services/firestore/db'
+import { getListingsPage, type ListingsCursor } from '../../src/services/listingsService'
+import type { Listing, ListingFilters } from '../../src/types/listing'
+import { CATEGORIES, CONDITIONS, SORT_OPTIONS } from '../../src/utils/constants'
+import { applyListingFilters, DEFAULT_LISTING_FILTERS } from '../../src/utils/listingFilters'
+import { searchTokens } from '../../src/utils/searchText'
+
+const PAGES_PROJECT = 'demo-listing-pages'
+let apps: FirebaseApp[] = []
+
+/** `owner` skips the Security Rules of the emulator (test data only); a visitor does not. */
+function connect(as: 'owner' | 'visitor') {
+  const app = initializeApp({ apiKey: 'demo-api-key', projectId: PAGES_PROJECT }, `${as}-${crypto.randomUUID()}`)
+  apps.push(app)
+  const db = getFirestore(app)
+  connectFirestoreEmulator(db, '127.0.0.1', 8080, as === 'owner' ? { mockUserToken: 'owner' } : {})
+  return db
+}
+
+/** Clears only this file's own demo project, never the shared one. */
+async function clearPagesProject() {
+  const url = `http://127.0.0.1:8080/emulator/v1/projects/${PAGES_PROJECT}/databases/(default)/documents`
+  const response = await fetch(url, { method: 'DELETE' })
+  if (!response.ok) throw new Error(`Clearing ${PAGES_PROJECT} failed: ${response.status}`)
+}
+
+/** The sample catalogue four times, each with its own time and price. */
+const samples: Listing[] = Array.from({ length: 4 }, (_, round) => round).flatMap((round) =>
+  mockListings.map((listing, i) => ({
+    ...listing,
+    id: `page-${round}-${listing.id}`,
+    price: Math.round((listing.price + (round % 2) * 10) * 100) / 100,
+    images: [],
+    createdAt: new Date(Date.UTC(2026, 10, 1, 0, round * 30 + ((i * 7) % mockListings.length))).toISOString(),
+    updatedAt: listing.updatedAt,
+  })),
+)
+
+/** An emoji next to letters: cut in half in a token, it would make the save hang. */
+const withEmoji: Listing = {
+  ...samples[0],
+  id: 'page-emoji',
+  title: 'Super😀 kurtka 😀😀!',
+  isSold: false,
+  // A time of its own: Firestore orders equal times by descending id, the app by ascending id.
+  createdAt: new Date(Date.UTC(2026, 10, 2)).toISOString(),
+}
+const listings = [...samples, withEmoji]
+
+const ids = (items: readonly Listing[]) => items.map(({ id }) => id)
+const filtersWith = (patch: Partial<ListingFilters>): ListingFilters => ({ ...DEFAULT_LISTING_FILTERS, ...patch })
+const expected = (filters: ListingFilters) => ids(applyListingFilters(listings.filter(({ isSold }) => !isSold), filters))
+
+async function allPages(filters: ListingFilters, pageSize = 20) {
+  const pages: string[][] = []
+  let cursor: ListingsCursor | null = null
+  do {
+    const page = await getListingsPage(filters, { pageSize, cursor })
+    pages.push(ids(page.listings))
+    cursor = page.nextCursor
+  } while (cursor !== null && pages.length < 50)
+  return pages
+}
+
+beforeAll(async () => {
+  await clearPagesProject()
+  const db = connect('owner')
+  const batch = writeBatch(db)
+  for (const { id, createdAt, updatedAt, ...fields } of listings) {
+    batch.set(doc(db, 'listings', id), {
+      ...fields,
+      searchTokens: searchTokens(fields.title, fields.description),
+      createdAt: Timestamp.fromDate(new Date(createdAt)),
+      updatedAt: Timestamp.fromDate(new Date(updatedAt)),
+    })
+  }
+  await batch.commit()
+  vi.mocked(getFirebaseDb).mockReturnValue(connect('visitor'))
+})
+afterAll(async () => {
+  await clearPagesProject()
+  await Promise.all(apps.map((app) => deleteApp(app)))
+  apps = []
+})
+beforeEach(() => {
+  reads.documents = 0
+})
+
+describe('getListingsPage', () => {
+  it('returns 20 listings a page, without gaps or repeats, up to the last one', async () => {
+    const pages = await allPages(DEFAULT_LISTING_FILTERS)
+    expect(pages.flat()).toEqual(expected(DEFAULT_LISTING_FILTERS))
+    expect(pages.slice(0, -1).every((page) => page.length === 20)).toBe(true)
+  })
+
+  it('has no next page when the results end exactly with a page', async () => {
+    const total = expected(DEFAULT_LISTING_FILTERS).length
+    const page = await getListingsPage(DEFAULT_LISTING_FILTERS, { pageSize: total })
+    expect(page.listings).toHaveLength(total)
+    expect(page.nextCursor).toBeNull()
+  })
+
+  it('reads one page, not the collection: 21 documents for 20 listings', async () => {
+    await getListingsPage(DEFAULT_LISTING_FILTERS, { pageSize: 20 })
+    expect(reads.documents).toBe(21)
+    reads.documents = 0
+    await getListingsPage(DEFAULT_LISTING_FILTERS, { pageSize: 4 })
+    expect(reads.documents).toBe(5)
+  })
+
+  it.each(SORT_OPTIONS)('gives the same results as the app\'s filters, sorted by %s', async (sortBy) => {
+    const combinations = [null, ...CATEGORIES].flatMap((category) =>
+      [null, ...CONDITIONS].flatMap((condition) =>
+        [{}, { minPrice: 50 }, { minPrice: 40, maxPrice: 200 }].map((range) => filtersWith({ category, condition, sortBy, ...range })),
+      ),
+    )
+    combinations.push(filtersWith({ category: 'fashion', subcategory: 'women', sortBy }))
+    await Promise.all(combinations.map(async (filters) => {
+      expect((await allPages(filters)).flat(), JSON.stringify(filters)).toEqual(expected(filters))
+    }))
+  })
+
+  it.each(['kurtka', 'kurtki', 'KURTEK', 'urtk', 'skórzana torba', 'torba skorzana', 'stan', 'do', 'a', 'nie-ma-takiego', 'super😀', '😀'])(
+    'searches "%s" like the app\'s filters, with every sorting and a filter',
+    async (query) => {
+      for (const sortBy of SORT_OPTIONS) {
+        const filters = filtersWith({ query, sortBy })
+        expect((await allPages(filters)).flat()).toEqual(expected(filters))
+      }
+      const narrowed = filtersWith({ query, category: 'fashion', maxPrice: 300 })
+      expect((await allPages(narrowed)).flat()).toEqual(expected(narrowed))
+    },
+  )
+
+  it('reads at most 100 documents when nothing matches', async () => {
+    const filters = filtersWith({ query: '~' })
+    const page = await getListingsPage(filters, { pageSize: 20 })
+    expect(page.listings).toEqual([])
+    expect(reads.documents).toBeLessThanOrEqual(100)
+  })
+
+  it('reports how many documents typical searches read', async () => {
+    const report: string[] = []
+    for (const query of ['kurtka', 'kurtki', 'torba skórzana', 'rower', 'stan']) {
+      reads.documents = 0
+      const { listings: found } = await getListingsPage(filtersWith({ query }), { pageSize: 20 })
+      report.push(`READS|${query}: ${found.length} found, ${reads.documents} read`)
+      expect(reads.documents).toBeLessThanOrEqual(100)
+    }
+    console.log(report.join('\n'))
+  })
+})

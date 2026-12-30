@@ -1,5 +1,7 @@
 import type { Listing, ListingFilters, SortOption } from '../types/listing'
-import { LOCALE } from './constants'
+import { matchesSearch } from './searchText'
+
+export { normalizeSearchText } from './searchText'
 
 /**
  * Pure search, filter and sort logic for the product list (client-side, Sprint 2).
@@ -15,33 +17,10 @@ export const DEFAULT_LISTING_FILTERS: Readonly<ListingFilters> = Object.freeze({
   sortBy: 'newest',
 })
 
-/** Ł and ł have no Unicode decomposition, so NFD alone keeps them. */
-const STROKED_L = /ł/g
-
-/**
- * Search form of a text (Issue #55): trimmed, single-spaced, lower case and without diacritics,
- * so "zolw" finds "Żółw" and "skorzana" finds "skórzana".
- */
-export function normalizeSearchText(text: string): string {
-  return text
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLocaleLowerCase(LOCALE)
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .replace(STROKED_L, 'l')
-}
-
-const matchesQuery = (listing: Listing, query: string) =>
-  normalizeSearchText(listing.title).includes(query) ||
-  normalizeSearchText(listing.description).includes(query)
-
 function matchesFilters(
   listing: Listing,
-  { category, subcategory, condition, minPrice, maxPrice }: ListingFilters,
-  query: string,
+  { query, category, subcategory, condition, minPrice, maxPrice }: ListingFilters,
 ): boolean {
-  if (query && !matchesQuery(listing, query)) return false
   if (category && listing.category !== category) return false
   // Subcategories exist only in fashion (CLAUDE.md → Model danych); "fashion" alone means all of it.
   if (category === 'fashion' && subcategory && listing.subcategory !== subcategory) {
@@ -50,7 +29,7 @@ function matchesFilters(
   if (condition && listing.condition !== condition) return false
   if (minPrice !== null && listing.price < minPrice) return false
   if (maxPrice !== null && listing.price > maxPrice) return false
-  return true
+  return matchesSearch(listing, query)
 }
 
 /** Listings matching every constraint (AND). Search looks at the title and the description. */
@@ -58,8 +37,7 @@ export function filterListings(
   listings: readonly Listing[],
   filters: ListingFilters,
 ): Listing[] {
-  const query = normalizeSearchText(filters.query)
-  return listings.filter((listing) => matchesFilters(listing, filters, query))
+  return listings.filter((listing) => matchesFilters(listing, filters))
 }
 
 /** Newest first; ties broken by id so the order is deterministic. ISO dates sort lexicographically. */

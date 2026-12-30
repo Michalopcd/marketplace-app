@@ -1,4 +1,4 @@
-import type { Listing } from '../types/listing'
+import type { Listing, ListingFilters } from '../types/listing'
 import { ListingCreationCancelledError } from '../utils/listingErrors'
 import { requireId } from '../utils/requireId'
 import type {
@@ -9,12 +9,14 @@ import type {
   ListingsErrorHandler,
   ListingsSnapshotHandler,
 } from './firestore/listings'
+import type { ListingsPage, ListingsPageOptions } from './firestore/listingPages'
 import { loadFirestore, loadFirestoreForWrite, subscribeWhenLoaded } from './firestoreLoader'
 
 /**
  * Listings for the rest of the app. The Firestore code itself is in `firestore/listings.ts`
  * and is downloaded on first use (Issue #84); see there for what each function does.
  */
+export type { ListingsCursor, ListingsPage, ListingsPageOptions } from './firestore/listingPages'
 export type {
   CreateListingInput,
   CreateListingOptions,
@@ -37,6 +39,14 @@ export async function getListing(id: string): Promise<Listing | null> {
 
 export async function getUserListings(userId: string): Promise<Listing[]> {
   return (await loadFirestore()).listings.getUserListings(userId)
+}
+
+/** One page of available listings, filtered and sorted by Firestore (Issue #84). */
+export async function getListingsPage(
+  filters: ListingFilters,
+  options: ListingsPageOptions,
+): Promise<ListingsPage> {
+  return (await loadFirestore()).listingPages.getListingsPage(filters, options)
 }
 
 /** Listens to all listings; the returned function stops it, also while the code downloads. */

@@ -205,7 +205,8 @@ describe('Firebase configuration files', () => {
 
   it('has a valid index file', () => {
     expect(production.firestore.indexes).toBe('firestore.indexes.json')
-    expect(readJson('firestore.indexes.json')).toEqual({ indexes: [], fieldOverrides: [] })
+    // Which indexes the queries need: src/services/firestore/listingsQuery.test.ts.
+    expect(readJson('firestore.indexes.json').indexes.length).toBeGreaterThan(0)
   })
 
   it('starts no emulator of Auth, Firestore or Storage from the production file', () => {
