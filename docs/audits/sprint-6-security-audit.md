@@ -47,7 +47,7 @@ Profilu nie można usunąć, a plików w Storage nie można nadpisać. Operacje 
 ## 4. Pozostałe ryzyka (bez zmian w #80)
 
 - **Zależności:** 30 zgłoszeń `npm audit`, opis w sekcji 5. Zaktualizowane w #84, zostało 15.
-- **Produkcja (#84):** reguły dopuszczają adresy zdjęć i awatarów tylko z emulatorów. Przed wdrożeniem trzeba dopisać produkcyjny host i bucket w `imagePattern` i `validAvatarUrl`.
+- **Produkcja (#84):** reguły dopuszczają adresy zdjęć i awatarów tylko z emulatorów. Przed wdrożeniem trzeba dopisać produkcyjny host i bucket w `imagePattern` i `validAvatarUrl`. **Zrobione w #84:** `npm run build:production` tworzy reguły dla jednego produkcyjnego bucketa; na prawdziwym projekcie jeszcze ich nie sprawdzono.
 - Reguły sprawdzają typ i rozszerzenie pliku podane przez klienta, nie jego treść.
 - Nie ma limitu liczby ogłoszeń i plików na użytkownika ani wymogu potwierdzenia e-maila. Reguły tego nie zliczą; możliwe środki to App Check i Cloud Functions.
 - Usunięte zdjęcie może chwilowo zostać w pamięci podręcznej przeglądarek.

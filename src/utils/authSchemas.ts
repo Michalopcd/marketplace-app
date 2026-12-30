@@ -7,12 +7,16 @@ import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from './profileLimits'
  * called. The REGISTER password rules are stricter than Firebase's own 6 characters.
  */
 export { NAME_MAX_LENGTH, NAME_MIN_LENGTH }
-/** NÓW password policy for new accounts (Firebase alone would accept 6 characters). */
+/** NÓW password policy for new accounts (without its own policy Firebase accepts 6 characters). */
 export const PASSWORD_MIN_LENGTH = 8
 /** At least one uppercase letter A–Z (ASCII only, as the policy says). */
 export const PASSWORD_UPPERCASE_PATTERN = /[A-Z]/
-/** At least one character that is not a letter, a digit or whitespace, e.g. ! @ # € _. */
-export const PASSWORD_SPECIAL_PATTERN = /[^\p{L}\p{N}\s]/u
+/**
+ * At least one of the characters Firebase's password policy counts as special (Issue #84):
+ * https://firebase.google.com/docs/auth/web/password-auth. The policy is set in Firebase Console
+ * and must say the same. Any other character, also + = €, is allowed but does not count.
+ */
+export const PASSWORD_SPECIAL_PATTERN = /[$^*.[\]{}()?"!@#%&/\\,><':;|_~`-]/
 
 export const AUTH_VALIDATION_MESSAGES = {
   nameRequired: 'Podaj imię.',
@@ -22,7 +26,7 @@ export const AUTH_VALIDATION_MESSAGES = {
   passwordRequired: 'Podaj hasło.',
   passwordTooShort: `Hasło musi mieć co najmniej ${PASSWORD_MIN_LENGTH} znaków.`,
   passwordUppercase: 'Hasło musi zawierać co najmniej jedną wielką literę (A–Z).',
-  passwordSpecial: 'Hasło musi zawierać co najmniej jeden znak specjalny, np. ! @ # lub ?.',
+  passwordSpecial: 'Hasło musi zawierać co najmniej jeden znak specjalny, np. ! @ # lub ?. Znaki + = € nie wystarczą.',
   confirmRequired: 'Powtórz hasło.',
   passwordsDiffer: 'Hasła nie są takie same.',
 } as const

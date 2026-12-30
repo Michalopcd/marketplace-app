@@ -1,4 +1,5 @@
 import type { ConsoleMessage, Page } from '@playwright/test'
+import { FIRESTORE_CODE_CUT } from '../appCode'
 
 /**
  * What a page writes to the console (Issues #26 and #83).
@@ -17,7 +18,7 @@ const CUT_BY_LEAVING = [
   /\/databases\/\(default\)\/documents:batchGet\?.* due to access control checks/,
   /@firebase\/firestore: .*(Could not reach Cloud Firestore backend|WebChannelConnection RPC|RestConnection RPC)/,
   /downloadable font: download failed/,
-  /^\[JavaScript Warning: "Loading failed for the module with source .*\{file: "[^"]*\/src\/services\/(firestore\/|firestoreLoader)/,
+  FIRESTORE_CODE_CUT,
 ]
 
 type Level = 'error' | 'warning'

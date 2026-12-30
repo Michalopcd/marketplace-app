@@ -108,6 +108,23 @@ describe('registerSchema', () => {
     ).toBe(true)
   })
 
+  // The list of Firebase's password policy (firebase.google.com/docs/auth/web/password-auth).
+  it.each([...'^$*.[]{}()?"!@#%&/\\,><\':;|_~`-'])('accepts "%s" as the special character, like Firebase', (character) => {
+    const password = `Secret123${character}`
+    expect(registerSchema.safeParse({ ...validRegistration, password, confirmPassword: password }).success).toBe(true)
+  })
+
+  it.each(['+', '=', '€', '§', '–'])('does not count "%s" as the special character, because Firebase does not', (character) => {
+    const password = `Secret123${character}`
+    expect(fieldErrors(registerSchema.safeParse({ ...validRegistration, password, confirmPassword: password }))).toEqual(
+      { password: M.passwordSpecial },
+    )
+  })
+
+  it.each(['Secret1+=€!', 'Zażółć gęślą #1'])('allows any other character next to a special one ("%s")', (password) => {
+    expect(registerSchema.parse({ ...validRegistration, password, confirmPassword: password }).password).toBe(password)
+  })
+
   it('does not trim the password (spaces count as characters)', () => {
     const result = registerSchema.parse({ ...validRegistration, password: '  Abcde!', confirmPassword: '  Abcde!' })
 
@@ -132,14 +149,6 @@ describe('registerSchema', () => {
       { password: M.passwordSpecial },
     )
   })
-
-  it.each(['!', '@', '#', '$', '%', '&', '*', '?', '-', '_', '.', ',', '+', '=', '/', '€', '"'])(
-    'accepts "%s" as a special character',
-    (special) => {
-      const password = `Secret12${special}`
-      expect(registerSchema.safeParse({ ...validRegistration, password, confirmPassword: password }).success).toBe(true)
-    },
-  )
 
   it('reports the first unmet rule only, starting with the length', () => {
     expect(fieldErrors(registerSchema.safeParse({ ...validRegistration, password: 'abc', confirmPassword: 'abc' }))).toEqual({

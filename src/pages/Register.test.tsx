@@ -107,6 +107,7 @@ describe('Register - validation', () => {
   it.each([
     ['no uppercase letter', 'secret123!', M.passwordUppercase],
     ['no special character', 'Secret1234', M.passwordSpecial],
+    ['only a character Firebase does not count as special', 'Secret123+', M.passwordSpecial],
   ])('rejects a password with %s and does not create the account', async (_case, password, message) => {
     renderRegister()
     fillIn({ password })

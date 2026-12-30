@@ -2,7 +2,7 @@
 
 Aplikacja internetowa do wystawiania i przeglądania ogłoszeń z używanymi i nowymi przedmiotami. Inspirowana Vinted, z własną identyfikacją wizualną. Zbudowana w React i TypeScript, z Firebase jako backendem.
 
-> **Stan projektu:** MVP w Sprincie 6. Aplikacja działa lokalnie na **emulatorach Firebase**. Nie jest jeszcze wdrożona: połączenie z prawdziwym Firebase i publikację na Firebase Hosting obejmuje [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84).
+> **Stan projektu:** MVP w Sprincie 6. Aplikacja działa lokalnie na **emulatorach Firebase**. Nie jest jeszcze wdrożona: połączenie z prawdziwym Firebase i publikację na Firebase Hosting obejmuje [instrukcja wdrożenia](docs/DEPLOYMENT.md) i [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84).
 
 ## Funkcje
 
@@ -72,14 +72,28 @@ Aby zakończyć, naciśnij **Ctrl+C raz** i poczekaj na komunikat `Stopped. It i
 | `npm run check:start-js` | Po buildzie: JavaScript ładowany na starcie i limit 200 KB |
 | `npm run test:rules` | Testy reguł bezpieczeństwa i integracyjne (wymagają `npm run emulators`) |
 | `npm run test:e2e` | Testy E2E w Chromium, Firefoksie i WebKit; same uruchamiają emulatory i aplikację |
+| `npm run test:e2e:build` | Te same testy na zbudowanej aplikacji za lokalnym Hostingiem |
 
 Testy nie łączą się z prawdziwym projektem Firebase. Pull requesty do `main` uruchamiają w GitHub Actions build z kontrolą rozmiaru JavaScriptu oraz testy reguł, integracyjne i E2E. Przygotowanie środowiska testowego: [docs/SETUP.md](docs/SETUP.md#testy).
+
+## Wdrożenie i aktualizacja
+
+Aplikacja nie została jeszcze wdrożona. Przygotowanie Firebase Console, pierwsze wdrożenie, cofanie zmian i lista ręcznych testów: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). W skrócie, po skonfigurowaniu projektu i `.env.production`:
+
+```powershell
+npm run build:production
+npx firebase deploy --only "firestore,storage" --project PROJECT_ID --config firebase.production.json
+npx firebase deploy --only hosting --project PROJECT_ID --config firebase.production.json
+```
+
+Aktualizacja używa tych samych poleceń. Przed wdrożeniem uruchom testy, a po nim smoke test z instrukcji.
 
 ## Dokumentacja
 
 | Dokument | Zawartość |
 |---|---|
 | [SETUP](docs/SETUP.md) | Instalacja, zmienne środowiskowe, emulatory, testy, typowe problemy |
+| [DEPLOYMENT](docs/DEPLOYMENT.md) | Firebase Console, wdrożenie, aktualizacja, cofanie, smoke test |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Struktura kodu, stan, integracja z Firebase, model danych, routing |
 | [SECURITY](docs/SECURITY.md) | Uprawnienia, reguły, walidacja, sekrety, wyniki audytu |
 | [Wymagania](docs/requirements.md) | Zakres MVP i zasady biznesowe |

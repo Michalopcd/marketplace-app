@@ -17,7 +17,7 @@ flowchart LR
   S --> C[Storage]
 ```
 
-Obecnie wszystkie trzy usługi działają na lokalnych emulatorach. Kod i konfiguracja obsługują już build produkcyjny. Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Wdrożenie to przyszły etap ([Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84)).
+Obecnie wszystkie trzy usługi działają na lokalnych emulatorach. Kod i konfiguracja obsługują już build produkcyjny. Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Wdrożenie to przyszły etap ([Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84), [instrukcja](DEPLOYMENT.md)).
 
 ## Struktura katalogów
 
@@ -36,10 +36,10 @@ src/
 ├── data/               przykładowe dane dla seeda i testów
 ├── styles/, assets/    style globalne i fonty
 └── test/               narzędzia testowe
-e2e/                    testy Playwright
+e2e/                    testy Playwright: na serwerze deweloperskim i na gotowym buildzie
 tests/rules/            testy reguł Firestore i Storage
 tests/integration/      testy serwisów na emulatorach
-scripts/                dev:local i seed:local
+scripts/                dev:local, seed:local, build produkcyjny i build dla E2E
 public/                 pliki statyczne, w tym zdjęcia
 docs/                   dokumentacja i audyty
 ```

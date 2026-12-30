@@ -14,6 +14,8 @@ describe('getAuthErrorMessage - registration', () => {
     ['auth/email-already-in-use', AUTH_ERROR_MESSAGES.emailInUse],
     ['auth/invalid-email', AUTH_ERROR_MESSAGES.invalidEmail],
     ['auth/weak-password', AUTH_ERROR_MESSAGES.weakPassword],
+    // The password policy set in Firebase Console (Issue #84); the emulator never sends it.
+    ['auth/password-does-not-meet-requirements', AUTH_ERROR_MESSAGES.weakPassword],
     ['auth/too-many-requests', AUTH_ERROR_MESSAGES.tooManyRequests],
     ['auth/network-request-failed', AUTH_ERROR_MESSAGES.network],
   ])('maps %s to its Polish message', (code, message) => {

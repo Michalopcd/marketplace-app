@@ -22,6 +22,8 @@ coverage
 !.env.emulators
 # Generated production rules (npm run build:production, Issue #84)
 /.firebase-production/
+# The app built for the E2E tests (npm run test:e2e:build, Issue #84)
+/.e2e-build/
 # Firebase CLI cache
 /.firebase/
 # Private keys and Google service account keys

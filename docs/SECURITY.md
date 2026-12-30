@@ -19,7 +19,8 @@ Kod w przeglądarce można zmienić lub ominąć. Dlatego ukryty przycisk, chron
 - Logowanie odbywa się przez Firebase Authentication, wyłącznie e-mailem i hasłem.
 - Hasło trafia tylko do Firebase; aplikacja nie zapisuje go w Firestore ani Redux.
 - Sesją i tokenami zarządza SDK Firebase, które przechowuje je w przeglądarce (IndexedDB, a w razie braku `localStorage` lub `sessionStorage`).
-- Formularz rejestracji wymaga hasła z co najmniej 8 znakami, wielką literą A–Z i znakiem specjalnym. To zasada **formularza**: osoba omijająca aplikację podlega tylko polityce hasła ustawionej w Firebase.
+- Formularz rejestracji wymaga hasła z co najmniej 8 znakami, wielką literą A–Z i znakiem specjalnym z [listy Firebase](https://firebase.google.com/docs/auth/web/password-auth). Inne znaki, np. `+`, `=` i `€`, są dozwolone, ale nie spełniają tego wymogu, bo Firebase ich nie uznaje.
+- To zasada **formularza**: osoba omijająca aplikację podlega tylko polityce haseł ustawionej w Firebase. Polityka ma być taka sama ([ustawienia](DEPLOYMENT.md#a-konfiguracja-firebase-console)), ale nie jest jeszcze włączona. Gdy Firebase odrzuci hasło, użytkownik zobaczy te zasady, a nie ogólny błąd.
 - Błąd logowania nie zdradza, czy konto istnieje. Rejestracja informuje natomiast, że adres jest już zajęty.
 - Adres powrotu po logowaniu jest sprawdzany, aby nie prowadził poza aplikację.
 
@@ -149,16 +150,18 @@ Audyt nie był testem penetracyjnym i nie obejmował działającego środowiska 
 
 ## Przed wdrożeniem produkcyjnym (#84)
 
-Zaznaczone punkty są gotowe w kodzie, ale nie zostały jeszcze sprawdzone na prawdziwym projekcie:
+Zaznaczone punkty są gotowe w kodzie, ale nie zostały jeszcze sprawdzone na prawdziwym projekcie. Kolejne kroki opisuje [DEPLOYMENT](DEPLOYMENT.md):
 
 - [x] Reguły dla produkcyjnego adresu i bucketa Storage ([opis](#adresy-zdjęć)).
 - [x] Rozdzielenie konfiguracji produkcyjnej i testowej.
+- [x] Zasady hasła i komunikaty zgodne z polityką haseł Firebase.
+- [x] Zależności aplikacji bez znanych podatności (0 zgłoszeń, 29.12.2026). Zostało 15 zgłoszeń w narzędziu `firebase-tools`, opis wyżej.
 - [ ] Wdrożyć reguły i sprawdzić je w docelowym projekcie.
 - [ ] Sprawdzić na wdrożonej stronie nagłówki i to, czy odpowiedź 404 dla `/assets/` nie jest przechowywana przez rok. Emulator Hostingu dodaje do niej ten sam nagłówek cache co do istniejących plików.
 - [ ] Ustawić autoryzowane domeny i politykę haseł w Firebase Authentication.
 - [ ] Rozważyć ograniczenie klucza API do domeny aplikacji i App Check.
-- [ ] Zaktualizować podatne zależności.
-- [ ] Zaktualizować ten dokument i [SETUP](SETUP.md).
+- [ ] Powtórzyć `npm audit` tuż przed wdrożeniem.
+- [ ] Po wdrożeniu zaktualizować ten dokument, [SETUP](SETUP.md) i [DEPLOYMENT](DEPLOYMENT.md).
 
 ## Zgłaszanie problemów
 

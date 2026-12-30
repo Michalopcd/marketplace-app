@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:build": "playwright test --config playwright.build.config.ts",
     "test:rules": "vitest run --config vitest.rules.config.ts",
     "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-now-marketplace",
     "dev:local": "node scripts/dev-local.mjs",

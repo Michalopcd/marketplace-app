@@ -8,7 +8,7 @@ export const AUTH_ERROR_MESSAGES = {
   invalidCredentials: 'Nieprawidłowy e-mail lub hasło. Sprawdź dane i spróbuj ponownie.',
   emailInUse: 'Konto z tym adresem e-mail już istnieje. Zaloguj się albo użyj innego adresu.',
   invalidEmail: 'Podaj poprawny adres e-mail, np. imie@domena.pl.',
-  weakPassword: 'Hasło jest za słabe. Użyj co najmniej 8 znaków, wielkiej litery i znaku specjalnego.',
+  weakPassword: 'Hasło nie spełnia zasad. Użyj co najmniej 8 znaków, wielkiej litery A–Z i znaku specjalnego, np. ! @ # lub ?.',
   tooManyRequests: 'Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.',
   network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
   unknown: 'Coś poszło nie tak. Spróbuj ponownie za chwilę.',
@@ -27,6 +27,8 @@ const REGISTER_MESSAGES: Readonly<Record<string, string>> = {
   'auth/email-already-in-use': AUTH_ERROR_MESSAGES.emailInUse,
   'auth/invalid-email': AUTH_ERROR_MESSAGES.invalidEmail,
   'auth/weak-password': AUTH_ERROR_MESSAGES.weakPassword,
+  // The password policy set in Firebase Console (Issue #84).
+  'auth/password-does-not-meet-requirements': AUTH_ERROR_MESSAGES.weakPassword,
 }
 
 export class AuthError extends Error {

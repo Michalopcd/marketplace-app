@@ -166,8 +166,8 @@ Przestoje nie zależą od kodu projektu. Ich przyczyny w systemie Windows nie us
 
 ## 8. Pozostałe ograniczenia MVP
 
-- Dwa niespełnione kryteria wydajności (sekcja 2).
-- Firestore i Storage działają tylko na emulatorach. Reguły przyjmują wyłącznie adresy zdjęć z emulatora.
+- Dwa niespełnione kryteria wydajności (sekcja 2). **Po #84** zostało jedno: Lighthouse na telefonie.
+- Firestore i Storage działają tylko na emulatorach. Reguły przyjmują wyłącznie adresy zdjęć z emulatora. **Zmienione w #84:** kod i osobne reguły obsługują produkcyjny bucket, ale projekt nie jest jeszcze wdrożony.
 - Aplikacja pobiera wszystkie ogłoszenia naraz, co przy dużej bazie będzie wolne i kosztowne.
 - Zdjęcie na górze strony głównej pochodzi z serwera Unsplash. **Naprawione w #84.**
 - Otwarte pozycje bezpieczeństwa, w tym `npm audit`: lista w [SECURITY](../SECURITY.md).
@@ -186,8 +186,25 @@ Czego nie sprawdzono:
 
 **MVP nie jest jeszcze gotowe do publikacji.** W #84 trzeba:
 
-1. Dodać produkcyjny adres i bucket Storage do `firestore.rules`; bez tego ogłoszenia ze zdjęciami zostaną odrzucone.
-2. Wykonać listę kontrolną wdrożenia z [SECURITY](../SECURITY.md), w tym aktualizację podatnych zależności.
-3. Zmniejszyć JavaScript na starcie i podnieść Performance na telefonie, albo świadomie zmienić te kryteria.
+1. Dodać produkcyjny adres i bucket Storage do `firestore.rules`; bez tego ogłoszenia ze zdjęciami zostaną odrzucone. **Gotowe w kodzie**, niesprawdzone na prawdziwym projekcie.
+2. Wykonać listę kontrolną wdrożenia z [SECURITY](../SECURITY.md), w tym aktualizację podatnych zależności. **Częściowo:** zależności aplikacji są zaktualizowane; kroki w chmurze opisuje [DEPLOYMENT](../DEPLOYMENT.md).
+3. Zmniejszyć JavaScript na starcie i podnieść Performance na telefonie, albo świadomie zmienić te kryteria. **JavaScript spełniony** (ok. 172 kB); Performance czeka na pomiar po wdrożeniu.
 4. Powtórzyć Lighthouse na wdrożonej stronie.
 5. Sprawdzić główne przepływy w prawdziwym Safari.
+
+## 10. Aktualizacja z #84: weryfikacja przed konfiguracją Firebase (29.12.2026)
+
+Wyniki lokalne, na emulatorach; prawdziwego Firebase nie dotykano. E2E wykonano w WSL.
+
+| Kontrola | Wynik |
+|---|---|
+| TypeScript, ESLint, build | ✅ |
+| Vitest z pokryciem | ✅ 1866/1866, progi spełnione |
+| Testy reguł i integracyjne | ✅ 353/353 |
+| JavaScript na starcie | ✅ 171,8 kB gzip (limit 200 kB) |
+| E2E na serwerze deweloperskim | ✅ Chromium, Firefox i WebKit po 120/120 |
+| E2E na zbudowanej aplikacji (`test:e2e:build`) | ✅ Chromium, Firefox i WebKit po 120/120 |
+
+Poprawiono zasadę hasła: formularz uznawał za specjalne znaki, których nie uznaje polityka haseł Firebase (np. `+`, `=`, `€`), a jej odmowa dawała ogólny błąd.
+
+Do sprawdzenia dopiero na wdrożonej stronie: lista w [DEPLOYMENT](../DEPLOYMENT.md).

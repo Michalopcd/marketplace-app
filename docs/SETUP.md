@@ -144,7 +144,7 @@ Gdy `.env.production` istnieje, `npm run preview` otwiera **prawdziwą bazę**. 
 
 ### Build produkcyjny
 
-> Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Konfiguracja jest gotowa, a wdrożenie to dalszy etap [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84).
+> Projekt produkcyjny nie został jeszcze wybrany ani wdrożony. Konfiguracja jest gotowa, a wdrożenie to dalszy etap [Issue #84](https://github.com/Michalopcd/marketplace-app/issues/84). Pełna instrukcja, od Firebase Console po smoke test: [DEPLOYMENT](DEPLOYMENT.md).
 
 1. Utwórz plik i wpisz dane z Firebase Console:
 
@@ -187,7 +187,8 @@ Adresy aplikacji prowadzą do `index.html`, a brakujące pliki w `/assets/` i `/
 | `npm test` | logika, hooki i komponenty (`src/`, `scripts/`) | nic |
 | `npm run test:coverage` | jak wyżej, z progami pokrycia z `vite.config.ts`; raport w `coverage/` | nic |
 | `npm run test:rules` | reguły (`tests/rules/`) i serwisy na emulatorach (`tests/integration/`) | `npm run emulators` |
-| `npm run test:e2e` | scenariusze w przeglądarce (`e2e/`) | Chromium dla Playwright i JDK |
+| `npm run test:e2e` | scenariusze w przeglądarce (`e2e/`) | przeglądarki Playwright i JDK |
+| `npm run test:e2e:build` | te same scenariusze na gotowym buildzie | jak wyżej |
 
 ### Testy reguł i integracyjne
 
@@ -247,6 +248,21 @@ npx playwright test e2e/auth-flow.spec.ts --project=desktop --repeat-each=3
 npx playwright show-report
 ```
 
+#### Testy na zbudowanej aplikacji
+
+Serwer deweloperski nie pokazuje błędów, które powoduje łączenie i podział plików albo konfiguracja Hostingu. Dlatego te same testy można uruchomić na gotowym buildzie:
+
+```bash
+npm run test:e2e:build -- --project=desktop --project=mobile
+```
+
+- Aplikacja jest budowana w trybie `e2e`, czyli dla emulatorów, do `.e2e-build/`. Folder `dist/` pozostaje bez zmian.
+- Podaje ją lokalny emulator Hostingu z regułami adresów i nagłówkami z `firebase.production.json`, na porcie 5174. Używa też portów 4411 i 4511.
+- Wybór silnika i pozostałe opcje są takie same jak w `test:e2e`.
+- Testy, które wstrzymują, psują lub śledzą pobieranie kodu, biorą adresy plików z `e2e/appCode.ts`: na serwerze deweloperskim to pliki źródłowe, w buildzie pliki z `/assets/`. Oczekiwania są w obu wariantach takie same.
+
+GitHub Actions uruchamia obecnie tylko wariant deweloperski. Wariant z buildem uruchom przed wdrożeniem.
+
 ### GitHub Actions
 
 Workflow [`e2e.yml`](../.github/workflows/e2e.yml) działa dla pull requestów do `main` i po ręcznym uruchomieniu. Na Node.js 24 i JDK 21 uruchamia cztery równoległe zadania: `build` (`npm run build` i `check:start-js`: najwyżej 200 kB JavaScriptu gzip na starcie, bez Firestore), `rules-and-e2e` (`test:rules`, a potem E2E w Chromium, każdy test 3 razy), `e2e-firefox` i `e2e-webkit` (każdy test raz). Raporty Playwright są dostępne jako artefakty przez 14 dni.
@@ -261,7 +277,7 @@ Workflow **nie uruchamia** ESLint ani `npm test`. Przed oddaniem zmian uruchom j
 | `Port 5173 is in use` | Zamknij inne `npm run dev` lub `dev:local`; port jest stały |
 | Zajęty port 9098, 8081, 9198, 4401, 4501 lub 9151 | Działa poprzednie `dev:local`. Znajdź proces poleceniem poniżej i zakończ go |
 | Zajęty port 9099, 8080 lub 9199 | Port zajmuje inny program albo pozostałe emulatory testowe |
-| Zajęty port 5174 | Pozostał Vite po przerwanych testach E2E; zamknij go |
+| Zajęty port 5174, 4411 lub 4511 | Pozostał Vite albo emulator Hostingu po przerwanych testach E2E; zamknij go |
 | `Emulatory dev:local nie działają` przy `seed:local` | Uruchom najpierw `npm run dev:local` i poczekaj na adres aplikacji |
 | Marketplace jest pusty | Nowa baza nie ma ogłoszeń; uruchom `npm run seed:local` |
 | Po restarcie `dev:local` trzeba się zalogować | Sesja wygasa razem z emulatorem. Konto zostaje, zaloguj się ponownie |

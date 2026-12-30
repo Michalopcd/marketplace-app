@@ -1,3 +1,4 @@
+import { MARKETPLACE_CODE, PROFILE_CODE } from './appCode'
 import { logIn } from './fixtures/auth'
 import { expect, test } from './fixtures/listings'
 import { loc } from './helpers'
@@ -36,7 +37,7 @@ test.describe('Pages loaded on demand', () => {
   // so the redirect does not wait for the network.
   for (const path of ['/auth/register', '/auth/login']) {
     test(`${path} fetches the PROFILE code in advance`, async ({ page }) => {
-      const profileCode = page.waitForRequest(/\/src\/pages\/Profile\.tsx/, { timeout: 5000 })
+      const profileCode = page.waitForRequest(PROFILE_CODE, { timeout: 5000 })
       await page.goto(path)
       await profileCode
     })
@@ -47,13 +48,12 @@ test.describe('Pages loaded on demand', () => {
     page.on('request', (request) => urls.push(request.url()))
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    expect(urls.filter((url) => url.includes('/src/pages/Profile.tsx'))).toEqual([])
+    expect(urls.filter((url) => PROFILE_CODE.test(url))).toEqual([])
   })
 
   for (const entry of ['link', 'address'] as const) {
     test(`a page whose code fails to download shows the error view and recovers (${entry})`, async ({ page }) => {
-      const code = '**/src/pages/Marketplace.tsx*'
-      await page.route(code, (route) => route.abort())
+      await page.route(MARKETPLACE_CODE, (route) => route.abort())
 
       if (entry === 'address') {
         await page.goto('/marketplace')
@@ -67,7 +67,7 @@ test.describe('Pages loaded on demand', () => {
       // The layout stays, so the user can also go elsewhere.
       await expect(page.getByRole('banner')).toBeVisible()
 
-      await page.unroute(code)
+      await page.unroute(MARKETPLACE_CODE)
       await retry.click()
       await expect(
         page.getByRole('heading', { level: 1, name: entry === 'address' ? 'Wszystkie produkty' : 'Elektronika' }),

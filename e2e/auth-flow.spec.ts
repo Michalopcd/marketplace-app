@@ -60,6 +60,44 @@ test.describe('Registration', () => {
     await expect(loc.nameInput(page)).toBeFocused()
   })
 
+  // Issue #84: the emulator has no password policy, so its answer is the one of real Firebase.
+  test('names the password rules when Firebase refuses the password', async ({ page, uniqueUser }) => {
+    await page.route('**/accounts:signUp?*', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback()
+      await route.fulfill({
+        status: 400,
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          error: {
+            code: 400,
+            message: 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS : Missing password requirements: [Password must contain a non-alphanumeric character]',
+          },
+        },
+      })
+    })
+    await page.goto('/auth/register')
+    await loc.nameInput(page).fill(uniqueUser.displayName)
+    await loc.emailInput(page).fill(uniqueUser.email)
+    await loc.passwordInput(page).fill(uniqueUser.password)
+    await loc.confirmPasswordInput(page).fill(uniqueUser.password)
+    await loc.registerSubmit(page).click()
+
+    await expect(loc.formAlert(page)).toHaveText(
+      'Hasło nie spełnia zasad. Użyj co najmniej 8 znaków, wielkiej litery A–Z i znaku specjalnego, np. ! @ # lub ?.',
+    )
+    await expect(page).toHaveURL(/\/auth\/register$/)
+  })
+
+  test('a password whose only extra character is "+" is explained next to the field', async ({ page }) => {
+    await page.goto('/auth/register')
+    await loc.passwordInput(page).fill('Secret123+')
+    await loc.registerSubmit(page).click()
+
+    await expect(loc.passwordInput(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(loc.passwordInput(page)).toHaveAccessibleDescription(/Znaki \+ = € nie wystarczą\./)
+    await expect(loc.formAlert(page)).toHaveCount(0)
+  })
+
   test('validates the fields before sending anything', async ({ page }) => {
     await page.goto('/auth/register')
     await loc.emailInput(page).fill('nie-email')

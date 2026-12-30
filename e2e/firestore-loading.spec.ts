@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { FIRESTORE_CODE, FIRESTORE_LIBRARY } from './appCode'
 import { logIn, submitLogin } from './fixtures/auth'
 import { expect, test } from './fixtures/listings'
 import { loc } from './helpers'
@@ -7,10 +8,6 @@ import { loc } from './helpers'
  * Issue #84: the Firestore code is downloaded after the first render. These tests hold or
  * break that download and check what the user sees meanwhile and afterwards.
  */
-const FIRESTORE_CODE = /\/src\/services\/firestore\/index\.ts/
-/** A library the code above imports: Safari does not download it again without a reload. */
-const FIRESTORE_LIBRARY = /\/deps\/firebase_firestore\.js/
-
 const HELD = { waitUntil: 'domcontentloaded' } as const
 
 /**
