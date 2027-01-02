@@ -143,7 +143,7 @@ describe('EditProfile (Issue #57)', () => {
     await save()
 
     expect(avatarService.uploadAvatar).toHaveBeenCalledWith(anna.uid, file)
-    expect(store.getState().auth.user?.photoURL).toBe('https://img/new.webp')
+    expect(store.getState().auth.avatarUrl).toBe('https://img/new.webp')
   })
 
   it('undoes a chosen photo without saving anything', async () => {
@@ -297,7 +297,7 @@ describe('EditProfile (Issue #57)', () => {
     })
 
     it('opens the form once the repair created the profile', async () => {
-      vi.mocked(usersService.ensureUserProfile).mockResolvedValue()
+      vi.mocked(usersService.ensureUserProfile).mockResolvedValue(null)
       renderEdit({ profileStatus: 'error' })
 
       fireEvent.click(screen.getByRole('button', { name: ACCOUNT_CONTENT.repair.retryButton }))

@@ -17,7 +17,6 @@ function toAuthUser(user: User): AuthUser {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
-    ...(user.photoURL ? { photoURL: user.photoURL } : {}),
   }
 }
 
@@ -100,17 +99,19 @@ export async function logout(): Promise<void> {
 }
 
 /**
- * Copies the saved profile name and photo to the signed-in Firebase user
- * (Issue #57), so the header shows them after a reload. Throws when nobody is
- * signed in or Firebase fails; `/users/{uid}` stays the source of truth.
+ * Copies the saved name to Firebase Auth (Issue #57), so the header shows it right after a
+ * reload – only for the account it was saved for. Throws when nobody is signed in or Firebase
+ * fails; `/users/{uid}` stays the source of truth. The photo is only there (Issue #84).
  */
-/** Copies the saved name and photo to Firebase Auth – only for the account they were saved for. */
-export async function updateSessionProfile(uid: string, changes: SessionProfileChanges): Promise<void> {
+export async function updateSessionProfile(
+  uid: string,
+  changes: Required<Pick<SessionProfileChanges, 'displayName'>>,
+): Promise<void> {
   const user = getFirebaseAuth().currentUser
   if (!user) throw new Error('Nikt nie jest zalogowany.')
   // Another account signed in while the profile was saving: do not give it these data.
   if (user.uid !== uid) throw new Error('Sesja zmieniła się podczas zapisu.')
-  await updateProfile(user, changes)
+  await updateProfile(user, { displayName: changes.displayName })
 }
 
 export function subscribeToAuthChanges(

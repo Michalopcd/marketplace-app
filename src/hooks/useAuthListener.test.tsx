@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_UNAVAILABLE_MESSAGE, registerUser } from '../redux/slices/authSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import * as authService from '../services/authService'
+import type { ProfileCheck } from '../services/usersService'
 import type { AuthUser } from '../types/auth'
 import { useAuthListener } from './useAuthListener'
 
@@ -17,7 +18,7 @@ vi.mock('../services/authService', () => ({
 }))
 
 vi.mock('../services/usersService', () => ({
-  checkAndRepairProfile: vi.fn().mockResolvedValue('ready'),
+  checkAndRepairProfile: vi.fn().mockResolvedValue({ status: 'ready' }),
 }))
 
 const subscribe = vi.mocked(authService.subscribeToAuthChanges)
@@ -65,6 +66,18 @@ describe('useAuthListener', () => {
     expect(store.getState().auth.error).toBeNull()
   })
 
+  it('takes the photo from the profile the check has read anyway (Issue #84)', async () => {
+    subscribe.mockReturnValue(vi.fn())
+    const { checkAndRepairProfile } = await import('../services/usersService')
+    vi.mocked(checkAndRepairProfile).mockResolvedValueOnce({ status: 'ready', avatarUrl: 'https://img/a.webp' })
+    const { store } = renderListener()
+
+    await act(async () => lastListener()(anna))
+
+    expect(store.getState().auth.avatarUrl).toBe('https://img/a.webp')
+    expect(checkAndRepairProfile).toHaveBeenCalledOnce()
+  })
+
   it('marks the visitor as signed out when there is no session', () => {
     subscribe.mockReturnValue(vi.fn())
     const { store } = renderListener()
@@ -80,7 +93,7 @@ describe('useAuthListener', () => {
     subscribe.mockReturnValue(unsubscribe)
     const { store, unmount } = renderListener()
 
-    let resolveCheck: (val: 'ready' | 'missing' | 'error') => void
+    let resolveCheck: (val: ProfileCheck) => void
     vi.mocked(checkAndRepairProfile).mockImplementationOnce(
       () => new Promise((r) => { resolveCheck = r }),
     )
@@ -90,7 +103,7 @@ describe('useAuthListener', () => {
     unmount()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
 
-    await act(async () => { resolveCheck!('ready') })
+    await act(async () => { resolveCheck!({ status: 'ready' }) })
     expect(store.getState().auth.profileStatus).toBe('checking')
   })
 
@@ -128,11 +141,11 @@ describe('profile check race (Issue #67)', () => {
   /** Holds the listener's profile check until the test settles it. */
   async function heldCheck() {
     const { checkAndRepairProfile } = await import('../services/usersService')
-    let finish: (result: 'ready' | 'missing' | 'error') => void = () => {}
+    let finish: (result: ProfileCheck) => void = () => {}
     vi.mocked(checkAndRepairProfile).mockImplementationOnce(
       () => new Promise((resolve) => { finish = resolve }),
     )
-    return { checkAndRepairProfile: vi.mocked(checkAndRepairProfile), finish: (r: 'ready' | 'missing' | 'error') => finish(r) }
+    return { checkAndRepairProfile: vi.mocked(checkAndRepairProfile), finish: (r: 'ready' | 'missing' | 'error') => finish({ status: r }) }
   }
   const registered = (user: AuthUser) => ({
     type: registerUser.fulfilled.type,
@@ -178,7 +191,7 @@ describe('profile check race (Issue #67)', () => {
   it('still checks on a normal sign-in, also again for the same account after sign-out', async () => {
     subscribe.mockReturnValue(vi.fn())
     const { checkAndRepairProfile } = await import('../services/usersService')
-    vi.mocked(checkAndRepairProfile).mockResolvedValue('missing')
+    vi.mocked(checkAndRepairProfile).mockResolvedValue({ status: 'missing' })
     const { store } = renderListener()
     act(() => {
       store.dispatch(registered(anna))
@@ -189,7 +202,7 @@ describe('profile check race (Issue #67)', () => {
     expect(checkAndRepairProfile).toHaveBeenCalledWith(anna.uid, anna.displayName)
     // A really missing profile is reported.
     expect(store.getState().auth.profileStatus).toBe('missing')
-    vi.mocked(checkAndRepairProfile).mockResolvedValue('ready')
+    vi.mocked(checkAndRepairProfile).mockResolvedValue({ status: 'ready' })
   })
 
   it("an account change: A's late result does not reach B", async () => {
@@ -211,7 +224,7 @@ describe('profile check race (Issue #67)', () => {
   it('a Firestore failure of the current check is still reported as "error"', async () => {
     subscribe.mockReturnValue(vi.fn())
     const { checkAndRepairProfile } = await import('../services/usersService')
-    vi.mocked(checkAndRepairProfile).mockResolvedValueOnce('error')
+    vi.mocked(checkAndRepairProfile).mockResolvedValueOnce({ status: 'error' })
     const { store } = renderListener()
 
     await act(async () => lastListener()(anna))

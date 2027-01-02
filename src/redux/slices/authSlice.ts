@@ -32,6 +32,7 @@ export interface ProfileCheckUpdate {
   uid: string
   checkId: string
   result: ProfileCheckResult | 'checking'
+  avatarUrl?: string | null
 }
 
 export interface AuthState {
@@ -39,6 +40,8 @@ export interface AuthState {
   user: AuthUser | null
   error: string | null
   profileStatus: ProfileStatus
+  /** Photo from `/users/{uid}` (Issue #84), for the header; left out until the profile was read. */
+  avatarUrl?: string | null
   activeProfileRepair?: ActiveProfileRepair
   activeProfileCheck?: ActiveProfileCheck
   /**
@@ -125,6 +128,7 @@ export const logoutUser = createAsyncThunk<
 
 interface RetryResult {
   uid: string
+  avatarUrl: string | null
 }
 
 interface RetryRejection {
@@ -149,8 +153,7 @@ export const retryProfileCreation = createAsyncThunk<
     }
 
     try {
-      await ensureUserProfile(uid, name)
-      return { uid }
+      return { uid, avatarUrl: await ensureUserProfile(uid, name) }
     } catch {
       return rejectWithValue({
         uid,
@@ -186,6 +189,12 @@ function forgetProfile(state: AuthState) {
   clearProfileRepair(state)
   delete state.activeProfileCheck
   delete state.profileConfirmedFor
+  delete state.avatarUrl
+}
+
+/** A photo saved in this session is newer than a read that started before the save. */
+function avatarRead(state: AuthState, avatarUrl: string | null | undefined) {
+  if (state.avatarUrl === undefined && avatarUrl !== undefined) state.avatarUrl = avatarUrl
 }
 
 /** A newer, certain answer about the profile voids the running check. */
@@ -253,10 +262,9 @@ const authSlice = createSlice({
     sessionProfileUpdated(state, action: PayloadAction<SessionProfileUpdate>) {
       // A save of another account (the session changed meanwhile) changes nothing.
       if (state.user?.uid !== action.payload.uid) return
-      const { displayName, photoURL } = action.payload
+      const { displayName, avatarUrl } = action.payload
       if (displayName !== undefined) state.user.displayName = displayName
-      if (photoURL === null) delete state.user.photoURL
-      else if (photoURL !== undefined) state.user.photoURL = photoURL
+      if (avatarUrl !== undefined) state.avatarUrl = avatarUrl
     },
 
     authUnavailable(state) {
@@ -274,7 +282,7 @@ const authSlice = createSlice({
      * late result never overwrites a newer answer (registration, repair).
      */
     profileStatusChanged(state, action: PayloadAction<ProfileCheckUpdate>) {
-      const { uid, checkId, result } = action.payload
+      const { uid, checkId, result, avatarUrl } = action.payload
 
       if (state.status !== 'authenticated' || state.user?.uid !== uid) {
         return
@@ -297,6 +305,7 @@ const authSlice = createSlice({
 
       delete state.activeProfileCheck
       state.profileStatus = result
+      avatarRead(state, avatarUrl)
     },
   },
 
@@ -386,6 +395,7 @@ const authSlice = createSlice({
 
         clearProfileRepair(state)
         profileSettled(state, action.payload.uid, 'ready')
+        avatarRead(state, action.payload.avatarUrl)
       })
 
       .addCase(retryProfileCreation.rejected, (state, action) => {
@@ -424,6 +434,9 @@ export const selectAuthStatus = (state: StateWithAuth) =>
 
 export const selectCurrentUser = (state: StateWithAuth) =>
   state.auth.user
+
+export const selectAvatarUrl = (state: StateWithAuth) =>
+  state.auth.avatarUrl
 
 export const selectAuthError = (state: StateWithAuth) =>
   state.auth.error

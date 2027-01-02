@@ -45,14 +45,23 @@ service cloud.firestore {
       return 'http://127[.]0[.]0[.]1:(9199/v0/b/demo-now-marketplace|9198/v0/b/demo-now-marketplace-local)[.]firebasestorage[.]app/o/';
     }
 
-    // Avatar download URL of the owner's own file (Issue #56): exactly one file in
-    // users/{uid}/avatar/ of the allowed Storage. RE2 matches the whole string.
+    // The address of the owner's own photo in /users/{uid}/avatar/photo (Issue #84); every
+    // save has a new version. RE2 matches the whole string.
     function validAvatarUrl(url, uid) {
       return url == null
         || (url is string
           && uid.matches('^[A-Za-z0-9_-]+$')
-          && url.matches('^' + storageOrigin() + 'users%2F'
-            + uid + '%2Favatar%2F[A-Za-z0-9_-]+[.](webp|jpg)[?]alt=media&token=[A-Za-z0-9-]+$'));
+          && url.matches('^firestore:users/' + uid + '/avatar/photo[?]v=[0-9a-f-]{36}$'));
+    }
+
+    // A picture kept as a document (Issue #84): only its bytes, up to `maxBytes`, starting with the
+    // signature of WebP ("RIFF", 4 bytes of size, "WEBP") or JPEG (FF D8 FF). Only the signature
+    // is checked, not the rest of the file: the app checks more before it shows the picture.
+    function validPicture(data, maxBytes) {
+      return data.keys().hasOnly(['data'])
+          && data.data is bytes
+          && data.data.size() <= maxBytes
+          && data.data.toHexString().matches('(?i)^(52494646[0-9a-f]{8}57454250|ffd8ff)[0-9a-f]*$');
     }
 
     // Price: type, range, max 2 decimal places via round-and-compare.
@@ -179,7 +188,8 @@ service cloud.firestore {
         && incoming().name is string
         && incoming().name.size() >= 2
         && incoming().name.size() <= 50
-        && validAvatarUrl(incoming().avatarUrl, uid)
+        // Unchanged: a local profile from before Issue #84 can still be edited.
+        && (incoming().avatarUrl == existing().avatarUrl || validAvatarUrl(incoming().avatarUrl, uid))
         && incoming().bio is string
         && incoming().bio.size() <= 500
         && (!('location' in incoming().keys()) || (incoming().location is string && incoming().location.size() <= 60))
@@ -187,6 +197,15 @@ service cloud.firestore {
         && isNow(incoming().updatedAt);
 
       allow delete: if false;
+
+      // ── /users/{uid}/avatar/photo (Issue #84) ───────────────────
+      // The profile photo, public like the profile. One per user: a fixed id, so a new
+      // photo replaces the old one. The same limit as MAX_AVATAR_BYTES in the app.
+      match /avatar/photo {
+        allow get: if true;
+        allow create, update: if isOwner(uid) && validPicture(incoming(), 60000);
+        allow delete: if isOwner(uid);
+      }
 
       // ── /users/{uid}/favorites/{listingId} (Issue #58) ──────────
       // Private to the owner. Only the time it was added, set by the server

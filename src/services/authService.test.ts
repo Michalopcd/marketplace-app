@@ -203,29 +203,23 @@ describe('subscribeToAuthChanges', () => {
 })
 
 describe('session profile (Issue #57)', () => {
-  it('keeps the Auth photo of a signed-in user', async () => {
+  it('takes no photo from Firebase Auth: it is in the profile (Issue #84)', async () => {
     signIn.mockResolvedValue(credentialFor(fakeUser({ displayName: 'Anna', photoURL: 'https://img/a.webp' })))
     await expect(login('anna@example.com', 'secret123')).resolves.toEqual({
       uid: 'uid-1',
       email: 'anna@example.com',
       displayName: 'Anna',
-      photoURL: 'https://img/a.webp',
     })
   })
 
-  it('leaves photoURL out when the account has no photo', async () => {
-    signIn.mockResolvedValue(credentialFor(fakeUser({ displayName: 'Anna' })))
-    expect(await login('anna@example.com', 'secret123')).not.toHaveProperty('photoURL')
-  })
-
-  it('saves the new name and photo on the signed-in Firebase user', async () => {
+  it('saves only the new name on the signed-in Firebase user', async () => {
     const current = fakeUser()
     getFirebaseAuth.mockReturnValue({ ...fakeAuth, currentUser: current })
     updateProfile.mockResolvedValue()
 
-    await updateSessionProfile('uid-1', { displayName: 'Ola', photoURL: null })
+    await updateSessionProfile('uid-1', { displayName: 'Ola' })
 
-    expect(updateProfile).toHaveBeenCalledWith(current, { displayName: 'Ola', photoURL: null })
+    expect(updateProfile).toHaveBeenCalledWith(current, { displayName: 'Ola' })
   })
 
   it('fails when nobody is signed in', async () => {

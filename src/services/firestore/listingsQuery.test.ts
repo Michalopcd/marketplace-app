@@ -92,7 +92,11 @@ describe('firestore.indexes.json', () => {
     expect(file.indexes.every(({ collectionGroup, queryScope }) => collectionGroup === 'listings' && queryScope === 'COLLECTION')).toBe(true)
   })
 
-  it('has no automatic indexes for the long texts', () => {
-    expect(file.fieldOverrides.map(({ fieldPath, indexes: own }) => [fieldPath, own])).toEqual([['description', []], ['searchTokens', []]])
+  it('has no automatic indexes for the long texts and the profile photo', () => {
+    expect(file.fieldOverrides.map(({ collectionGroup, fieldPath, indexes: own }) => [collectionGroup, fieldPath, own])).toEqual([
+      ['listings', 'description', []],
+      ['listings', 'searchTokens', []],
+      ['avatar', 'data', []],
+    ])
   })
 })

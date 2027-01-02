@@ -6,6 +6,7 @@ import {
   registerUser,
   selectAuthError,
   selectAuthStatus,
+  selectAvatarUrl,
   selectCurrentUser,
   selectProfileStatus,
 } from '../redux/slices/authSlice'
@@ -18,12 +19,14 @@ import {
 export function useAuth() {
   const dispatch = useAppDispatch()
   const user = useAppSelector(selectCurrentUser)
+  const avatarUrl = useAppSelector(selectAvatarUrl)
   const status = useAppSelector(selectAuthStatus)
   const error = useAppSelector(selectAuthError)
   const profileStatus = useAppSelector(selectProfileStatus)
 
   return {
     user,
+    avatarUrl,
     status,
     error,
     profileStatus,

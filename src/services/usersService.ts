@@ -1,18 +1,18 @@
 import type { PublicUser, UserId } from '../types/user'
 import type { ProfileFormValues } from '../utils/profileSchema'
 import { isFirestoreAvailable } from './firebase'
-import type { ProfileCheckResult } from './firestore/users'
+import type { ProfileCheck } from './firestore/users'
 import { loadFirestore, loadFirestoreForWrite } from './firestoreLoader'
 
 /**
  * User profiles for the rest of the app. The Firestore code itself is in `firestore/users.ts`
  * and is downloaded on first use (Issue #84); see there for what each function does.
  */
-export type { ProfileCheckResult } from './firestore/users'
+export type { ProfileCheck, ProfileCheckResult } from './firestore/users'
 
-/** Does nothing without a usable Firebase configuration. Throws on Firestore errors. */
-export async function ensureUserProfile(uid: string, name: string): Promise<void> {
-  if (!isFirestoreAvailable()) return
+/** Returns the photo address of the profile. Does nothing without a usable Firebase configuration. Throws on Firestore errors. */
+export async function ensureUserProfile(uid: string, name: string): Promise<string | null> {
+  if (!isFirestoreAvailable()) return null
   return (await loadFirestoreForWrite()).users.ensureUserProfile(uid, name)
 }
 
@@ -20,14 +20,14 @@ export async function ensureUserProfile(uid: string, name: string): Promise<void
 export async function checkAndRepairProfile(
   uid: string,
   displayName: string | null,
-): Promise<ProfileCheckResult> {
-  if (!isFirestoreAvailable()) return 'ready'
+): Promise<ProfileCheck> {
+  if (!isFirestoreAvailable()) return { status: 'ready' }
 
   try {
     // For writing: the check may create the missing profile.
     return await (await loadFirestoreForWrite()).users.checkAndRepairProfile(uid, displayName)
   } catch {
-    return 'error'
+    return { status: 'error' }
   }
 }
 
@@ -40,10 +40,7 @@ export async function updateProfile(uid: string, input: ProfileFormValues): Prom
   return (await loadFirestoreForWrite()).users.updateProfile(uid, input)
 }
 
-export async function setAvatarUrl(uid: string, avatarUrl: string | null): Promise<string | null> {
-  return (await loadFirestoreForWrite()).users.setAvatarUrl(uid, avatarUrl)
-}
-
-export async function getAvatarUrlFromServer(uid: string): Promise<string | null> {
-  return (await loadFirestore()).users.getAvatarUrlFromServer(uid)
+/** `null` removes the photo. Returns its new address. */
+export async function saveAvatar(uid: string, photo: Blob | null): Promise<string | null> {
+  return (await loadFirestoreForWrite(uid)).users.saveAvatar(uid, photo)
 }

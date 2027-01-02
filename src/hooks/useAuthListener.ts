@@ -37,9 +37,9 @@ export function useAuthListener(): void {
           dispatch(profileStatusChanged({ uid, checkId, result: 'checking' }))
 
           checkAndRepairProfile(uid, user.displayName)
-            .then((result) => {
+            .then(({ status, avatarUrl }) => {
               if (generation.current === gen) {
-                dispatch(profileStatusChanged({ uid, checkId, result }))
+                dispatch(profileStatusChanged({ uid, checkId, result: status, avatarUrl }))
               }
             })
             .catch(() => {

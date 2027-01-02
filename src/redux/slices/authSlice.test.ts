@@ -32,7 +32,7 @@ vi.mock('../../services/authService', () => ({
 }))
 
 vi.mock('../../services/usersService', () => ({
-  ensureUserProfile: vi.fn().mockResolvedValue(undefined),
+  ensureUserProfile: vi.fn().mockResolvedValue(null),
 }))
 
 const register = vi.mocked(authService.register)
@@ -367,12 +367,14 @@ describe('retryProfileCreation', () => {
     const { ensureUserProfile } = await import('../../services/usersService')
     vi.mocked(ensureUserProfile).mockImplementation(async () => {
       store.dispatch(authStateChanged(null))
+      return 'https://img/a.webp'
     })
 
     const store = setupStore({ auth: { ...signedIn, profileStatus: 'error' } })
     await store.dispatch(retryProfileCreation('Anna'))
 
     expect(store.getState().auth.profileStatus).toBe('unknown')
+    expect(store.getState().auth.avatarUrl).toBeUndefined()
   })
 
   it('ignores a stale rejected when a different user signed in during retry', async () => {
@@ -486,13 +488,16 @@ describe('selectors', () => {
 
 describe('sessionProfileUpdated (Issue #57)', () => {
   it('changes the name and photo of the signed-in user', () => {
-    const state = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola', photoURL: 'https://img/a.webp' }))
-    expect(state.user).toEqual({ ...anna, displayName: 'Ola', photoURL: 'https://img/a.webp' })
+    const state = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola', avatarUrl: 'https://img/a.webp' }))
+    expect(state.user).toEqual({ ...anna, displayName: 'Ola' })
+    expect(state.avatarUrl).toBe('https://img/a.webp')
   })
 
   it('removes the photo with null and keeps fields that were not given', () => {
-    const withPhoto = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, photoURL: 'https://img/a.webp' }))
-    const state = authReducer(withPhoto, sessionProfileUpdated({ uid: anna.uid, photoURL: null }))
+    const withPhoto = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, avatarUrl: 'https://img/a.webp' }))
+    expect(authReducer(withPhoto, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola' })).avatarUrl).toBe('https://img/a.webp')
+    const state = authReducer(withPhoto, sessionProfileUpdated({ uid: anna.uid, avatarUrl: null }))
+    expect(state.avatarUrl).toBeNull()
     expect(state.user).toEqual(anna)
   })
 
@@ -502,7 +507,7 @@ describe('sessionProfileUpdated (Issue #57)', () => {
   })
 
   it('ignores a save of another account (the session changed meanwhile, code review #57)', () => {
-    const state = authReducer(signedIn, sessionProfileUpdated({ uid: 'uid-other', displayName: 'Ola', photoURL: null }))
+    const state = authReducer(signedIn, sessionProfileUpdated({ uid: 'uid-other', displayName: 'Ola', avatarUrl: null }))
     expect(state).toEqual(signedIn)
   })
 
@@ -510,5 +515,47 @@ describe('sessionProfileUpdated (Issue #57)', () => {
     const renamed = authReducer(signedIn, sessionProfileUpdated({ uid: anna.uid, displayName: 'Ola' }))
     const state = authReducer(renamed, authStateChanged({ ...anna, displayName: null }))
     expect(state.user?.displayName).toBe('Ola')
+  })
+})
+
+describe('photo of the signed-in user (Issue #84)', () => {
+  const PHOTO = 'https://img/a.webp'
+  const check = (result: 'checking' | 'ready', avatarUrl?: string | null, uid = anna.uid) =>
+    profileStatusChanged({ uid, checkId: 'c1', result, avatarUrl })
+  const checking = authReducer({ ...signedIn, profileStatus: 'unknown' }, check('checking'))
+
+  it('comes from the profile check', () => {
+    expect(authReducer(checking, check('ready', PHOTO)).avatarUrl).toBe(PHOTO)
+  })
+
+  it('stays when Firebase reports the same account again', () => {
+    const withPhoto = authReducer(checking, check('ready', PHOTO))
+    expect(authReducer(withPhoto, authStateChanged(anna)).avatarUrl).toBe(PHOTO)
+  })
+
+  it.each([
+    ['another account signs in', authStateChanged({ ...anna, uid: 'uid-2' })],
+    ['the user signs out', authStateChanged(null)],
+  ])('is forgotten when %s', (_, action) => {
+    const withPhoto = authReducer(checking, check('ready', PHOTO))
+    expect(authReducer(withPhoto, action).avatarUrl).toBeUndefined()
+  })
+
+  it.each([['new.webp'], [null]])('a check that started before a save does not bring the old one back (%s)', (saved) => {
+    const afterSave = authReducer(checking, sessionProfileUpdated({ uid: anna.uid, avatarUrl: saved }))
+    expect(authReducer(afterSave, check('ready', PHOTO)).avatarUrl).toBe(saved)
+  })
+
+  it('a late check of the previous account changes nothing', () => {
+    const other = authReducer(checking, authStateChanged({ ...anna, uid: 'uid-2' }))
+    expect(authReducer(other, check('ready', PHOTO)).avatarUrl).toBeUndefined()
+  })
+
+  it('comes from a retry that found the profile after a failed check', async () => {
+    const { ensureUserProfile } = await import('../../services/usersService')
+    vi.mocked(ensureUserProfile).mockResolvedValueOnce(PHOTO)
+    const store = setupStore({ auth: { ...signedIn, profileStatus: 'error' } })
+    await store.dispatch(retryProfileCreation('Anna'))
+    expect(store.getState().auth).toMatchObject({ profileStatus: 'ready', avatarUrl: PHOTO })
   })
 })

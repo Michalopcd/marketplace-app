@@ -1,4 +1,5 @@
 import {
+  Bytes,
   deleteField,
   doc,
   getDoc,
@@ -6,14 +7,22 @@ import {
   runTransaction,
   serverTimestamp,
   updateDoc,
+  type DocumentData,
   type Timestamp,
 } from 'firebase/firestore'
 import type { PublicUser, UserId } from '../../types/user'
 import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from '../../utils/profileLimits'
 import type { ProfileFormValues } from '../../utils/profileSchema'
+import { avatarPath, newAvatarAddress } from '../../utils/storedPicture'
 import { getFirebaseDb } from './db'
 
 export type ProfileCheckResult = 'ready' | 'missing' | 'error'
+
+export interface ProfileCheck {
+  status: ProfileCheckResult
+  /** Given with `ready`, so the header needs no read of its own (Issue #84). */
+  avatarUrl?: string | null
+}
 
 function isTimestamp(v: unknown): v is Timestamp {
   return v !== null && typeof v === 'object' && 'toDate' in (v as Record<string, unknown>)
@@ -21,6 +30,10 @@ function isTimestamp(v: unknown): v is Timestamp {
 
 function toIso(ts: Timestamp): string {
   return ts.toDate().toISOString()
+}
+
+function avatarUrlOf(data: DocumentData | undefined): string | null {
+  return typeof data?.avatarUrl === 'string' ? data.avatarUrl : null
 }
 
 function isValidName(name: string | null | undefined): name is string {
@@ -32,9 +45,10 @@ function isValidName(name: string | null | undefined): name is string {
 /**
  * Idempotent "create if not exists" for `/users/{uid}` (Issue #35, D7).
  * Uses a Firestore transaction so a concurrent call never overwrites an existing profile.
- * Throws on Firestore errors — the caller decides how to handle them.
+ * Returns the photo address of an existing profile. Throws on Firestore errors — the caller
+ * decides how to handle them.
  */
-export async function ensureUserProfile(uid: string, name: string): Promise<void> {
+export async function ensureUserProfile(uid: string, name: string): Promise<string | null> {
   const trimmed = name.trim()
   if (trimmed.length < NAME_MIN_LENGTH || trimmed.length > NAME_MAX_LENGTH) {
     throw new Error(`Name must be ${NAME_MIN_LENGTH}–${NAME_MAX_LENGTH} characters.`)
@@ -43,9 +57,9 @@ export async function ensureUserProfile(uid: string, name: string): Promise<void
   const db = getFirebaseDb()
   const ref = doc(db, 'users', uid)
 
-  await runTransaction(db, async (tx) => {
+  return runTransaction(db, async (tx) => {
     const snap = await tx.get(ref)
-    if (snap.exists()) return
+    if (snap.exists()) return avatarUrlOf(snap.data())
     tx.set(ref, {
       name: trimmed,
       avatarUrl: null,
@@ -53,6 +67,7 @@ export async function ensureUserProfile(uid: string, name: string): Promise<void
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
+    return null
   })
 }
 
@@ -64,19 +79,18 @@ export async function ensureUserProfile(uid: string, name: string): Promise<void
 export async function checkAndRepairProfile(
   uid: string,
   displayName: string | null,
-): Promise<ProfileCheckResult> {
+): Promise<ProfileCheck> {
   try {
     const db = getFirebaseDb()
     const snap = await getDoc(doc(db, 'users', uid))
 
-    if (snap.exists()) return 'ready'
+    if (snap.exists()) return { status: 'ready', avatarUrl: avatarUrlOf(snap.data()) }
 
-    if (!isValidName(displayName)) return 'missing'
+    if (!isValidName(displayName)) return { status: 'missing' }
 
-    await ensureUserProfile(uid, displayName)
-    return 'ready'
+    return { status: 'ready', avatarUrl: await ensureUserProfile(uid, displayName) }
   } catch {
-    return 'error'
+    return { status: 'error' }
   }
 }
 
@@ -106,7 +120,7 @@ export async function getPublicUser(userId: UserId): Promise<PublicUser | null> 
   return {
     id: userId,
     name,
-    avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : null,
+    avatarUrl: avatarUrlOf(data),
     bio: typeof data.bio === 'string' ? data.bio : '',
     location: typeof data.location === 'string' ? data.location : undefined,
     createdAt: toIso(createdAt),
@@ -117,7 +131,7 @@ export async function getPublicUser(userId: UserId): Promise<PublicUser | null> 
 /**
  * Saves the editable profile fields of `/users/{uid}` (Issue #56). The input is
  * validated with the same limits as `firestore.rules`. `location`: omitted keeps
- * the saved value, blank removes the field, text is saved trimmed. The avatar is changed only through `setAvatarUrl` (avatarService).
+ * the saved value, blank removes the field, text is saved trimmed. The avatar is changed only through `saveAvatar` (avatarService).
  * Throws on invalid input and on Firestore errors.
  */
 export async function updateProfile(uid: string, input: ProfileFormValues): Promise<void> {
@@ -133,31 +147,42 @@ export async function updateProfile(uid: string, input: ProfileFormValues): Prom
   })
 }
 
-/**
- * Sets (or with `null` clears) `avatarUrl` and returns the previous value, read in
- * the same transaction, so the caller can delete the old file. Throws when the
- * profile does not exist or Firestore fails.
- */
-export async function setAvatarUrl(uid: string, avatarUrl: string | null): Promise<string | null> {
-  const db = getFirebaseDb()
-  const ref = doc(db, 'users', uid)
-
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref)
-    if (!snap.exists()) throw new Error('Profil użytkownika nie istnieje.')
-
-    const previous: unknown = snap.data().avatarUrl
-    tx.update(ref, { avatarUrl, updatedAt: serverTimestamp() })
-    return typeof previous === 'string' ? previous : null
-  })
+/** Whether the server has this `avatarUrl`, never answered from the local cache. */
+async function hasAvatarUrl(uid: string, avatarUrl: string | null): Promise<boolean> {
+  try {
+    const snap = await getDocFromServer(doc(getFirebaseDb(), 'users', uid))
+    return snap.data()?.avatarUrl === avatarUrl
+  } catch {
+    return false
+  }
 }
 
 /**
- * Current `avatarUrl` read from the server, never from the local cache, so it can
- * confirm what a failed write really left. Throws when the server is unreachable.
+ * Saves the profile photo (`null` removes it) together with its new address in the profile:
+ * both or neither (Issue #84). Without a connection a transaction fails after a few attempts; a
+ * batch would wait for it.
+ * After an error the save may still have worked, with only its answer lost: the server decides.
+ * Returns the address. Throws when the profile does not exist or Firestore fails.
  */
-export async function getAvatarUrlFromServer(uid: string): Promise<string | null> {
-  const snap = await getDocFromServer(doc(getFirebaseDb(), 'users', uid))
-  const avatarUrl: unknown = snap.exists() ? snap.data().avatarUrl : null
-  return typeof avatarUrl === 'string' ? avatarUrl : null
+export async function saveAvatar(uid: string, photo: Blob | null): Promise<string | null> {
+  const data = photo && Bytes.fromUint8Array(new Uint8Array(await photo.arrayBuffer()))
+  const avatarUrl = photo && newAvatarAddress(uid)
+  const db = getFirebaseDb()
+  const profileRef = doc(db, 'users', uid)
+  const photoRef = doc(db, avatarPath(uid))
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const profile = await tx.get(profileRef)
+      if (!profile.exists()) throw new Error('Profil użytkownika nie istnieje.')
+
+      if (data) tx.set(photoRef, { data })
+      else tx.delete(photoRef)
+      tx.update(profileRef, { avatarUrl, updatedAt: serverTimestamp() })
+    })
+  } catch (error) {
+    const isRefused = (error as { code?: unknown }).code === 'permission-denied'
+    if (isRefused || !(await hasAvatarUrl(uid, avatarUrl))) throw error
+  }
+  return avatarUrl
 }

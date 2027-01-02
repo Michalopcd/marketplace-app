@@ -111,7 +111,8 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | `favoritesService.ts` | ulubione użytkownika |
 | `imageService.ts` | sprawdzanie, zmniejszanie i kompresja zdjęć |
 | `storageService.ts` | wysyłanie i usuwanie plików |
-| `avatarService.ts` | zdjęcie profilowe |
+| `avatarService.ts` | kompresja i zapis zdjęcia profilowego |
+| `pictureService.ts` | zdjęcia z Firestore jako adresy `blob:` dla `<img>` |
 
 - Instancje powstają przy pierwszym użyciu, a nie przy imporcie.
 - **Firestore ładuje się po pierwszym renderze.** `usersService`, `listingsService` i `favoritesService` to lekkie funkcje, które pobierają `firestore/` jednym wspólnym importem. Poza `firestoreLoader.ts` nikt nie importuje tego folderu, najwyżej same typy.
@@ -131,6 +132,7 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | Ścieżka | Pola |
 |---|---|
 | `/users/{uid}` | `name`, `avatarUrl`, `bio`, `location?`, `createdAt`, `updatedAt` |
+| `/users/{uid}/avatar/photo` | `data`: bajty zdjęcia profilowego (WebP lub JPEG), najwyżej 60 kB |
 | `/users/{uid}/favorites/{listingId}` | `createdAt` |
 | `/listings/{listingId}` | `userId`, `title`, `description`, `price`, `category`, `subcategory?`, `size?`, `condition`, `images[]`, `isSold`, `createdAt`, `updatedAt` |
 
@@ -148,10 +150,9 @@ Pełna lista kategorii, rozmiarów i limitów: [wymagania](requirements.md#43-og
 ```text
 users/{uid}/listings/{listingId}/{imageId}.webp         zdjęcie, najwyżej 1200×900
 users/{uid}/listings/{listingId}/{imageId}_thumb.webp   miniatura, najwyżej 400×300
-users/{uid}/avatar/{avatarId}.webp                      zdjęcie profilowe
 ```
 
-Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg`.
+Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg`. Zdjęcia profilowe są od Issue #84 w Firestore; reguły Storage dla dawnego folderu `avatar` znikną razem z resztą Storage.
 
 ## Przepływ danych
 
@@ -170,6 +171,7 @@ Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg
 | Identyfikatory ulubionych | 100 najnowszych po zalogowaniu, na żywo; potrzebne do serc na kartach | tyle, ile ma ulubionych, najwyżej 101 |
 | Starsze identyfikatory | po 20, gdy Ulubione ich potrzebują | najwyżej 21 na stronę |
 | Serca kart przy ponad 100 ulubionych | jedno zapytanie o ogłoszenia widoczne na stronie | tyle, ile z nich jest ulubionych, co najmniej 1 |
+| Zdjęcie profilowe: nagłówek, profil, karta sprzedającego | jeden dokument, tylko gdy profil ma zdjęcie | 1 na osobę i wczytanie strony |
 
 Mniejszy wynik kosztuje tyle odczytów, ile ma ogłoszeń. Zmiana jednego ogłoszenia na widocznej stronie to jeden dodatkowy odczyt. Powrót na HOME lub MARKETPLACE w ciągu 5 minut nie kosztuje nic.
 
@@ -221,7 +223,19 @@ Strona Ulubione (`useListingsByIds`) pobiera ogłoszenia po 20, na żywo:
 
 `useAuthListener` w `RootLayout` śledzi sesję Firebase. Po zalogowaniu sprawdza, czy istnieje `/users/{uid}`, i w razie potrzeby tworzy brakujący profil. Jeśli się to nie uda, strona profilu pozwala ponowić próbę.
 
-Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, kopia nazwy i zdjęcia w Firebase Auth. Źródłem prawdy jest dokument w Firestore.
+Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Firestore, kopia nazwy w Firebase Auth. Źródłem prawdy jest dokument w Firestore.
+
+### Zdjęcie profilowe
+
+- **Zapis:** `processAvatar` zmniejsza zdjęcie do 400×300 px i obniża jakość, a w razie potrzeby także wymiary, aż plik zmieści się w 60 kB. `saveAvatar` zapisuje bajty i `avatarUrl` w jednej transakcji: oba albo żadne.
+- **Zgubiona odpowiedź serwera:** po błędzie aplikacja pyta serwer, czy nowy adres jest już zapisany. Jeśli tak, zapis się udał.
+- **Adres:** `avatarUrl` ma postać `firestore:users/{uid}/avatar/photo?v={wersja}`. Każdy zapis daje nową wersję, więc stare zdjęcie z pamięci nie zastąpi nowego.
+- **Nagłówek** bierze adres zdjęcia z `/users/{uid}`, który aplikacja i tak czyta po zalogowaniu i po odświeżeniu (`checkAndRepairProfile`). Firebase Auth nie zna zdjęcia.
+- **Kontrola przed wyświetleniem:** `readPictureHeader` ustala format z bajtów pliku i odrzuca zdjęcie, które nie jest WebP ani JPEG, albo ma bok dłuższy niż 1200 px. Widać wtedy inicjał.
+- **Wyświetlanie:** `usePicture` zamienia ten adres na `blob:`. Zdjęcie jest czytane raz na wczytanie strony, niezależnie od liczby miejsc, a świeżo zapisane wcale.
+- **Pamięć:** adres `blob:` wyświetlanego zdjęcia jest zachowany; z nieużywanych zostaje 20 ostatnich, a starsze są zwalniane.
+- **Bez zdjęcia lub połączenia** widać inicjał. Po powrocie sieci zdjęcie wczytuje się samo.
+- Zmiana konta lub wylogowanie w trakcie kompresji albo pobierania kodu Firestore przerywa zapis.
 
 ## Routing
 

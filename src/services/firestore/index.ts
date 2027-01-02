@@ -6,4 +6,5 @@
 export * as listings from './listings'
 export * as listingPages from './listingPages'
 export * as favorites from './favorites'
+export * as pictures from './pictures'
 export * as users from './users'

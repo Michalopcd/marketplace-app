@@ -53,7 +53,7 @@ function renderProfile(store: AppStore) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(usersService.ensureUserProfile).mockResolvedValue(undefined)
+  vi.mocked(usersService.ensureUserProfile).mockResolvedValue(null)
 })
 
 describe('useUserProfile', () => {
@@ -174,8 +174,8 @@ describe('useUserProfile', () => {
 
     vi.mocked(usersService.ensureUserProfile).mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          finishRequest = resolve
+        new Promise<null>((resolve) => {
+          finishRequest = () => resolve(null)
         }),
     )
 

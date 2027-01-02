@@ -20,13 +20,15 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: mockUpdateDoc,
   deleteField: mockDeleteField,
   getDocFromServer: mockGetDocFromServer,
+  Bytes: { fromUint8Array: (bytes: Uint8Array) => ({ bytes }) },
 }))
 
 const mockIsFirestoreAvailable = vi.fn(() => true)
+const mockCurrentUserId = vi.fn<() => string | null>(() => null)
 
 vi.mock('./firestore/db', () => ({ getFirebaseDb: () => ({}) }))
 vi.mock('./firebase', () => ({
-  currentUserId: () => null,
+  currentUserId: () => mockCurrentUserId(),
   isFirestoreAvailable: () => mockIsFirestoreAvailable(),
 }))
 
@@ -175,13 +177,13 @@ describe('usersService', () => {
       const setFn = vi.fn()
 
       mockRunTransaction.mockImplementation(async (_db, fn) => {
-        await (fn as (tx: unknown) => Promise<void>)({
-          get: vi.fn().mockResolvedValue({ exists: () => true }),
+        return (fn as (tx: unknown) => Promise<unknown>)({
+          get: vi.fn().mockResolvedValue({ exists: () => true, data: () => ({ avatarUrl: 'https://img/a.webp' }) }),
           set: setFn,
         })
       })
 
-      await ensureUserProfile('uid-1', 'Jan')
+      expect(await ensureUserProfile('uid-1', 'Jan')).toBe('https://img/a.webp')
 
       expect(setFn).not.toHaveBeenCalled()
     })
@@ -217,9 +219,9 @@ describe('usersService', () => {
   describe('checkAndRepairProfile', () => {
     it('returns ready when profile exists', async () => {
       const { checkAndRepairProfile } = await import('./usersService')
-      mockGetDoc.mockResolvedValue({ exists: () => true })
+      mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ avatarUrl: 'https://img/a.webp' }) })
 
-      expect(await checkAndRepairProfile('uid-1', 'Jan')).toBe('ready')
+      expect(await checkAndRepairProfile('uid-1', 'Jan')).toEqual({ status: 'ready', avatarUrl: 'https://img/a.webp' })
     })
 
     it('creates profile and returns ready when missing with valid name', async () => {
@@ -232,42 +234,49 @@ describe('usersService', () => {
         })
       })
 
-      expect(await checkAndRepairProfile('uid-1', 'Jan')).toBe('ready')
+      expect(await checkAndRepairProfile('uid-1', 'Jan')).toMatchObject({ status: 'ready' })
+    })
+
+    it('reports no photo when the profile has none or a wrong one', async () => {
+      const { checkAndRepairProfile } = await import('./usersService')
+      mockGetDoc.mockResolvedValue({ exists: () => true, data: () => ({ avatarUrl: 42 }) })
+
+      expect(await checkAndRepairProfile('uid-1', 'Jan')).toEqual({ status: 'ready', avatarUrl: null })
     })
 
     it('returns missing when no profile and no displayName', async () => {
       const { checkAndRepairProfile } = await import('./usersService')
       mockGetDoc.mockResolvedValue({ exists: () => false })
 
-      expect(await checkAndRepairProfile('uid-1', null)).toBe('missing')
+      expect(await checkAndRepairProfile('uid-1', null)).toEqual({ status: 'missing' })
     })
 
     it('returns missing when displayName is too short', async () => {
       const { checkAndRepairProfile } = await import('./usersService')
       mockGetDoc.mockResolvedValue({ exists: () => false })
 
-      expect(await checkAndRepairProfile('uid-1', 'A')).toBe('missing')
+      expect(await checkAndRepairProfile('uid-1', 'A')).toEqual({ status: 'missing' })
     })
 
     it('returns missing when displayName is too long', async () => {
       const { checkAndRepairProfile } = await import('./usersService')
       mockGetDoc.mockResolvedValue({ exists: () => false })
 
-      expect(await checkAndRepairProfile('uid-1', 'A'.repeat(51))).toBe('missing')
+      expect(await checkAndRepairProfile('uid-1', 'A'.repeat(51))).toEqual({ status: 'missing' })
     })
 
     it('returns error when Firestore throws', async () => {
       const { checkAndRepairProfile } = await import('./usersService')
       mockGetDoc.mockRejectedValue(new Error('Firestore down'))
 
-      expect(await checkAndRepairProfile('uid-1', 'Jan')).toBe('error')
+      expect(await checkAndRepairProfile('uid-1', 'Jan')).toEqual({ status: 'error' })
     })
 
     it('returns ready when Firestore is not available (D11)', async () => {
       mockIsFirestoreAvailable.mockReturnValue(false)
       const { checkAndRepairProfile } = await import('./usersService')
 
-      expect(await checkAndRepairProfile('uid-1', 'Jan')).toBe('ready')
+      expect(await checkAndRepairProfile('uid-1', 'Jan')).toMatchObject({ status: 'ready' })
       expect(mockGetDoc).not.toHaveBeenCalled()
     })
   })
@@ -360,71 +369,98 @@ describe('usersService', () => {
     })
   })
 
-  describe('setAvatarUrl (Issue #56)', () => {
-    function transactionWith(data: Record<string, unknown> | null) {
+  describe('saveAvatar (Issue #84)', () => {
+    const photo = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' })
+    const ADDRESS = /^firestore:users\/u1\/avatar\/photo\?v=[0-9a-f-]{36}$/
+    const REFS = { profile: { path: 'users/u1' }, photo: { path: 'users/u1/avatar/photo' } }
+
+    beforeEach(() => {
+      mockCurrentUserId.mockReturnValue('u1')
+      mockDoc.mockImplementation((...args: unknown[]) => ({ path: args.slice(1).join('/') }))
+    })
+
+    function transactionWith(exists: boolean) {
       const tx = {
-        get: vi.fn().mockResolvedValue({ exists: () => data !== null, data: () => data }),
+        get: vi.fn().mockResolvedValue({ exists: () => exists }),
+        set: vi.fn(),
         update: vi.fn(),
+        delete: vi.fn(),
       }
       mockRunTransaction.mockImplementationOnce(async (...args: unknown[]) => (args[1] as (t: typeof tx) => unknown)(tx))
       return tx
     }
+    /** The server's answer about the profile after a failed save. */
+    const serverHas = (avatarUrl: unknown) =>
+      mockGetDocFromServer.mockResolvedValueOnce({ data: () => ({ avatarUrl }) })
 
-    it('sets the new URL and returns the previous one', async () => {
-      const { setAvatarUrl } = await import('./usersService')
-      const tx = transactionWith({ name: 'Ola', avatarUrl: 'old-url' })
+    it('saves the picture and its new address in one transaction', async () => {
+      const { saveAvatar } = await import('./usersService')
+      const tx = transactionWith(true)
 
-      await expect(setAvatarUrl('u1', 'new-url')).resolves.toBe('old-url')
-      expect(tx.update).toHaveBeenCalledWith(expect.anything(), {
-        avatarUrl: 'new-url',
+      const url = await saveAvatar('u1', photo)
+      expect(url).toMatch(ADDRESS)
+      expect(tx.set).toHaveBeenCalledExactlyOnceWith(REFS.photo, { data: { bytes: new Uint8Array([1, 2, 3]) } })
+      expect(tx.update).toHaveBeenCalledExactlyOnceWith(REFS.profile, {
+        avatarUrl: url,
         updatedAt: { _sentinel: 'serverTimestamp' },
       })
+      expect(mockRunTransaction).toHaveBeenCalledOnce()
+
+      transactionWith(true)
+      expect(await saveAvatar('u1', photo)).not.toBe(url)
     })
 
-    it('clears the avatar and returns null when there was none', async () => {
-      const { setAvatarUrl } = await import('./usersService')
-      const tx = transactionWith({ name: 'Ola', avatarUrl: null })
+    it('removes both in one transaction', async () => {
+      const { saveAvatar } = await import('./usersService')
+      const tx = transactionWith(true)
 
-      await expect(setAvatarUrl('u1', null)).resolves.toBeNull()
-      expect(tx.update.mock.calls[0][1].avatarUrl).toBeNull()
+      await expect(saveAvatar('u1', null)).resolves.toBeNull()
+      expect(tx.delete).toHaveBeenCalledExactlyOnceWith(REFS.photo)
+      expect(tx.update.mock.calls[0]).toMatchObject([REFS.profile, { avatarUrl: null }])
     })
 
-    it('treats a previous value that is not a string as no avatar', async () => {
-      const { setAvatarUrl } = await import('./usersService')
-      transactionWith({ name: 'Ola', avatarUrl: 7 })
-      await expect(setAvatarUrl('u1', null)).resolves.toBeNull()
-    })
-
-    it('fails when the profile does not exist', async () => {
-      const { setAvatarUrl } = await import('./usersService')
-      const tx = transactionWith(null)
-      await expect(setAvatarUrl('u1', 'new-url')).rejects.toThrow()
+    it('writes nothing when the profile does not exist', async () => {
+      const { saveAvatar } = await import('./usersService')
+      const tx = transactionWith(false)
+      serverHas(undefined)
+      await expect(saveAvatar('u1', photo)).rejects.toThrow('Profil użytkownika nie istnieje.')
+      expect(tx.set).not.toHaveBeenCalled()
       expect(tx.update).not.toHaveBeenCalled()
     })
-  })
 
-  describe('getAvatarUrlFromServer (Issue #56)', () => {
-    it('reads the profile from the server, never from the local cache', async () => {
-      const { getAvatarUrlFromServer } = await import('./usersService')
-      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => true, data: () => ({ avatarUrl: 'url-1' }) })
+    it('succeeds when only the answer was lost: the server has the new address', async () => {
+      const { saveAvatar } = await import('./usersService')
+      let sent: unknown
+      mockRunTransaction.mockImplementationOnce(async (...args: unknown[]) => {
+        await (args[1] as (tx: unknown) => Promise<unknown>)({
+          get: async () => ({ exists: () => true }),
+          set: vi.fn(),
+          update: (_ref: unknown, data: { avatarUrl: unknown }) => {
+            sent = data.avatarUrl
+          },
+        })
+        throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+      })
+      mockGetDocFromServer.mockImplementationOnce(async () => ({ data: () => ({ avatarUrl: sent }) }))
 
-      await expect(getAvatarUrlFromServer('u1')).resolves.toBe('url-1')
-      expect(mockGetDocFromServer).toHaveBeenCalledTimes(1)
-      expect(mockGetDoc).not.toHaveBeenCalled()
+      expect(await saveAvatar('u1', photo)).toBe(sent)
     })
 
-    it('returns null for a missing profile or a value that is not a string', async () => {
-      const { getAvatarUrlFromServer } = await import('./usersService')
-      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => false, data: () => undefined })
-      await expect(getAvatarUrlFromServer('u1')).resolves.toBeNull()
-      mockGetDocFromServer.mockResolvedValueOnce({ exists: () => true, data: () => ({ avatarUrl: 3 }) })
-      await expect(getAvatarUrlFromServer('u1')).resolves.toBeNull()
+    it.each([
+      ['the server has another address', () => serverHas('firestore:users/u1/avatar/photo?v=old')],
+      ['the server cannot be asked', () => mockGetDocFromServer.mockRejectedValueOnce(new Error('offline'))],
+    ])('reports the original error when %s', async (_, answer) => {
+      const { saveAvatar } = await import('./usersService')
+      mockRunTransaction.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+      answer()
+      await expect(saveAvatar('u1', photo)).rejects.toThrow('unavailable')
     })
 
-    it('throws when the server cannot be reached', async () => {
-      const { getAvatarUrlFromServer } = await import('./usersService')
-      mockGetDocFromServer.mockRejectedValueOnce(new Error('unavailable'))
-      await expect(getAvatarUrlFromServer('u1')).rejects.toThrow('unavailable')
+    it('does not ask the server after a refusal', async () => {
+      const { saveAvatar } = await import('./usersService')
+      mockRunTransaction.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'permission-denied' }))
+      await expect(saveAvatar('u1', null)).rejects.toThrow('no')
+      expect(mockGetDocFromServer).not.toHaveBeenCalled()
     })
   })
 })

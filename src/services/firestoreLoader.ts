@@ -53,11 +53,11 @@ export async function loadFirestore(): Promise<FirestoreCode> {
 
 /**
  * The Firestore code, for writing. Refuses when the user signed out or changed the account
- * during the download: the write was meant for the previous session. The Security Rules
+ * during the download: the write was meant for the previous session. Pass `uid` when work done
+ * before this call (e.g. compressing a photo) belongs to that account. The Security Rules
  * check the owner too.
  */
-export async function loadFirestoreForWrite(): Promise<FirestoreCode> {
-  const uid = currentUserId()
+export async function loadFirestoreForWrite(uid = currentUserId()): Promise<FirestoreCode> {
   const loaded = await loadFirestore()
   if (currentUserId() !== uid) {
     throw new ListingError('Sesja zmieniła się w trakcie operacji. Spróbuj ponownie.', 'session-changed')

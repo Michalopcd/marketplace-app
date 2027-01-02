@@ -24,7 +24,7 @@ const itemClassName =
  * and chevron, as the other header actions show their labels.
  */
 export function AccountMenu() {
-  const { user } = useAuth()
+  const { user, avatarUrl } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -71,7 +71,7 @@ export function AccountMenu() {
         aria-label={name ? `${C.menu.photoLinkPrefix} ${name}` : C.menu.photoLinkNoName}
         className="inline-grid min-h-11 min-w-11 place-items-center rounded-full md:hidden"
       >
-        <Avatar name={label} url={user.photoURL} className="size-9 text-[36px]" />
+        <Avatar name={label} url={avatarUrl} className="size-9 text-[36px]" />
       </Link>
       <div ref={rootRef} className="relative max-md:hidden" onKeyDown={closeOnEscape} onBlur={closeOnFocusOut}>
         <button
@@ -85,7 +85,7 @@ export function AccountMenu() {
             isOpen && 'bg-mint text-forest',
           )}
         >
-          <Avatar name={label} url={user.photoURL} className="size-[30px] text-[30px]" />
+          <Avatar name={label} url={avatarUrl} className="size-[30px] text-[30px]" />
           {/* The name comes from the text, so it always contains the visible label
               (WCAG 2.5.3, Issue #78), e.g. "Menu konta: Anna". */}
           <span className="max-w-40 truncate max-lg:sr-only">

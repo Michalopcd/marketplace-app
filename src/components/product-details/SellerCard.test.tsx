@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { PublicUser } from '../../types/user'
 import { SellerCard } from './SellerCard'
@@ -39,6 +39,13 @@ describe('SellerCard', () => {
 
     expect(section().querySelector('img')).toHaveAttribute('src', '/avatar.webp')
     expect(screen.queryByText('AK')).not.toBeInTheDocument()
+  })
+
+  it('shows the initials instead of a photo that cannot be loaded', () => {
+    render(<SellerCard seller={{ ...anna, avatarUrl: '/gone.webp' }} isLoading={false} error={null} />)
+    fireEvent.error(section().querySelector('img') as HTMLImageElement)
+    expect(section().querySelector('img')).toBeNull()
+    expect(screen.getByText('AK')).toBeInTheDocument()
   })
 
   it('keeps its heading while loading', () => {

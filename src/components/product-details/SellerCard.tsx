@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { usePicture } from '../../hooks/usePicture'
 import type { PublicUser } from '../../types/user'
 import { formatDate } from '../../utils/formatting'
 import { PinIcon } from '../icons/icons'
@@ -22,6 +23,33 @@ function initials(name: string): string {
     .join('')
     .slice(0, 2)
     .toUpperCase()
+}
+
+/** The seller's photo; empty while it loads, the initials when there is none. */
+function SellerPhoto({ name, avatarUrl }: Pick<PublicUser, 'name' | 'avatarUrl'>) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const picture = usePicture(avatarUrl)
+
+  if (picture.url && avatarUrl !== failedUrl) {
+    return (
+      <img
+        src={picture.url}
+        alt=""
+        width={52}
+        height={52}
+        className="size-13 shrink-0 rounded-full object-cover"
+        onError={() => setFailedUrl(avatarUrl)}
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-13 shrink-0 place-items-center rounded-full bg-sage font-display text-xl text-forest"
+    >
+      {picture.isLoading ? null : initials(name)}
+    </span>
+  )
 }
 
 export function SellerCard({ seller, isLoading, error }: Props) {
@@ -51,22 +79,7 @@ export function SellerCard({ seller, isLoading, error }: Props) {
       ) : seller ? (
         <>
           <div className="flex items-center gap-3.5">
-            {seller.avatarUrl ? (
-              <img
-                src={seller.avatarUrl}
-                alt=""
-                width={52}
-                height={52}
-                className="size-13 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <span
-                aria-hidden="true"
-                className="grid size-13 shrink-0 place-items-center rounded-full bg-sage font-display text-xl text-forest"
-              >
-                {initials(seller.name)}
-              </span>
-            )}
+            <SellerPhoto name={seller.name} avatarUrl={seller.avatarUrl} />
             <div className="min-w-0">
               <p className="text-base font-bold">{seller.name}</p>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">

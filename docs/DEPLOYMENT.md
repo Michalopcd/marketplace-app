@@ -123,7 +123,8 @@ Automatycznych testów E2E **nie uruchamiamy na produkcji**. Użyj dwóch własn
 - [ ] Formularz odrzuca hasło `Secret123+` i wyjaśnia to przy polu.
 - [ ] Rejestracja z poprawnym hasłem prowadzi do profilu; sesja zostaje po odświeżeniu.
 - [ ] Wylogowanie i ponowne logowanie działają; błędne hasło daje jeden ogólny komunikat.
-- [ ] Edycja profilu i zdjęcia profilowego zapisuje się i zostaje po odświeżeniu.
+- [ ] Edycja profilu i zdjęcia profilowego zapisuje się i zostaje po odświeżeniu, także w nagłówku; po ponownym zalogowaniu zdjęcie nadal tam jest.
+- [ ] Zdjęcie profilowe da się zapisać w Chrome (WebP) i w Safari (JPEG); na koncie B widać je na karcie sprzedającego.
 - [ ] Dodanie ogłoszenia z dwoma zdjęciami działa; zdjęcia mają adres `firebasestorage.googleapis.com`.
 - [ ] Edycja i oznaczenie jako sprzedane działają.
 

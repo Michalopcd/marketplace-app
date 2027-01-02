@@ -26,11 +26,11 @@ const code = {
     removeFavorite: vi.fn(async () => {}),
   },
   users: {
-    checkAndRepairProfile: vi.fn(async () => 'ready'),
-    ensureUserProfile: vi.fn(async () => {}),
+    checkAndRepairProfile: vi.fn(async () => ({ status: 'ready' })),
+    ensureUserProfile: vi.fn(async () => null),
     getPublicUser: vi.fn(async () => null),
     updateProfile: vi.fn(async () => {}),
-    setAvatarUrl: vi.fn(async () => 'https://example.test/old.webp'),
+    saveAvatar: vi.fn(async () => 'firestore:users/anna/avatar/photo?v=1'),
   },
 }
 
@@ -133,7 +133,7 @@ describe('subscriptions while Firestore downloads', () => {
     const check = checkAndRepairProfile('anna', 'Anna')
 
     finish()
-    expect(await check).toBe('ready')
+    expect(await check).toEqual({ status: 'ready' })
     expect(downloads).toBe(1)
   })
 
@@ -164,7 +164,7 @@ describe('a failed download', () => {
 
     await expect(getListing('listing-1')).rejects.toThrow(LOAD_ERROR)
     await expect(addFavorite('anna', 'listing-1')).rejects.toThrow(LOAD_ERROR)
-    expect(await checkAndRepairProfile('anna', 'Anna')).toBe('error')
+    expect(await checkAndRepairProfile('anna', 'Anna')).toEqual({ status: 'error' })
   })
 
   it('is shared by parallel callers: one attempt, reported to the console once', async () => {
@@ -275,7 +275,7 @@ describe('writes while Firestore downloads', () => {
     ['removeFavorite', (s) => s.removeFavorite('anna', 'listing-1'), code.favorites.removeFavorite],
     ['ensureUserProfile', (s) => s.ensureUserProfile('anna', 'Anna'), code.users.ensureUserProfile],
     ['updateProfile', (s) => s.updateProfile('anna', profile), code.users.updateProfile],
-    ['setAvatarUrl', (s) => s.setAvatarUrl('anna', null), code.users.setAvatarUrl],
+    ['saveAvatar', (s) => s.saveAvatar('anna', null), code.users.saveAvatar],
     ['checkAndRepairProfile', (s) => s.checkAndRepairProfile('anna', 'Anna'), code.users.checkAndRepairProfile],
   ]
 
@@ -291,10 +291,10 @@ describe('writes while Firestore downloads', () => {
       currentUserId.mockReturnValue(next)
       finish()
 
-      // The profile check never throws: it reports 'error', as for any other failure.
+      // The profile check never throws: it reports an error, as for any other failure.
       expect(await result).toEqual(
         name === 'checkAndRepairProfile'
-          ? { value: 'error' }
+          ? { value: { status: 'error' } }
           : { error: expect.objectContaining({ name: 'ListingError', code: 'session-changed' }) },
       )
       expect(sent).not.toHaveBeenCalled()
@@ -307,6 +307,16 @@ describe('writes while Firestore downloads', () => {
       expect(sent).toHaveBeenCalledOnce()
       expect(value).toBe(await sent.mock.results[0].value)
     })
+  })
+
+  // The photo is compressed first, so the account can change before the service is even called.
+  it('never save a photo for an account that is not the one signed in', async () => {
+    const { saveAvatar } = await services()
+    currentUserId.mockReturnValue('bartek')
+    const write = saveAvatar('anna', new Blob(['x']))
+    finish()
+    await expect(write).rejects.toMatchObject({ code: 'session-changed' })
+    expect(code.users.saveAvatar).not.toHaveBeenCalled()
   })
 
   it('pass their arguments on unchanged', async () => {
@@ -341,7 +351,7 @@ describe('without a usable Firebase configuration', () => {
     await settle()
     expect(onError.mock.calls[0][0]).toMatchObject({ message: LISTING_ERROR_MESSAGES.unknown })
     expect(await getPublicUser('anna')).toBeNull()
-    expect(await checkAndRepairProfile('anna', 'Anna')).toBe('ready')
+    expect(await checkAndRepairProfile('anna', 'Anna')).toEqual({ status: 'ready' })
     expect(downloads).toBe(0)
   })
 })

@@ -7,6 +7,7 @@ import {
 import {
   fitInFrame,
   MAIN_FRAME,
+  MAX_AVATAR_BYTES,
   MAX_INPUT_FILE_SIZE,
   MAX_OUTPUT_FILE_SIZE,
   THUMB_FRAME,
@@ -37,6 +38,15 @@ export type ImageError =
 
 export type ProcessResult =
   | { ok: true; image: ProcessedImage }
+  | { ok: false; error: ImageError }
+
+/** The compressed profile photo. */
+export type AvatarResult =
+  | { ok: true; blob: Blob }
+  | { ok: false; error: ImageError }
+
+type OpenedImage =
+  | { ok: true; bitmap: ImageBitmap; hasTransparency: boolean }
   | { ok: false; error: ImageError }
 
 type OutputMime = 'image/webp' | 'image/jpeg'
@@ -145,6 +155,7 @@ function canvasToBlob(
 async function encodeWithSizeLimit(
   canvas: HTMLCanvasElement,
   mimeType: OutputMime,
+  sizeLimit = MAX_OUTPUT_FILE_SIZE,
 ): Promise<Blob | null> {
   let quality =
     mimeType === 'image/webp'
@@ -162,7 +173,7 @@ async function encodeWithSizeLimit(
       return null
     }
 
-    if (blob.size < MAX_OUTPUT_FILE_SIZE) {
+    if (blob.size < sizeLimit) {
       return blob
     }
 
@@ -230,7 +241,7 @@ async function encodeImagePair(
   }
 }
 
-function processingError(message: string): ProcessResult {
+function processingError(message: string): { ok: false; error: ImageError } {
   return {
     ok: false,
     error: {
@@ -258,6 +269,70 @@ function getProcessingErrorMessage(error: unknown): string {
   return IMAGE_SERVICE_ERRORS.corrupt
 }
 
+/** Checks the size and the real type of the file and decodes it. The caller closes the bitmap. */
+async function openImage(file: File): Promise<OpenedImage> {
+  if (file.size > MAX_INPUT_FILE_SIZE) {
+    return { ok: false, error: { type: 'validation', message: IMAGE_SERVICE_ERRORS.tooLarge } }
+  }
+
+  const typeResult = await validateFileType(file)
+  if (!typeResult.valid) {
+    return { ok: false, error: { type: 'validation', message: typeResult.reason } }
+  }
+
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    return processingError(IMAGE_SERVICE_ERRORS.corrupt)
+  }
+
+  if (!(bitmap.width > 0 && bitmap.height > 0)) {
+    bitmap.close()
+    return processingError(IMAGE_SERVICE_ERRORS.corrupt)
+  }
+
+  // PNG and WebP can be transparent.
+  return { ok: true, bitmap, hasTransparency: typeResult.mime !== 'image/jpeg' }
+}
+
+const AVATAR_SHRINK_STEP = 0.8
+const MIN_AVATAR_SIDE = 64
+
+/**
+ * The profile photo (Issue #84): one picture of at most 400 × 300 px and `MAX_AVATAR_BYTES`,
+ * re-encoded, so without the original's metadata. A file still too large at the lowest quality
+ * is made smaller. WebP, or JPEG where the browser cannot write WebP.
+ */
+export async function processAvatar(file: File): Promise<AvatarResult> {
+  const opened = await openImage(file)
+  if (!opened.ok) return opened
+  const { bitmap, hasTransparency } = opened
+
+  try {
+    let size = fitInFrame({ width: bitmap.width, height: bitmap.height }, THUMB_FRAME)
+
+    for (;;) {
+      const canvas = drawToCanvas(bitmap, size.width, size.height, hasTransparency)
+      try {
+        const limit = MAX_AVATAR_BYTES + 1
+        const blob =
+          (await encodeWithSizeLimit(canvas, 'image/webp', limit)) ??
+          (await encodeWithSizeLimit(createOpaqueCanvas(canvas), 'image/jpeg', limit))
+        return blob ? { ok: true, blob } : processingError(IMAGE_SERVICE_ERRORS.corrupt)
+      } catch (error) {
+        const isTooLarge = error instanceof Error && error.message === IMAGE_SERVICE_ERRORS.outputTooLarge
+        if (!isTooLarge || Math.max(size.width, size.height) <= MIN_AVATAR_SIDE) throw error
+      }
+      size = fitInFrame(size, { width: size.width * AVATAR_SHRINK_STEP, height: size.height * AVATAR_SHRINK_STEP })
+    }
+  } catch (error) {
+    return processingError(getProcessingErrorMessage(error))
+  } finally {
+    bitmap.close()
+  }
+}
+
 /**
  * Przetwarza jedno zdjęcie:
  * - waliduje rozmiar i format wejściowy;
@@ -271,48 +346,11 @@ function getProcessingErrorMessage(error: unknown): string {
 export async function processImage(
   file: File,
 ): Promise<ProcessResult> {
-  if (file.size > MAX_INPUT_FILE_SIZE) {
-    return {
-      ok: false,
-      error: {
-        type: 'validation',
-        message: IMAGE_SERVICE_ERRORS.tooLarge,
-      },
-    }
-  }
-
-  const typeResult = await validateFileType(file)
-
-  if (!typeResult.valid) {
-    return {
-      ok: false,
-      error: {
-        type: 'validation',
-        message: typeResult.reason,
-      },
-    }
-  }
-
-  let bitmap: ImageBitmap
+  const opened = await openImage(file)
+  if (!opened.ok) return opened
+  const { bitmap, hasTransparency } = opened
 
   try {
-    bitmap = await createImageBitmap(file, {
-      imageOrientation: 'from-image',
-    })
-  } catch {
-    return processingError(IMAGE_SERVICE_ERRORS.corrupt)
-  }
-
-  try {
-    if (
-      !Number.isFinite(bitmap.width) ||
-      !Number.isFinite(bitmap.height) ||
-      bitmap.width <= 0 ||
-      bitmap.height <= 0
-    ) {
-      return processingError(IMAGE_SERVICE_ERRORS.corrupt)
-    }
-
     const mainDims = fitInFrame(
       {
         width: bitmap.width,
@@ -328,11 +366,6 @@ export async function processImage(
       },
       THUMB_FRAME,
     )
-
-    // PNG i WebP mogą mieć przezroczystość.
-    const hasTransparency =
-      typeResult.mime === 'image/png' ||
-      typeResult.mime === 'image/webp'
 
     const mainCanvas = drawToCanvas(
       bitmap,

@@ -231,6 +231,28 @@ export async function favoriteIdsOf(uid: string): Promise<string[]> {
   return ids
 }
 
+/** The photo address the account has in Firebase Auth, or `null`. Read-only. */
+export async function authPhotoUrlOf(uid: string): Promise<string | null> {
+  assertSafeId(uid, 'uid')
+  const response = await adminFetch(identityToolkit(`projects/${PROJECT_ID}/accounts:lookup`), {
+    method: 'POST',
+    body: JSON.stringify({ localId: [uid] }),
+  })
+  await expectOk(response, `Look up account ${uid}`)
+  const { users } = (await response.json()) as { users: [{ photoUrl?: string }] }
+  return users[0].photoUrl ?? null
+}
+
+/** The profile photo in Firestore (Issue #84), or `null`. Read-only. */
+export async function avatarOf(uid: string): Promise<Buffer | null> {
+  assertSafeId(uid, 'uid')
+  const response = await adminFetch(`${firestoreBase()}/users/${uid}/avatar/photo`)
+  if (response.status === 404) return null
+  await expectOk(response, `Read users/${uid}/avatar/photo`)
+  const { fields } = (await response.json()) as { fields: { data: { bytesValue: string } } }
+  return Buffer.from(fields.data.bytesValue, 'base64')
+}
+
 /** Object names under `users/{uid}/` (the trailing slash keeps "uid1" from matching "uid10"). Read-only. */
 export async function filesOf(uid: string): Promise<string[]> {
   assertSafeId(uid, 'uid')
@@ -263,7 +285,7 @@ export async function readFile(name: string): Promise<{ bytes: Buffer; contentTy
 
 /**
  * Removes ONE test account and everything it owns: its listings (by `userId`),
- * its favorites, its profile `/users/{uid}`, its files under `users/{uid}/` and the account.
+ * its favorites, its photo and profile `/users/{uid}`, its files under `users/{uid}/` and the account.
  * Missing items are fine; other accounts' data is never read for deletion.
  */
 export async function deleteUserData(uid: string): Promise<void> {
@@ -293,11 +315,9 @@ export async function deleteUserData(uid: string): Promise<void> {
     )
   }
 
-  await expectOk(
-    await adminFetch(`${firestoreBase()}/users/${uid}`, { method: 'DELETE' }),
-    `Delete users/${uid}`,
-    true,
-  )
+  for (const path of [`users/${uid}/avatar/photo`, `users/${uid}`]) {
+    await expectOk(await adminFetch(`${firestoreBase()}/${path}`, { method: 'DELETE' }), `Delete ${path}`, true)
+  }
 
   const prefix = `users/${uid}/`
   for (const name of await filesOf(uid)) {

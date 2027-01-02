@@ -1,9 +1,48 @@
 import { randomUUID } from 'node:crypto'
-import { filesOf, getDocument } from './emulator'
+import { authPhotoUrlOf, avatarOf, filesOf, getDocument } from './emulator'
 import { logIn } from './fixtures/auth'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { createListingAs, expect, makeJpeg, test, updateListingAs } from './fixtures/listings'
 import { loc } from './helpers'
+
+/** Reads of profile photos this page asks Firestore for from now on (Issue #84). */
+function countPhotoReads(page: Page): () => number {
+  let reads = 0
+  page.on('request', (request) => {
+    const body = decodeURIComponent((request.postData() ?? '').replaceAll('+', ' '))
+    reads += body.match(/"addTarget":\{"documents":\{"documents":\["[^"]*\/avatar\/photo"/g)?.length ?? 0
+  })
+  return () => reads
+}
+
+async function asGuest(browser: Browser, run: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext()
+  try {
+    await run(await context.newPage())
+  } finally {
+    await context.close()
+  }
+}
+
+/** A PNG of random pixels. */
+async function makeNoisePng(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 600
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D
+    const image = context.createImageData(canvas.width, canvas.height)
+    for (let i = 0; i < image.data.length; i++) image.data[i] = i % 4 === 3 ? 255 : Math.random() * 256
+    context.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  return Buffer.from(base64, 'base64')
+}
+
+const photoIn = (scope: ReturnType<Page['locator']>) => scope.locator('img[src^="blob:"]')
+/** The browser has really decoded the picture. */
+const expectShown = (image: ReturnType<Page['locator']>) =>
+  expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
 
 /**
  * PROFILE and EDIT PROFILE on the emulators (Issue #57). `registeredUser` and
@@ -34,7 +73,7 @@ test.describe('Profile', () => {
     })
     // D4: only a local preview until "Zapisz zmiany".
     await expect(page.getByRole('img', { name: 'Podgląd nowego zdjęcia' })).toBeVisible()
-    expect((await filesOf(registeredUser.localId)).filter((f) => f.includes('/avatar/'))).toEqual([])
+    expect(await avatarOf(registeredUser.localId)).toBeNull()
 
     await page.getByRole('button', { name: 'Zapisz zmiany' }).click()
 
@@ -43,21 +82,23 @@ test.describe('Profile', () => {
     const card = loc.profileCard(page, name)
     await expect(card).toContainText('Gdańsk')
     await expect(card).toContainText('Oddaję rzeczy w dobre ręce.')
-    await expect(card.getByRole('img', { name: `Zdjęcie profilowe: ${name}` }).locator('img')).toHaveAttribute(
-      'src',
-      /\/users%2F[^%]+%2Favatar%2F/,
-    )
+    await expectShown(photoIn(card.getByRole('img', { name: `Zdjęcie profilowe: ${name}` })))
+    await expectShown(photoIn(page.getByRole('banner')).first())
     await expect(loc.accountButton(page)).toHaveAccessibleName(`Menu konta: ${name}`)
 
-    // Firestore and Storage: the URL points at the one stored photo.
+    // Firestore: the address points at the photo saved next to the profile; Storage is not used.
     const profile = await getDocument('users', registeredUser.localId)
     expect(profile).toMatchObject({ name, location: 'Gdańsk', bio: 'Oddaję rzeczy w dobre ręce.' })
-    const avatars = (await filesOf(registeredUser.localId)).filter((f) => f.includes('/avatar/'))
-    expect(avatars).toHaveLength(1)
+    expect(profile?.avatarUrl).toMatch(new RegExp(`^firestore:users/${registeredUser.localId}/avatar/photo\\?v=[0-9a-f-]{36}$`))
+    const saved = await avatarOf(registeredUser.localId)
+    expect(saved?.length).toBeGreaterThan(100)
+    expect(saved?.length).toBeLessThanOrEqual(60_000)
+    expect((await filesOf(registeredUser.localId)).filter((f) => f.includes('/avatar/'))).toEqual([])
 
     // The seller card shows the new public profile.
     await page.goto(`/product/${ownListing.id}`)
     await expect(page.getByRole('main')).toContainText(name)
+    await expectShown(photoIn(page.getByRole('region', { name: 'Sprzedający' })))
 
     // A reload keeps the name in the header (Firebase Auth displayName, D3).
     await page.reload()
@@ -65,7 +106,112 @@ test.describe('Profile', () => {
     expect(consoleErrors).toEqual([])
   })
 
-  test('removes the photo and leaves no file in Storage', async ({ page, registeredUser }) => {
+  test('a photo costs one read per page load, and none when the user has just saved it', async ({
+    page,
+    browser,
+    registeredUser,
+    ownListing,
+  }) => {
+    await logIn(page, registeredUser)
+    await page.goto('/profile/edit')
+    const readsAfterSaving = countPhotoReads(page)
+    // Noise is the hardest to compress: the saved photo must still fit in 60 kB.
+    await page.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles({
+      name: 'ja.png',
+      mimeType: 'image/png',
+      buffer: await makeNoisePng(page),
+    })
+    await page.getByRole('button', { name: 'Zapisz zmiany' }).click()
+    await expect(page).toHaveURL(/\/profile$/)
+    const own = loc.profileCard(page, registeredUser.displayName)
+    await expectShown(photoIn(own))
+    expect(readsAfterSaving()).toBe(0)
+    expect((await avatarOf(registeredUser.localId))?.length).toBeLessThanOrEqual(60_000)
+
+    // Header, PROFILE, EDIT PROFILE and back: the same picture, read once.
+    const reads = countPhotoReads(page)
+    await page.reload()
+    await expectShown(photoIn(own))
+    await own.getByRole('link', { name: 'Edytuj profil' }).click()
+    await expectShown(photoIn(page.getByRole('main')))
+    await page.goBack()
+    await expectShown(photoIn(own))
+    await expectShown(photoIn(page.getByRole('banner')).first())
+    expect(reads()).toBe(1)
+
+    await asGuest(browser, async (guest) => {
+      const guestReads = countPhotoReads(guest)
+      await guest.goto('/marketplace')
+      await expect(guest.getByRole('link', { name: ownListing.title, exact: true })).toBeVisible()
+      expect(guestReads()).toBe(0)
+      await guest.goto(`/product/${ownListing.id}`)
+      await expectShown(photoIn(guest.getByRole('region', { name: 'Sprzedający' })))
+      expect(guestReads()).toBe(1)
+    })
+  })
+
+  test('after signing in again the header takes the photo from the profile, not from Firebase Auth', async ({
+    page,
+    browser,
+    registeredUser,
+  }) => {
+    await logIn(page, registeredUser)
+    await page.goto('/profile/edit')
+    await page.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles({
+      name: 'ja.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await makeJpeg(page, 600, 600),
+    })
+    await page.getByRole('button', { name: 'Zapisz zmiany' }).click()
+    await expect(page).toHaveURL(/\/profile$/)
+    const header = photoIn(page.getByRole('banner')).first()
+    await expectShown(header)
+    expect(await authPhotoUrlOf(registeredUser.localId)).toBeNull()
+
+    await loc.accountButton(page).click()
+    await loc.logoutButton(page).click()
+    await expect(header).toHaveCount(0)
+    await logIn(page, registeredUser)
+    await expectShown(header)
+
+    // Another browser knows only what the server has.
+    await asGuest(browser, async (other) => {
+      await logIn(other, registeredUser)
+      await other.goto('/marketplace')
+      await expectShown(photoIn(other.getByRole('banner')).first())
+    })
+  })
+
+  test('a lost connection keeps the old state; a lost answer counts as saved', async ({ page, registeredUser }) => {
+    const COMMIT = /\/documents:commit/
+    await logIn(page, registeredUser)
+    await page.goto('/profile/edit')
+    await page.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles({
+      name: 'ja.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await makeJpeg(page, 600, 600),
+    })
+
+    await page.route(COMMIT, (route) => route.abort('connectionfailed'))
+    await page.getByRole('button', { name: 'Zapisz zmiany' }).click()
+    // Firestore tries 5 times, waiting longer before each, about 8 s in all.
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('zdjęci', { timeout: 20_000 })
+    expect(await avatarOf(registeredUser.localId)).toBeNull()
+    expect(await getDocument('users', registeredUser.localId)).toMatchObject({ avatarUrl: null })
+    await page.unroute(COMMIT)
+
+    // The server saves every attempt, but none of its answers arrives.
+    await page.route(COMMIT, async (route) => {
+      await route.fetch()
+      await route.abort('connectionfailed')
+    })
+    await page.getByRole('button', { name: 'Zapisz zmiany' }).click()
+    await expect(page).toHaveURL(/\/profile$/, { timeout: 20_000 })
+    await expectShown(photoIn(loc.profileCard(page, registeredUser.displayName)))
+    expect(await avatarOf(registeredUser.localId)).not.toBeNull()
+  })
+
+  test('removes the photo and leaves nothing of it in Firestore', async ({ page, registeredUser }) => {
     await logIn(page, registeredUser)
     await page.goto('/profile/edit')
     await page.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles({
@@ -83,7 +229,8 @@ test.describe('Profile', () => {
 
     await expect(page).toHaveURL(/\/profile$/)
     await expect.poll(() => getDocument('users', registeredUser.localId)).toMatchObject({ avatarUrl: null })
-    expect((await filesOf(registeredUser.localId)).filter((f) => f.includes('/avatar/'))).toEqual([])
+    expect(await avatarOf(registeredUser.localId)).toBeNull()
+    await expect(photoIn(page.locator('body'))).toHaveCount(0)
   })
 
   test('shows validation errors and saves nothing', async ({ page, registeredUser }) => {

@@ -39,20 +39,20 @@ describe('saveProfile (Issue #57)', () => {
     expect(result).toEqual({ session: { displayName: 'Ola' }, avatarFailed: false, sessionFailed: false })
   })
 
-  it('uploads a new avatar after the text and puts its URL in the session', async () => {
+  it('uploads a new avatar after the text; its address goes to the store, not to Firebase Auth', async () => {
     const result = await saveProfile('u1', values, { kind: 'new', file })
 
     expect(uploadAvatar).toHaveBeenCalledWith('u1', file)
     expect(updateProfile.mock.invocationCallOrder[0]).toBeLessThan(uploadAvatar.mock.invocationCallOrder[0])
-    expect(updateSessionProfile).toHaveBeenCalledWith('u1', { displayName: 'Ola', photoURL: 'https://img/new.webp' })
-    expect(result.session).toEqual({ displayName: 'Ola', photoURL: 'https://img/new.webp' })
+    expect(updateSessionProfile).toHaveBeenCalledWith('u1', { displayName: 'Ola' })
+    expect(result.session).toEqual({ displayName: 'Ola', avatarUrl: 'https://img/new.webp' })
   })
 
   it('removes the avatar and clears the session photo', async () => {
     const result = await saveProfile('u1', values, { kind: 'remove' })
 
     expect(removeAvatar).toHaveBeenCalledWith('u1')
-    expect(result.session).toEqual({ displayName: 'Ola', photoURL: null })
+    expect(result.session).toEqual({ displayName: 'Ola', avatarUrl: null })
   })
 
   it('throws and changes nothing else when the text cannot be saved', async () => {

@@ -15,6 +15,12 @@ export const MAX_INPUT_FILE_SIZE = 5 * 1024 * 1024
 /** Maximum output file size in bytes (2 MB – Storage Rules limit from #34). */
 export const MAX_OUTPUT_FILE_SIZE = 2 * 1024 * 1024
 
+/** Maximum size of a profile photo in bytes, the same as in `firestore.rules` (Issue #84). */
+export const MAX_AVATAR_BYTES = 60_000
+
+/** Larger pictures are not shown: a small file can unpack to gigabytes of memory (Issue #84). */
+export const MAX_PICTURE_SIDE = MAIN_FRAME.width
+
 /**
  * Fits `src` inside `frame` preserving aspect ratio, without cropping and
  * without upscaling. Returns integer dimensions (minimum 1 px per side).

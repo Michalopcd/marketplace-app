@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePicture } from '../../hooks/usePicture'
 import { cn } from '../../utils/cn'
 import { initialOf } from '../../utils/profileDisplay'
 
@@ -13,12 +14,13 @@ interface AvatarProps {
 /**
  * Round profile photo (Issue #57) with the initial as a fallback. The size comes
  * from `className` (e.g. `size-9`), so the header, the card and the form share it.
- * A photo that fails to load (e.g. a deleted file still in Firebase Auth) shows the initial.
+ * A photo that fails to load (e.g. one deleted elsewhere) shows the initial.
  */
 export function Avatar({ name, url, label, className }: AvatarProps) {
   // The URL that failed to load; a new URL is tried again (state keyed by the URL).
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const showPhoto = Boolean(url) && url !== failedUrl
+  const picture = usePicture(url)
+  const showPhoto = picture.url !== null && url !== failedUrl
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true }
 
   return (
@@ -29,15 +31,15 @@ export function Avatar({ name, url, label, className }: AvatarProps) {
         className,
       )}
     >
-      {showPhoto && url ? (
+      {showPhoto && picture.url ? (
         <img
-          src={url}
+          src={picture.url}
           alt=""
           className="size-full object-cover"
           decoding="async"
-          onError={() => setFailedUrl(url)}
+          onError={() => setFailedUrl(url ?? null)}
         />
-      ) : (
+      ) : picture.isLoading ? null : (
         <span className="text-[0.45em] leading-none">{initialOf(name)}</span>
       )}
     </span>

@@ -152,16 +152,15 @@ describe('production rules: owner and fields', () => {
 })
 
 describe('production rules: avatar', () => {
-  it('accept an own avatar from the production bucket', async () => {
-    await assertSucceeds(setAvatar(link(`users/${OWNER}/avatar/a1.webp`)))
+  const avatar = (uid: string) => `firestore:users/${uid}/avatar/photo?v=0b5e2f7c-1a2b-4c3d-8e9f-0123456789ab`
+
+  it('accept the own photo in Firestore', async () => {
+    await assertSucceeds(setAvatar(avatar(OWNER)))
     await assertSucceeds(setAvatar(null))
   })
 
-  it.each(FOREIGN_ORIGINS)('reject %s', async (_, origin) => {
-    await assertFails(setAvatar(link(`users/${OWNER}/avatar/a1.webp`, origin)))
-  })
-
-  it("reject another user's avatar", async () => {
-    await assertFails(setAvatar(link('users/user-2/avatar/a1.webp')))
+  it("reject another user's photo and a file in Storage, also in the production bucket", async () => {
+    await assertFails(setAvatar(avatar('user-2')))
+    await assertFails(setAvatar(link(`users/${OWNER}/avatar/a1.webp`)))
   })
 })

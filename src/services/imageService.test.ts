@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IMAGE_SERVICE_ERRORS, processImage } from './imageService'
+import { IMAGE_SERVICE_ERRORS, processAvatar, processImage } from './imageService'
 import { FILE_TYPE_ERRORS } from '../utils/imageFileType'
-import { MAX_INPUT_FILE_SIZE, MAX_OUTPUT_FILE_SIZE } from '../utils/imageSize'
+import { MAX_AVATAR_BYTES, MAX_INPUT_FILE_SIZE, MAX_OUTPUT_FILE_SIZE } from '../utils/imageSize'
 
 function jpegBytes(): number[] {
   return [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]
@@ -265,6 +265,63 @@ describe('processImage – transparency', () => {
     await processImage(makeJpegFile())
     const fillCalls = mockCtx.fillRect.mock.calls.length
     expect(fillCalls).toBeGreaterThan(0)
+  })
+})
+
+describe('processAvatar (Issue #84)', () => {
+  /** An encoder whose files have this size for a canvas width and quality. */
+  const encode = (sizeOf: (width: number, quality: number) => number, supported = ['image/webp', 'image/jpeg']) =>
+    mockCanvas.toBlob.mockImplementation((callback: (blob: Blob | null) => void, type: string, quality: number) => {
+      const actual = supported.includes(type) ? type : 'image/png'
+      callback(new Blob([new Uint8Array(sizeOf(mockCanvas.width, quality))], { type: actual }))
+    })
+
+  it('makes one WebP of at most 400 × 300 px', async () => {
+    encode(() => MAX_AVATAR_BYTES)
+    const result = await processAvatar(makeJpegFile())
+    expect(result).toMatchObject({ ok: true, blob: { type: 'image/webp', size: MAX_AVATAR_BYTES } })
+    expect([mockCanvas.width, mockCanvas.height]).toEqual([400, 300])
+    expect(mockCanvas.toBlob).toHaveBeenCalledOnce()
+    expect(mockClose).toHaveBeenCalledOnce()
+  })
+
+  it('lowers the quality and then the size until the file fits in 60 kB', async () => {
+    encode((width, quality) => (width > 260 || quality > 0.6 ? MAX_AVATAR_BYTES + 1 : 50_000))
+    const result = await processAvatar(makeJpegFile())
+    expect(result).toMatchObject({ ok: true, blob: { size: 50_000 } })
+    expect(mockCanvas.width).toBeLessThanOrEqual(260)
+    expect(mockCanvas.width / mockCanvas.height).toBeCloseTo(4 / 3, 1)
+  })
+
+  it('uses JPEG, with the same limit, where the browser cannot write WebP (Safari)', async () => {
+    encode((width) => (width > 300 ? MAX_AVATAR_BYTES + 1 : 40_000), ['image/jpeg'])
+    expect(await processAvatar(makePngFile())).toMatchObject({ ok: true, blob: { type: 'image/jpeg', size: 40_000 } })
+  })
+
+  it('ends with an error when no size fits', async () => {
+    encode(() => MAX_AVATAR_BYTES + 1)
+    expect(await processAvatar(makeJpegFile())).toMatchObject({
+      ok: false,
+      error: { message: IMAGE_SERVICE_ERRORS.outputTooLarge },
+    })
+    expect(mockClose).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a wrong type, a renamed file and a file above 5 MB', async () => {
+    const gif = makeFile([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0], 'image/gif', 'a.gif')
+    expect(await processAvatar(gif)).toMatchObject({ ok: false, error: { type: 'validation' } })
+    expect(await processAvatar(makeFile(pngBytes(), 'image/jpeg', 'fake.jpg'))).toMatchObject({
+      error: { message: FILE_TYPE_ERRORS.mismatch },
+    })
+    expect(await processAvatar(makeFile(jpegBytes(), 'image/jpeg', 'a.jpg', MAX_INPUT_FILE_SIZE + 1))).toMatchObject({
+      error: { message: IMAGE_SERVICE_ERRORS.tooLarge },
+    })
+    expect(createImageBitmap).not.toHaveBeenCalled()
+  })
+
+  it('reports a damaged file', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('decode failed')))
+    expect(await processAvatar(makeJpegFile())).toMatchObject({ error: { message: IMAGE_SERVICE_ERRORS.corrupt } })
   })
 })
 

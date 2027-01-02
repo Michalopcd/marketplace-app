@@ -101,8 +101,7 @@ function canceledError(): StorageError {
   return new StorageError(STORAGE_ERROR_MESSAGES.canceled, 'storage/canceled')
 }
 
-/** Shared with other services in `src/services/` (avatars, Issue #56); not for components. */
-export function uploadBlob(
+function uploadBlob(
   path: string,
   blob: Blob,
   contentType: string,
@@ -166,7 +165,7 @@ export function uploadBlob(
  * Brak pliku jest traktowany jako sukces.
  * Pozostałe błędy są przekazywane dalej.
  */
-export async function deleteFile(path: string): Promise<void> {
+async function deleteFile(path: string): Promise<void> {
   const storage = getFirebaseStorage()
 
   try {

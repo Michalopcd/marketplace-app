@@ -34,7 +34,7 @@ Aplikacja nie ma obecnie potwierdzania e-maila, resetowania hasła, usuwania kon
 | Ulubione | odczyt, dodanie, usunięcie | brak | brak |
 | Ogłoszenie | odczyt, tworzenie, edycja, usunięcie | odczyt | odczyt |
 | Zdjęcie ogłoszenia | odczyt, dodanie, usunięcie | odczyt | odczyt |
-| Zdjęcie profilowe | odczyt, lista plików, dodanie, usunięcie | odczyt | odczyt |
+| Zdjęcie profilowe `/users/{uid}/avatar/photo` | odczyt, zapis, usunięcie | odczyt | odczyt |
 | Pozostałe ścieżki | brak | brak | brak |
 
 - Profil można pobrać tylko po identyfikatorze; pobranie listy użytkowników jest zablokowane.
@@ -73,13 +73,17 @@ React domyślnie zabezpiecza wyświetlany tekst przed wstrzyknięciem HTML, a ap
 |---|---|
 | Przed przetworzeniem | JPG, PNG lub WebP do 5 MB; sygnatura pliku, typ i rozszerzenie muszą się zgadzać |
 | Przetwarzanie | zmniejszenie i ponowny zapis jako WebP lub JPEG, co usuwa metadane, w tym EXIF i GPS |
-| Reguły Storage | WebP lub JPEG ze zgodnym rozszerzeniem; zdjęcie ogłoszenia poniżej 2 MB, zdjęcie profilowe poniżej 1 MB |
+| Reguły Storage | WebP lub JPEG ze zgodnym rozszerzeniem; zdjęcie ogłoszenia poniżej 2 MB |
+| Reguły Firestore | zdjęcie profilowe: tylko pole `data`, najwyżej 60 000 bajtów, sygnatura WebP lub JPEG |
+| Przed wyświetleniem | zdjęcie profilowe: format z bajtów pliku, bok najwyżej 1200 px; mały plik mógłby się rozpakować do gigabajtów pamięci |
 
-Dwa pierwsze etapy działają w przeglądarce. Reguły Storage widzą typ podany przez klienta, ale **nie sprawdzają treści pliku** ani nie usuwają metadanych.
+Dwa pierwsze etapy działają w przeglądarce. Reguły Storage widzą typ podany przez klienta, ale **nie sprawdzają treści pliku** ani nie usuwają metadanych. Reguły Firestore sprawdzają tylko rozmiar i sygnaturę (pierwsze bajty), a **nie cały plik**: zmodyfikowany klient może zapisać uszkodzone zdjęcie albo dopisać dane za sygnaturą. Zdjęcie trafia wyłącznie do `<img>` jako `image/webp` lub `image/jpeg`, więc taka treść nie jest wykonywana, a uszkodzony plik zastępuje inicjał.
 
 ### Adresy zdjęć
 
-Ogłoszenie i profil mogą zawierać tylko adres pliku w dozwolonym Storage: pełny początek adresu (protokół, host i bucket), folder właściciela, a w ogłoszeniu także folder tego ogłoszenia. Nazwy obu plików i oba adresy muszą odpowiadać `id` zdjęcia i mieć to samo rozszerzenie: `webp` albo `jpg`.
+Profil może wskazywać tylko własne zdjęcie w Firestore: `firestore:users/{uid}/avatar/photo?v={wersja}`. Inny adres jest odrzucany; wyjątkiem jest niezmieniony adres sprzed Issue #84, żeby stary lokalny profil dało się edytować.
+
+Ogłoszenie może zawierać tylko adres pliku w dozwolonym Storage: pełny początek adresu (protokół, host i bucket), folder właściciela i tego ogłoszenia. Nazwy obu plików i oba adresy muszą odpowiadać `id` zdjęcia i mieć to samo rozszerzenie: `webp` albo `jpg`.
 
 Dozwolony Storage zwraca jedna funkcja, `storageOrigin()` w `firestore.rules`:
 

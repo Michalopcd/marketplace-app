@@ -112,7 +112,7 @@ async function deleteAccount(uid: string): Promise<void> {
 
 /**
  * Removes everything a test created for its own accounts: their listings,
- * their favorites, their profile documents, their files and the accounts themselves.
+ * their favorites, profile photos, profile documents, their files and the accounts themselves.
  */
 export async function deleteTestUsersData(uids: readonly string[]): Promise<void> {
   for (const uid of uids) {
@@ -126,6 +126,7 @@ export async function deleteTestUsersData(uids: readonly string[]): Promise<void
       requireSafeId(listingId)
       await deleteDocument(`users/${uid}/favorites/${listingId}`)
     }
+    await deleteDocument(`users/${uid}/avatar/photo`)
     await deleteDocument(`users/${uid}`)
 
     for (const name of await filesOf(uid)) {

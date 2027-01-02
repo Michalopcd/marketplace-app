@@ -198,7 +198,7 @@ describe('AccountMenu', () => {
 })
 
 describe('AccountMenu – profile photo (Issue #57)', () => {
-  const withPhoto: AuthState = { ...signedIn, user: { ...anna, photoURL: 'https://img/anna.webp' } }
+  const withPhoto: AuthState = { ...signedIn, avatarUrl: 'https://img/anna.webp' }
   const profileLink = () => screen.getByRole('link', { name: 'Mój profil: Anna' })
 
   it('below 768 px is a 36×36 photo linking straight to the profile, without the name', () => {

@@ -29,14 +29,15 @@ export async function saveProfile(
 ): Promise<SaveProfileResult> {
   await updateProfile(uid, values)
 
-  const session: SessionProfileChanges = { displayName: values.name.trim() }
+  const displayName = values.name.trim()
+  const session: SessionProfileChanges = { displayName }
   let avatarFailed = false
 
   try {
-    if (avatar.kind === 'new') session.photoURL = await uploadAvatar(uid, avatar.file)
+    if (avatar.kind === 'new') session.avatarUrl = await uploadAvatar(uid, avatar.file)
     if (avatar.kind === 'remove') {
       await removeAvatar(uid)
-      session.photoURL = null
+      session.avatarUrl = null
     }
   } catch {
     avatarFailed = true
@@ -44,7 +45,7 @@ export async function saveProfile(
 
   let sessionFailed = false
   try {
-    await updateSessionProfile(uid, session)
+    await updateSessionProfile(uid, { displayName })
   } catch {
     sessionFailed = true
   }
