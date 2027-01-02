@@ -171,11 +171,8 @@ function ProductView({ listing, isOwner }: { listing: Listing; isOwner: boolean 
 /** PRODUCT DETAILS (`/product/:id`, Issue #14): gallery, details, seller, favorites. */
 export function ProductDetails() {
   const { id } = useParams()
-  const { listing, isLoading, error, firestoreError, isStale, retry, isNotFound } = useListing(id)
+  const { listing, isLoading, error, isStale, retry, isNotFound } = useListing(id)
   const { user } = useAuth()
-  // A read that failed is not a missing listing (only the owner of a
-  // Firestore listing could tell, and only after it loads).
-  const loadError = error ?? firestoreError
   const { state } = useLocation()
   const returnTo = getReturnTo(state)
 
@@ -198,10 +195,10 @@ export function ProductDetails() {
 
       {isLoading ? (
         <ProductDetailsSkeleton />
-      ) : loadError ? (
+      ) : error ? (
         <>
           <h1 className="sr-only">{PRODUCT_DETAILS.loadErrorTitle}</h1>
-          <ErrorMessage message={loadError} onRetry={retry} />
+          <ErrorMessage message={error} onRetry={retry} />
         </>
       ) : isNotFound || !listing ? (
         <EmptyState

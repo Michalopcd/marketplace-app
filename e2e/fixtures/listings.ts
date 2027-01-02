@@ -14,6 +14,9 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
+  type DocumentData,
+  type DocumentReference,
   type Firestore,
 } from 'firebase/firestore'
 import { connectStorageEmulator, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
@@ -135,11 +138,30 @@ export async function createListingsAs(
   })
 }
 
+/**
+ * Many listings of `owner` saved in one write, so they share one creation time (rules apply).
+ * The emulator queues every write for the tabs of earlier tests too, although they are closed:
+ * a hundred separate writes late in a run used over 1 GB and ended in errors 500 (Issue #84).
+ */
+export async function createListingsAtOnceAs(
+  owner: EmulatorAccount,
+  listings: readonly { title: string; fields?: ListingFields }[],
+): Promise<void> {
+  await asOwner(owner, async (client) => {
+    const batch = writeBatch(client.db)
+    for (const { title, fields = {} } of listings) {
+      await writeListing(client, owner, title, fields, (listing, data) => batch.set(listing, data))
+    }
+    await batch.commit()
+  })
+}
+
 async function writeListing(
   { uid, db, storage }: OwnerClient,
   owner: EmulatorAccount,
   title: string,
   fields: ListingFields,
+  save: (listing: DocumentReference, data: DocumentData) => unknown = setDoc,
 ): Promise<OwnListing> {
   // The rules require a profile before the first listing (US-4.2); created once,
   // since a second create would change `createdAt`, which the rules refuse.
@@ -179,7 +201,7 @@ async function writeListing(
   }
 
   const description = fields.description ?? 'Ogłoszenie przygotowane przez test E2E (Issue #41).'
-  await setDoc(listingRef, {
+  await save(listingRef, {
     userId: uid,
     title,
     description,

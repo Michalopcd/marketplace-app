@@ -7,16 +7,17 @@ import type {
   ImageChanges,
   ImageToUpload,
   ListingsErrorHandler,
+  ListingSnapshot,
   ListingsSnapshotHandler,
 } from './firestore/listings'
-import type { ListingsPage, ListingsPageOptions } from './firestore/listingPages'
+import type { FirstListings, ListingsPage, ListingsPageOptions } from './firestore/listingPages'
 import { loadFirestore, loadFirestoreForWrite, subscribeWhenLoaded } from './firestoreLoader'
 
 /**
  * Listings for the rest of the app. The Firestore code itself is in `firestore/listings.ts`
  * and is downloaded on first use (Issue #84); see there for what each function does.
  */
-export type { ListingsCursor, ListingsPage, ListingsPageOptions } from './firestore/listingPages'
+export type { FirstListings, ListingsCursor, ListingsPage, ListingsPageOptions } from './firestore/listingPages'
 export type {
   CreateListingInput,
   CreateListingOptions,
@@ -24,6 +25,7 @@ export type {
   ImageSlot,
   ImageToUpload,
   ListingsErrorHandler,
+  ListingSnapshot,
   ListingsSnapshot,
   ListingsSnapshotHandler,
 } from './firestore/listings'
@@ -49,7 +51,34 @@ export async function getListingsPage(
   return (await loadFirestore()).listingPages.getListingsPage(filters, options)
 }
 
-/** Listens to all listings; the returned function stops it, also while the code downloads. */
+/** The first `count` results, live; the returned function stops it, also while the code downloads. */
+export function subscribeToFirstListings(
+  filters: ListingFilters,
+  count: number,
+  onNext: (page: FirstListings) => void,
+  onError: ListingsErrorHandler,
+): () => void {
+  return subscribeWhenLoaded(
+    ({ listingPages }) => listingPages.subscribeToFirstListings(filters, count, onNext, onError),
+    onError,
+  )
+}
+
+/**
+ * Listens to one listing; the returned function stops it, also while the code downloads.
+ *
+ * @throws Error synchronously when `id` is not a valid id.
+ */
+export function subscribeToListing(
+  id: string,
+  onNext: (snapshot: ListingSnapshot) => void,
+  onError: ListingsErrorHandler,
+): () => void {
+  requireId(id, 'ogłoszenie')
+  return subscribeWhenLoaded(({ listings }) => listings.subscribeToListing(id, onNext, onError), onError)
+}
+
+/** Listens to all listings (FAVORITES only); the returned function stops it, also while the code downloads. */
 export function subscribeToListings(
   onNext: ListingsSnapshotHandler,
   onError: ListingsErrorHandler,

@@ -9,6 +9,7 @@ import {
   getPriceRangeError,
   normalizeSearchText,
   sortListings,
+  isPastCursor,
 } from './listingFilters'
 
 function listing(overrides: Partial<Listing> & Pick<Listing, 'id'>): Listing {
@@ -310,5 +311,23 @@ describe('countActiveFilters', () => {
     expect(
       countActiveFilters(withFilters({ category: 'home', condition: 'new', maxPrice: 100 })),
     ).toBe(3)
+  })
+})
+
+describe('isPastCursor (Issue #84)', () => {
+  const listing = { ...mockListings[0], id: 'm', price: 100, createdAt: '2026-11-10T10:00:00.000Z' }
+  const cursor = (id: string, price: number, iso: string) => ({ id, price, createdAt: { seconds: Date.parse(iso) / 1000, nanoseconds: 0 } })
+  const [earlier, same, later] = ['2026-11-09T10:00:00Z', '2026-11-10T10:00:00Z', '2026-11-11T10:00:00Z']
+
+  it.each([
+    ['newest', cursor('a', 1, later), true],
+    ['newest', cursor('z', 1, earlier), false],
+    ['price-asc', cursor('a', 90, same), true],
+    ['price-asc', cursor('a', 110, same), false],
+    ['price-asc', cursor('a', 100, later), true],
+    ['price-desc', cursor('a', 110, same), true],
+    ['price-desc', cursor('a', 90, same), false],
+  ] as const)('sorted by %s, after %j: %s', (sortBy, from, expected) => {
+    expect(isPastCursor(listing, from, sortBy)).toBe(expected)
   })
 })

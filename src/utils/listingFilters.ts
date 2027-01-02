@@ -1,11 +1,12 @@
+import type { ListingsCursor } from '../services/listingsService'
 import type { Listing, ListingFilters, SortOption } from '../types/listing'
 import { matchesSearch } from './searchText'
 
 export { normalizeSearchText } from './searchText'
 
 /**
- * Pure search, filter and sort logic for the product list (client-side, Sprint 2).
- * Works on any listing array, so the Firestore data of Sprint 5 can reuse it unchanged.
+ * Pure search, filter and sort logic for the product list. Firestore does the same on the
+ * server (Issue #84, `listingsQuery.ts`); the app uses this to merge pages of results.
  */
 export const DEFAULT_LISTING_FILTERS: Readonly<ListingFilters> = Object.freeze({
   query: '',
@@ -63,6 +64,15 @@ export function applyListingFilters(
   filters: ListingFilters,
 ): Listing[] {
   return sortListings(filterListings(listings, filters), filters.sortBy)
+}
+
+/** Whether the listing comes at or after the cursor's place in results sorted by `sortBy`. */
+export function isPastCursor(listing: Listing, cursor: ListingsCursor, sortBy: SortOption): boolean {
+  if (sortBy !== 'newest' && listing.price !== cursor.price) {
+    return sortBy === 'price-asc' ? listing.price > cursor.price : listing.price < cursor.price
+  }
+  const { seconds, nanoseconds } = cursor.createdAt
+  return Date.parse(listing.createdAt) <= seconds * 1000 + Math.floor(nanoseconds / 1e6)
 }
 
 export type PriceRangeError = 'min-greater-than-max'

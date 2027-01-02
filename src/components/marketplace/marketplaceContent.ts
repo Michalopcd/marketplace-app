@@ -1,3 +1,4 @@
+import type { SortOption } from '../../types/listing'
 import { formatOfferCount } from '../../utils/formatting'
 
 /** Static MARKETPLACE copy (Issue #11 mockup). */
@@ -15,7 +16,26 @@ export const MARKETPLACE = {
 /** "Załaduj więcej" footer copy (Issue #13 mockup). */
 export const LOAD_MORE = {
   action: 'Załaduj więcej',
+  /** After the search stopped at the reading limit (Issue #84). */
+  searchOn: 'Szukaj dalej',
+  retry: 'Spróbuj ponownie',
+  loading: 'Ładowanie kolejnych ofert…',
+  nothingYet: 'Sprawdziliśmy część ogłoszeń i na razie nic nie pasuje. Szukaj dalej, aby sprawdzić następne.',
+  notAllChecked: 'Nie sprawdziliśmy jeszcze wszystkich ogłoszeń.',
 } as const
+
+/** Shown instead of a count while there are more results: counting them would mean reading them all. */
+const MORE_RESULTS: Record<SortOption, string> = {
+  newest: 'Pokazujemy najnowsze oferty',
+  'price-asc': 'Pokazujemy najtańsze oferty',
+  'price-desc': 'Pokazujemy najdroższe oferty',
+}
+
+/** The line under the search: the exact count once every result is loaded. */
+export function resultsSummary(count: number, isComplete: boolean, sortBy: SortOption): string {
+  if (isComplete) return formatOfferCount(count)
+  return count === 0 ? 'Sprawdzono część ogłoszeń' : MORE_RESULTS[sortBy]
+}
 
 /** Tailwind `lg`: from here the filters live in the sidebar instead of the drawer. */
 export const LG_QUERY = '(min-width: 64rem)'

@@ -7,7 +7,13 @@ import { mockListings } from './data/mockListings'
 import { setupStore } from './redux/store'
 import { routes } from './routes'
 import { login, logout, register, subscribeToAuthChanges } from './services/authService'
-import { subscribeToListings, type ListingsSnapshotHandler } from './services/listingsService'
+import {
+  subscribeToFirstListings,
+  subscribeToListing,
+  subscribeToListings,
+  type FirstListings,
+  type ListingSnapshot,
+} from './services/listingsService'
 import type { AuthUser } from './types/auth'
 
 // RootLayout listens to the Firebase session (Issue #23); keep these tests off Firebase.
@@ -22,12 +28,17 @@ vi.mock('./services/authService', () => ({
   }),
 }))
 
-// RootLayout also starts the listings listener (Issue #54): it answers at once with
-// the sample listings (test fixtures only – D3), so these tests stay off Firestore.
+// HOME, MARKETPLACE and PRODUCT DETAILS listen to their listings (Issue #84): the sample
+// ones (test fixtures only – D3) come at once, so these tests stay off Firestore.
 vi.mock('./services/listingsService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./services/listingsService')>()),
-  subscribeToListings: vi.fn((next: ListingsSnapshotHandler) => {
-    next({ listings: structuredClone([...mockListings]), fromCache: false })
+  subscribeToListings: vi.fn(() => () => {}),
+  subscribeToFirstListings: vi.fn((_filters: unknown, count: number, next: (page: FirstListings) => void) => {
+    next({ listings: structuredClone(mockListings.filter((l) => !l.isSold).slice(0, count)), readIds: [], cursor: null, fromCache: false })
+    return () => {}
+  }),
+  subscribeToListing: vi.fn((id: string, next: (snapshot: ListingSnapshot) => void) => {
+    next({ listing: structuredClone(mockListings.find((l) => l.id === id) ?? null), fromCache: false })
     return () => {}
   }),
 }))
@@ -183,23 +194,27 @@ describe('routes', () => {
     expect(subscribeToAuthChanges).toHaveBeenCalledTimes(1)
   })
 
-  it('starts one listings listener in the layout and keeps it across pages', async () => {
-    vi.mocked(subscribeToListings).mockClear()
+  it('never downloads the whole collection on HOME, MARKETPLACE and PRODUCT DETAILS (Issue #84)', async () => {
+    vi.mocked(subscribeToFirstListings).mockClear()
+    vi.mocked(subscribeToListing).mockClear()
     const router = renderAt('/')
 
     await act(() => router.navigate('/marketplace'))
     await act(() => router.navigate('/product/listing-1'))
 
-    expect(subscribeToListings).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(subscribeToFirstListings).mock.calls.map(([, count]) => count)).toEqual([4, 21])
+    expect(vi.mocked(subscribeToListing).mock.calls.map(([id]) => id)).toEqual(['listing-1'])
+    expect(subscribeToListings).not.toHaveBeenCalled()
   })
 
   it('opens no listings listener on pages without listings', async () => {
-    vi.mocked(subscribeToListings).mockClear()
+    vi.mocked(subscribeToFirstListings).mockClear()
     renderAt('/auth/login')
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
     ).toBeInTheDocument()
+    expect(subscribeToFirstListings).not.toHaveBeenCalled()
     expect(subscribeToListings).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,4 @@
 import type { Ref } from 'react'
-import { formatOfferCount } from '../../utils/formatting'
 import { Container } from '../ui/Container'
 import { Eyebrow } from '../ui/Eyebrow'
 import { MARKETPLACE } from './marketplaceContent'
@@ -9,17 +8,17 @@ interface MarketplaceHeaderProps {
   title: string
   query: string
   onSearch: (query: string) => void
-  /** Number of results, or `null` while loading or after an error (count hidden). */
-  resultCount: number | null
+  /** What the results are, e.g. "12 ofert"; `null` while loading or after an error. */
+  summary: string | null
   searchRef?: Ref<SearchBarHandle>
 }
 
-/** Page intro: eyebrow, h1 (from the category filter), search and the live result count. */
+/** Page intro: eyebrow, h1 (from the category filter), search and the live summary of the results. */
 export function MarketplaceHeader({
   title,
   query,
   onSearch,
-  resultCount,
+  summary,
   searchRef,
 }: MarketplaceHeaderProps) {
   return (
@@ -31,16 +30,16 @@ export function MarketplaceHeader({
 
       <SearchBar ref={searchRef} value={query} onSearch={onSearch} />
 
-      {/* Always mounted, so screen readers announce every change of the count. */}
+      {/* Always mounted, so screen readers announce every change. */}
       <p
         role="status"
         data-result-count=""
         className="mt-3.5 min-h-5 text-[13px] text-muted md:mt-[18px]"
       >
-        {resultCount !== null && (
+        {summary !== null && (
           <>
             <strong className="font-bold text-ink">
-              {formatOfferCount(resultCount)}
+              {summary}
             </strong>
             {query !== '' && ` dla „${query}”`}
           </>

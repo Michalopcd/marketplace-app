@@ -15,7 +15,7 @@ const MAIN_CONTENT_ID = 'main-content'
 export function RootLayout() {
   // One Firebase session listener for the whole app (Issue #23).
   useAuthListener()
-  // One real-time listings listener for HOME, MARKETPLACE and PRODUCT DETAILS (Issue #54).
+  // The listener of all listings; runs only once FAVORITES has been opened (Issue #54, #84).
   useListingsSubscription()
   // Favorites of the signed-in user, cleared on sign-out (Issue #58).
   useFavoritesSync()

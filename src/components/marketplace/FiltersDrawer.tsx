@@ -10,7 +10,7 @@ import {
 
 interface FiltersDrawerProps {
   activeFilterCount: number
-  /** Results for the current filters, or `null` while unknown (loading / error). */
+  /** Results for the current filters, or `null` while unknown (loading, error, more to load). */
   resultCount: number | null
   onReset: () => void
   /** The filters form – rendered only while the panel is open. */

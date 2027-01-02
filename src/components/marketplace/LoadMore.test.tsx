@@ -3,54 +3,50 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { LoadMore } from './LoadMore'
 
-function renderLoadMore(shownCount: number, totalCount: number, pageSize = 20) {
+function renderLoadMore(changes: Partial<Parameters<typeof LoadMore>[0]> = {}) {
   const onLoadMore = vi.fn()
-  const view = render(
-    <LoadMore
-      shownCount={shownCount}
-      totalCount={totalCount}
-      hasMore={shownCount < totalCount}
-      pageSize={pageSize}
-      onLoadMore={onLoadMore}
-    />,
+  render(
+    <LoadMore shownCount={20} hasMore isLoading={false} isPaused={false} isSearch={false} error={null} onLoadMore={onLoadMore} {...changes} />,
   )
-  return { ...view, onLoadMore }
+  return onLoadMore
 }
-
-const button = () => screen.queryByRole('button', { name: 'Załaduj więcej' })
+const status = () => screen.getByRole('status')
 
 describe('LoadMore', () => {
-  it('announces how many offers are shown', () => {
-    renderLoadMore(20, 24)
-
-    expect(screen.getByRole('status')).toHaveTextContent('Wyświetlono 20 z 24 ofert')
-  })
-
-  it('loads more on click', () => {
-    const { onLoadMore } = renderLoadMore(20, 24)
-
-    fireEvent.click(button()!)
-
+  it('says how many offers are shown and loads more on click', () => {
+    const onLoadMore = renderLoadMore()
+    expect(status()).toHaveTextContent('Wyświetlono: 20 ofert')
+    fireEvent.click(screen.getByRole('button', { name: 'Załaduj więcej' }))
     expect(onLoadMore).toHaveBeenCalledOnce()
   })
 
-  it('hides the button once everything is shown, but keeps the count', () => {
-    renderLoadMore(24, 24)
-
-    expect(button()).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Wyświetlono 24 z 24 ofert')
+  it('says when everything is shown', () => {
+    renderLoadMore({ shownCount: 24, hasMore: false })
+    expect(status()).toHaveTextContent('Wyświetlono wszystkie: 24 oferty')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('renders nothing when the results fit on one page', () => {
-    const { container } = renderLoadMore(20, 20)
-
-    expect(container).toBeEmptyDOMElement()
+  it('announces loading and keeps the button focusable', () => {
+    renderLoadMore({ isLoading: true })
+    expect(status()).toHaveTextContent('Ładowanie kolejnych ofert…')
+    const button = screen.getByRole('button', { name: 'Załaduj więcej' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toBeDisabled()
   })
 
-  it('shows progress as a decorative bar', () => {
-    const { container } = renderLoadMore(20, 40)
+  it.each([
+    [0, 'Sprawdziliśmy część ogłoszeń i na razie nic nie pasuje. Szukaj dalej, aby sprawdzić następne.'],
+    [3, 'Wyświetlono: 3 oferty. Nie sprawdziliśmy jeszcze wszystkich ogłoszeń.'],
+  ])('offers to go on with a search stopped at the reading limit (%i found)', (shownCount, text) => {
+    renderLoadMore({ shownCount, isPaused: true, isSearch: true })
+    expect(status()).toHaveTextContent(text)
+    expect(screen.getByRole('button', { name: 'Szukaj dalej' })).toBeInTheDocument()
+  })
 
-    const bar = container.querySelector('[aria-hidden="true"] > span')
-    expect(bar).toHaveStyle({ width: '50%' })
+  it('shows an error with a retry', () => {
+    const onLoadMore = renderLoadMore({ error: 'Brak sieci.' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Brak sieci.')
+    fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(onLoadMore).toHaveBeenCalledOnce()
   })
 })

@@ -1,26 +1,17 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
-import {
-  initialListingsState,
-  LISTINGS_OFFLINE_ERROR,
-  type ListingsState,
-} from '../redux/slices/listingsSlice'
-import { fakeListingsListener } from '../test/fakeListingsListener'
-import { ListingsListener } from '../test/ListingsListener'
+import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { cursorAt, fakeCatalog } from '../test/fakeCatalog'
 import { renderWithProviders } from '../test/renderWithProviders'
+import type { Listing } from '../types/listing'
 import { MARKETPLACE_PAGE_SIZE } from '../utils/constants'
 import { formatOfferCount } from '../utils/formatting'
+import { ListingError } from '../utils/listingErrors'
 import { Marketplace } from './Marketplace'
-
-const loaded: ListingsState = {
-  ...initialListingsState,
-  status: 'succeeded',
-  items: [...mockListings],
-}
 
 const available = mockListings.filter((listing) => !listing.isSold)
 /** Cards visible before "Załaduj więcej" (Issue #13): 20 of the 24 available listings. */
@@ -42,21 +33,18 @@ function BackProbe() {
   )
 }
 
-function renderMarketplace(
-  route = '/marketplace',
-  listings: ListingsState = loaded,
-  /** Mount the app's listings listener too (drive it with `fakeListingsListener`). */
-  withListener = false,
-) {
-  return renderWithProviders(
+/** The page with the server's answer; `null` while it has not come yet. */
+function renderMarketplace(route = '/marketplace', listings: readonly Listing[] | null = mockListings, fromCache = false) {
+  const catalog = fakeCatalog(listings, fromCache)
+  const view = renderWithProviders(
     <>
-      {withListener && <ListingsListener />}
       <Marketplace />
       <LocationProbe />
       <BackProbe />
     </>,
-    { route, preloadedState: { listings } },
+    { route },
   )
+  return { ...view, catalog }
 }
 
 const location = () => screen.getByTestId('location').textContent
@@ -96,13 +84,13 @@ describe('Marketplace', () => {
   })
 
   describe('list', () => {
-    it('shows the first page of available listings and the total offer count', () => {
-      renderMarketplace()
+    it('shows the first page of available listings, without counting the rest (Issue #84)', () => {
+      const { catalog } = renderMarketplace()
 
       expect(cards()).toHaveLength(FIRST_PAGE)
-      expect(resultCount()).toHaveTextContent(
-        formatOfferCount(available.length),
-      )
+      expect(resultCount()).toHaveTextContent('Pokazujemy najnowsze oferty')
+      expect(catalog.first).toHaveBeenCalledOnce()
+      expect(catalog.page).not.toHaveBeenCalled()
     })
 
     it('never shows sold listings', () => {
@@ -115,8 +103,9 @@ describe('Marketplace', () => {
       }
     })
 
-    it('links every card to its product page', () => {
+    it('links every card to its product page', async () => {
       renderMarketplace('/marketplace?page=2')
+      await waitFor(() => expect(cards()).toHaveLength(available.length))
 
       const sortedAvailable = available.toSorted(
         (a, b) =>
@@ -220,10 +209,7 @@ describe('Marketplace', () => {
     })
 
     it('describes an empty category without a search query', () => {
-      const homeOnly = {
-        ...loaded,
-        items: available.filter((l) => l.category === 'home'),
-      }
+      const homeOnly = available.filter((l) => l.category === 'home')
       renderMarketplace('/marketplace?category=sports', homeOnly)
 
       expect(
@@ -239,7 +225,7 @@ describe('Marketplace', () => {
 
   describe('request states', () => {
     it('shows skeletons and hides the count while loading', () => {
-      renderMarketplace('/marketplace', initialListingsState)
+      renderMarketplace('/marketplace', null)
 
       expect(screen.getByText('Ładowanie produktów…')).toBeInTheDocument()
       expect(cards()).toHaveLength(0)
@@ -247,9 +233,8 @@ describe('Marketplace', () => {
     })
 
     it('shows a listener error and subscribes again on retry', () => {
-      const listener = fakeListingsListener()
-      renderMarketplace('/marketplace', initialListingsState, true)
-      listener.fail()
+      const { catalog } = renderMarketplace('/marketplace', null)
+      catalog.fail()
 
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Usługa jest chwilowo niedostępna. Spróbuj ponownie.',
@@ -257,60 +242,55 @@ describe('Marketplace', () => {
       expect(resultCount()).toBeEmptyDOMElement()
 
       fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
-      expect(listener.spy).toHaveBeenCalledTimes(2)
-      expect(screen.getByText('Ładowanie produktów…')).toBeInTheDocument()
-
-      listener.emit(mockListings)
+      expect(catalog.first).toHaveBeenCalledTimes(2)
+      catalog.emit(mockListings)
       expect(cards()).toHaveLength(FIRST_PAGE)
     })
 
     it('drops the listings when the listener fails, instead of showing them as current', () => {
-      const listener = fakeListingsListener()
-      renderMarketplace('/marketplace', initialListingsState, true)
-      listener.emit(mockListings)
+      const { catalog } = renderMarketplace('/marketplace', null)
+      catalog.emit(mockListings)
       expect(cards()).toHaveLength(FIRST_PAGE)
 
-      listener.fail()
+      catalog.fail()
 
       expect(cards()).toHaveLength(0)
       expect(screen.getByRole('alert')).toBeInTheDocument()
     })
 
     it('shows new, changed and deleted listings without a reload', () => {
-      const listener = fakeListingsListener()
       const [first, second] = available
-      renderMarketplace('/marketplace', initialListingsState, true)
+      const { catalog } = renderMarketplace('/marketplace', null)
 
-      listener.emit([first])
+      catalog.emit([first])
       expect(cards()).toHaveLength(1)
 
-      listener.emit([first, second])
+      catalog.emit([first, second])
       expect(within(results()).getByRole('link', { name: second.title })).toBeInTheDocument()
 
-      listener.emit([{ ...first, title: 'Zmieniony tytuł' }, second])
+      catalog.emit([{ ...first, title: 'Zmieniony tytuł' }, second])
       expect(within(results()).getByRole('link', { name: 'Zmieniony tytuł' })).toBeInTheDocument()
 
-      listener.emit([second])
+      catalog.emit([second])
       expect(cards()).toHaveLength(1)
       expect(within(results()).queryByRole('link', { name: 'Zmieniony tytuł' })).toBeNull()
     })
 
     it('keeps the search applied when new listings arrive', () => {
-      const listener = fakeListingsListener()
-      renderMarketplace('/marketplace?query=p%C5%82aszcz', initialListingsState, true)
-      listener.emit(mockListings)
+      const { catalog } = renderMarketplace('/marketplace?query=p%C5%82aszcz', null)
+      catalog.emit(mockListings)
       const matching = cards().length
       expect(matching).toBeGreaterThan(0)
 
       const other = available.find((listing) => !/płaszcz/i.test(listing.title))
       if (!other) throw new Error('fixture needs a listing without "płaszcz"')
-      listener.emit([...mockListings, { ...other, id: 'new-listing' }])
+      catalog.emit([...mockListings, { ...other, id: 'new-listing' }])
 
       expect(cards()).toHaveLength(matching)
     })
 
     it('shows an empty catalogue with a link to add the first listing', () => {
-      renderMarketplace('/marketplace', { ...loaded, items: [] })
+      renderMarketplace('/marketplace', [])
 
       expect(
         within(results()).getByRole('heading', {
@@ -323,7 +303,7 @@ describe('Marketplace', () => {
     })
 
     it('says that cached listings may be out of date', () => {
-      renderMarketplace('/marketplace', { ...loaded, isFromCache: true })
+      renderMarketplace('/marketplace', mockListings, true)
 
       expect(
         screen.getAllByRole('status').some((el) => el.textContent === STALE_DATA_MESSAGE),
@@ -332,7 +312,7 @@ describe('Marketplace', () => {
     })
 
     it('shows a connection error, not an empty catalogue, for an empty cache', () => {
-      renderMarketplace('/marketplace', { ...loaded, items: [], isFromCache: true })
+      renderMarketplace('/marketplace', [], true)
 
       expect(screen.getByRole('alert')).toHaveTextContent(LISTINGS_OFFLINE_ERROR)
       expect(
@@ -470,40 +450,60 @@ describe('Marketplace', () => {
     const shownStatus = () =>
       screen.getAllByRole('status').find((el) => el.textContent?.startsWith('Wyświetlono'))
 
-    it('shows the first 20 offers with a count and a "load more" button', () => {
+    it('shows the first 20 offers and says so, with a "load more" button', () => {
       renderMarketplace()
 
       expect(cards()).toHaveLength(FIRST_PAGE)
-      expect(shownStatus()).toHaveTextContent(`Wyświetlono ${FIRST_PAGE} z ${available.length} ofert`)
+      expect(shownStatus()).toHaveTextContent(`Wyświetlono: ${formatOfferCount(FIRST_PAGE)}`)
       expect(loadMoreButton()).toBeInTheDocument()
     })
 
-    it('loads the next page into the URL and moves focus to the first new card', () => {
+    it('loads the next page into the URL and moves focus to the first new card', async () => {
       renderMarketplace('/marketplace?sortBy=price-asc')
 
       fireEvent.click(loadMoreButton()!)
+      await waitFor(() => expect(loadMoreButton()).not.toBeInTheDocument())
 
       expect(location()).toBe('/marketplace?sortBy=price-asc&page=2')
       expect(cards()).toHaveLength(available.length)
       expect(shownStatus()).toHaveTextContent(
-        `Wyświetlono ${available.length} z ${available.length} ofert`,
+        `Wyświetlono wszystkie: ${formatOfferCount(available.length)}`,
       )
+      expect(resultCount()).toHaveTextContent(formatOfferCount(available.length))
       // The button disappears at the end – focus must land on the content, not on <body>.
       expect(loadMoreButton()).not.toBeInTheDocument()
       expect(within(cards()[FIRST_PAGE]).getByRole('link')).toHaveFocus()
     })
 
-    it('restores the loaded pages from a shared link', () => {
+    it('leaves the focus on the sort order changed while the next page downloads', async () => {
+      const many = Array.from({ length: 50 }, (_, i) => ({ ...available[0], id: `many-${i}` }))
+      const { catalog } = renderMarketplace('/marketplace?page=2', many)
+      await waitFor(() => expect(cards()).toHaveLength(40))
+      catalog.page.mockReturnValueOnce(new Promise(() => {}))
+      fireEvent.click(loadMoreButton()!)
+
+      const sort = screen.getByRole('combobox', { name: 'Sortuj' })
+      sort.focus()
+      // The new results have not come yet, so there is nothing below to go on with.
+      catalog.first.mockReturnValueOnce(() => {})
+      fireEvent.change(sort, { target: { value: 'price-desc' } })
+
+      expect(location()).toBe('/marketplace?sortBy=price-desc')
+      expect(sort).toHaveFocus()
+    })
+
+    it('restores the loaded pages from a shared link', async () => {
       renderMarketplace('/marketplace?page=2')
 
-      expect(cards()).toHaveLength(available.length)
+      await waitFor(() => expect(cards()).toHaveLength(available.length))
       expect(loadMoreButton()).not.toBeInTheDocument()
     })
 
-    it('goes back to the first page with the browser Back button', () => {
+    it('goes back to the first page with the browser Back button', async () => {
       renderMarketplace()
 
       fireEvent.click(loadMoreButton()!)
+      await waitFor(() => expect(cards()).toHaveLength(available.length))
       fireEvent.click(screen.getByRole('button', { name: 'test: wstecz' }))
 
       expect(location()).toBe('/marketplace')
@@ -512,13 +512,13 @@ describe('Marketplace', () => {
 
     describe('starts again from the first page', () => {
       // Every case starts with all 24 cards loaded, so a reset is visible as 24 → ≤ 20.
-      const startLoaded = () => {
+      const startLoaded = async () => {
         renderMarketplace('/marketplace?page=2')
-        expect(cards()).toHaveLength(available.length)
+        await waitFor(() => expect(cards()).toHaveLength(available.length))
       }
 
-      it('when the sort order changes', () => {
-        startLoaded()
+      it('when the sort order changes', async () => {
+        await startLoaded()
 
         fireEvent.change(screen.getByRole('combobox', { name: 'Sortuj' }), {
           target: { value: 'price-desc' },
@@ -528,8 +528,8 @@ describe('Marketplace', () => {
         expect(cards()).toHaveLength(FIRST_PAGE)
       })
 
-      it('when the search query changes', () => {
-        startLoaded()
+      it('when the search query changes', async () => {
+        await startLoaded()
 
         search('a')
 
@@ -538,8 +538,8 @@ describe('Marketplace', () => {
         expect(cards()).toHaveLength(Math.min(hits.length, MARKETPLACE_PAGE_SIZE))
       })
 
-      it('when a filter changes', () => {
-        startLoaded()
+      it('when a filter changes', async () => {
+        await startLoaded()
 
         fireEvent.click(
           within(screen.getByRole('complementary', { name: 'Filtry' })).getByRole('radio', {
@@ -553,6 +553,61 @@ describe('Marketplace', () => {
       })
     })
 
+    it('goes on with a search that stopped at the reading limit (Issue #84)', async () => {
+      const { catalog } = renderMarketplace('/marketplace?query=lampa', null)
+      const [, , onNext] = catalog.first.mock.calls[0]
+      const lamp = available.find((l) => /lampa/i.test(l.title))!
+      catalog.page
+        .mockResolvedValueOnce({ listings: [], nextCursor: cursorAt(lamp) })
+        .mockResolvedValueOnce({ listings: [], nextCursor: cursorAt(lamp) })
+        .mockResolvedValueOnce({ listings: [lamp], nextCursor: null })
+      act(() => onNext({ listings: [], readIds: [lamp.id], cursor: cursorAt(lamp), fromCache: false }))
+
+      const goOn = () => screen.getByRole('button', { name: 'Szukaj dalej' })
+      await waitFor(() => expect(goOn()).toBeInTheDocument())
+      // Not everything was checked: this is not "no results".
+      expect(screen.queryByRole('heading', { name: 'Brak wyników' })).not.toBeInTheDocument()
+      expect(screen.getByText(/na razie nic nie pasuje/)).toHaveAttribute('role', 'status')
+      expect(resultCount()).toHaveTextContent('Sprawdzono część ogłoszeń dla „lampa”')
+
+      goOn().focus()
+      fireEvent.click(goOn())
+      await waitFor(() => expect(goOn()).toHaveAttribute('aria-disabled', 'false'))
+      expect(goOn()).toHaveFocus()
+
+      fireEvent.click(goOn())
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      expect(within(cards()[0]).getByRole('link')).toHaveFocus()
+      expect(location()).toBe('/marketplace?query=lampa')
+    })
+
+    it('says "Brak wyników" once everything was checked, with the focus on the results', async () => {
+      const { catalog } = renderMarketplace('/marketplace?query=lampa', null)
+      const [, , onNext] = catalog.first.mock.calls[0]
+      catalog.page
+        .mockResolvedValueOnce({ listings: [], nextCursor: cursorAt(available[0]) })
+        .mockResolvedValueOnce({ listings: [], nextCursor: null })
+      act(() => onNext({ listings: [], readIds: [available[0].id], cursor: cursorAt(available[0]), fromCache: false }))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Szukaj dalej' }))
+
+      expect(await screen.findByRole('heading', { name: 'Brak wyników' })).toBeInTheDocument()
+      expect(results()).toHaveFocus()
+    })
+
+    it('keeps the cards when the next page fails, and tries again', async () => {
+      const { catalog } = renderMarketplace()
+      catalog.page.mockRejectedValueOnce(new ListingError('Brak sieci.', 'unavailable'))
+
+      fireEvent.click(loadMoreButton()!)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Brak sieci.')
+      expect(cards().length).toBeGreaterThanOrEqual(FIRST_PAGE)
+      fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+      await waitFor(() => expect(cards()).toHaveLength(available.length))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
     it('has no pagination footer when the results fit on one page', () => {
       renderMarketplace('/marketplace?category=electronics')
 
@@ -561,7 +616,7 @@ describe('Marketplace', () => {
     })
 
     it('has no pagination footer while loading', () => {
-      renderMarketplace('/marketplace', initialListingsState)
+      renderMarketplace('/marketplace', null)
 
       expect(loadMoreButton()).not.toBeInTheDocument()
     })

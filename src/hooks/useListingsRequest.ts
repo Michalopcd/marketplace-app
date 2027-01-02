@@ -26,7 +26,7 @@ export interface ListingsRequest {
 /**
  * State of the app-wide listings listener (`useListingsSubscription`, in
  * RootLayout – Issue #54). Calling it marks the listener as needed, which starts
- * it on the first page that shows listings. Safe to call from any number of
+ * it on the first visit to FAVORITES (the only page that uses it since Issue #84). Safe to call from any number of
  * components; `retry` asks the listener to subscribe again.
  */
 export function useListingsRequest(): ListingsRequest {

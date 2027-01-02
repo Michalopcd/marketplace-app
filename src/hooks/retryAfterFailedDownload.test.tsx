@@ -7,9 +7,12 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authReducer, initialAuthState } from '../redux/slices/authSlice'
 import { favoritesReducer, initialFavoritesState } from '../redux/slices/favoritesSlice'
+import { listingResultsReducer } from '../redux/slices/listingResultsSlice'
 import { listingsReducer } from '../redux/slices/listingsSlice'
 import { useFavoriteListings } from './useFavoriteListings'
 import { useFavoriteToggle } from './useFavoriteToggle'
+import { useFeaturedListings } from './useFeaturedListings'
+import { useListing } from './useListing'
 import { useListingsRequest } from './useListingsRequest'
 import { useMyListings } from './useMyListings'
 import { useOwnProfile } from './useOwnProfile'
@@ -22,16 +25,18 @@ import { useUserProfile } from './useUserProfile'
  */
 const reloadAfterFailedDownload = vi.hoisted(() => vi.fn())
 const subscribeToUserListings = vi.hoisted(() => vi.fn(() => () => {}))
+const subscribeToFirstListings = vi.hoisted(() => vi.fn(() => () => {}))
+const subscribeToListing = vi.hoisted(() => vi.fn(() => () => {}))
 const getPublicUser = vi.hoisted(() => vi.fn(() => new Promise(() => {})))
 const ensureUserProfile = vi.hoisted(() => vi.fn(async () => {}))
 
 vi.mock('../services/firestoreLoader', () => ({ reloadAfterFailedDownload }))
-vi.mock('../services/listingsService', () => ({ subscribeToUserListings }))
+vi.mock('../services/listingsService', () => ({ subscribeToFirstListings, subscribeToListing, subscribeToUserListings }))
 vi.mock('../services/usersService', () => ({ getPublicUser, ensureUserProfile }))
 
 function setup<T>(useHook: () => T) {
   const store = configureStore({
-    reducer: { auth: authReducer, favorites: favoritesReducer, listings: listingsReducer },
+    reducer: { auth: authReducer, favorites: favoritesReducer, listings: listingsReducer, listingResults: listingResultsReducer },
     preloadedState: {
       auth: {
         ...initialAuthState,
@@ -52,7 +57,17 @@ function setup<T>(useHook: () => T) {
 
 /** Each case retries once and returns how many times the data was asked for again. */
 const cases: [string, () => Promise<number>][] = [
-  ['the listings', async () => {
+  ['the listings on HOME and MARKETPLACE', async () => {
+    const { result } = setup(useFeaturedListings)
+    act(() => result.current.retry())
+    return subscribeToFirstListings.mock.calls.length - 1
+  }],
+  ['one listing', async () => {
+    const { result } = setup(() => useListing('listing-1'))
+    act(() => result.current.retry())
+    return subscribeToListing.mock.calls.length - 1
+  }],
+  ['all listings', async () => {
     const { store, result } = setup(useListingsRequest)
     act(() => result.current.retry())
     return store.getState().listings.retryCount

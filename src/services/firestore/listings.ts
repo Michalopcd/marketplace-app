@@ -648,6 +648,22 @@ export interface ListingsSnapshot {
 export type ListingsSnapshotHandler = (snapshot: ListingsSnapshot) => void
 export type ListingsErrorHandler = (error: ListingError) => void
 
+/** Starts a listener. A failure to start is reported like its other errors: never synchronously. */
+export function listenOrReport(start: () => Unsubscribe, onError: ListingsErrorHandler): Unsubscribe {
+  try {
+    return start()
+  } catch (error) {
+    // E.g. no emulator configured. Nothing is reported after unsubscribing.
+    let active = true
+    queueMicrotask(() => {
+      if (active) onError(toListingError(error))
+    })
+    return () => {
+      active = false
+    }
+  }
+}
+
 /**
  * Shared listener: maps documents (invalid ones skipped, as in `getUserListings`)
  * and reports errors as `ListingError`. Firestore itself reconnects after a
@@ -659,42 +675,31 @@ function listenToListings(
   onNext: ListingsSnapshotHandler,
   onError: ListingsErrorHandler,
 ): Unsubscribe {
-  let listenerQuery: Query
-  try {
-    listenerQuery = buildQuery()
-  } catch (error) {
-    // No Firestore (e.g. no emulator configured): reported like a listener
-    // error, but never synchronously and never after unsubscribing.
-    let active = true
-    queueMicrotask(() => {
-      if (active) onError(toListingError(error))
-    })
-    return () => {
-      active = false
-    }
-  }
-
-  return onSnapshot(
-    listenerQuery,
-    // Cache/server changes are reported too, so the UI knows when the data is current again.
-    { includeMetadataChanges: true },
-    (snapshot) => {
-      onNext({
-        listings: snapshot.docs
-          // A listing being saved has no server timestamps yet: estimate them,
-          // so it shows at once instead of being skipped as invalid.
-          .map((item) => docToListing(item.id, item.data({ serverTimestamps: 'estimate' })))
-          .filter((item): item is Listing => item !== null),
-        fromCache: snapshot.metadata.fromCache,
-      })
-    },
-    (error) => onError(toListingError(error)),
+  return listenOrReport(
+    () =>
+      onSnapshot(
+        buildQuery(),
+        // Cache/server changes are reported too, so the UI knows when the data is current again.
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          onNext({
+            listings: snapshot.docs
+              // A listing being saved has no server timestamps yet: estimate them,
+              // so it shows at once instead of being skipped as invalid.
+              .map((item) => docToListing(item.id, item.data({ serverTimestamps: 'estimate' })))
+              .filter((item): item is Listing => item !== null),
+            fromCache: snapshot.metadata.fromCache,
+          })
+        },
+        (error) => onError(toListingError(error)),
+      ),
+    onError,
   )
 }
 
 /**
- * Listens to all listings (HOME, MARKETPLACE, PRODUCT DETAILS – Issue #54).
- * Filtering and sorting stay on the client (MVP, Issue #55).
+ * Listens to all listings. Only FAVORITES still uses it, until it reads its listings by id
+ * (Issue #84, stage 3); every other view reads pages or single listings.
  *
  * @returns A function that stops the listener.
  */
@@ -725,6 +730,38 @@ export function subscribeToUserListings(
   return listenToListings(
     () => query(collection(getFirebaseDb(), LISTINGS_COLLECTION), where('userId', '==', userId)),
     onNext,
+    onError,
+  )
+}
+
+/** One delivery of a single listing's listener; `null` when there is no such listing. */
+export interface ListingSnapshot {
+  listing: Listing | null
+  fromCache: boolean
+}
+
+/** Listens to one listing by its id (PRODUCT DETAILS, EDIT LISTING): one read, then its changes. */
+export function subscribeToListing(
+  id: string,
+  onNext: (snapshot: ListingSnapshot) => void,
+  onError: ListingsErrorHandler,
+): Unsubscribe {
+  requireId(id, 'ogłoszenie')
+
+  return listenOrReport(
+    () =>
+      onSnapshot(
+        doc(getFirebaseDb(), LISTINGS_COLLECTION, id),
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          const data = snapshot.data({ serverTimestamps: 'estimate' })
+          onNext({
+            listing: data === undefined ? null : docToListing(snapshot.id, data),
+            fromCache: snapshot.metadata.fromCache,
+          })
+        },
+        (error) => onError(toListingError(error)),
+      ),
     onError,
   )
 }

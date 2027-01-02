@@ -4,21 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import { mockListings } from '../data/mockListings'
 import { FEATURED_COUNT } from '../hooks/useFeaturedListings'
-import {
-  initialListingsState,
-  LISTINGS_OFFLINE_ERROR,
-  type ListingsState,
-} from '../redux/slices/listingsSlice'
-import { fakeListingsListener } from '../test/fakeListingsListener'
-import { ListingsListener } from '../test/ListingsListener'
+import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { fakeCatalog } from '../test/fakeCatalog'
 import { renderWithProviders } from '../test/renderWithProviders'
-import { formatOfferCount } from '../utils/formatting'
+import type { Listing } from '../types/listing'
+import { DEFAULT_LISTING_FILTERS } from '../utils/listingFilters'
 import { Home } from './Home'
 
-const loaded: ListingsState = {
-  ...initialListingsState,
-  status: 'succeeded',
-  items: [...mockListings],
+/** HOME with the server's answer; `null` while it has not come yet. */
+function renderHome(listings: readonly Listing[] | null = mockListings, fromCache = false) {
+  const catalog = fakeCatalog(listings, fromCache)
+  return { catalog, ...renderWithProviders(<Home />) }
 }
 
 const newestAvailable = mockListings
@@ -35,7 +31,7 @@ afterEach(() => {
 describe('Home', () => {
   describe('structure', () => {
     it('has exactly one h1 and h2 headings for every section', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
 
       const h1s = screen.getAllByRole('heading', { level: 1 })
       expect(h1s).toHaveLength(1)
@@ -51,7 +47,7 @@ describe('Home', () => {
     })
 
     it('labels each section region by its heading', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
 
       for (const name of [
         'Daj rzeczom drugie życie',
@@ -66,7 +62,7 @@ describe('Home', () => {
 
   describe('hero', () => {
     it('links the CTAs to the marketplace and to listing creation', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
       const hero = screen.getByRole('region', { name: 'Daj rzeczom drugie życie' })
 
       expect(within(hero).getByRole('link', { name: 'Odkrywaj perełki' })).toHaveAttribute(
@@ -79,7 +75,7 @@ describe('Home', () => {
     })
 
     it('describes the hero photo', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
 
       expect(
         screen.getByRole('img', {
@@ -91,7 +87,7 @@ describe('Home', () => {
     // Issue #79: the hero is the largest paint, so it loads at once and a phone
     // gets a smaller file than a 1440 px screen.
     it('loads the hero photo eagerly, in a size that fits the screen', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
       const hero = screen.getByRole('img', { name: 'Starannie wybrane ubrania wiszące w jasnym studio' })
 
       expect(hero).not.toHaveAttribute('loading', 'lazy')
@@ -103,8 +99,8 @@ describe('Home', () => {
   })
 
   describe('categories', () => {
-    it('lists every category with a pre-filtered link and its offer count', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+    it('lists every category with a pre-filtered link', () => {
+      renderHome()
       const section = screen.getByRole('region', { name: 'Przeglądaj kategorie' })
 
       const items = within(section).getAllByRole('listitem')
@@ -115,18 +111,15 @@ describe('Home', () => {
         'href',
         '/marketplace?category=fashion&subcategory=women',
       )
-      const womenCount = newestAvailable.filter(
-        (l) => l.category === 'fashion' && l.subcategory === 'women',
-      ).length
-      expect(women).toHaveTextContent(formatOfferCount(womenCount))
 
       expect(
         within(section).getByRole('link', { name: 'Zobacz wszystkie' }),
       ).toHaveAttribute('href', '/marketplace')
     })
 
-    it('hides offer counts while loading', () => {
-      renderWithProviders(<Home />)
+    // Issue #84: a count would mean reading the whole collection on every visit.
+    it('shows no offer counts, and the links work before the listings load', () => {
+      renderHome(null)
       const section = screen.getByRole('region', { name: 'Przeglądaj kategorie' })
 
       expect(within(section).queryByText(/ofert/)).not.toBeInTheDocument()
@@ -137,7 +130,7 @@ describe('Home', () => {
 
   describe('featured listings states', () => {
     it('shows a loading status with skeletons before data arrives', () => {
-      renderWithProviders(<Home />)
+      renderHome(null)
 
       expect(within(featuredRegion()).getByRole('status')).toHaveTextContent(
         'Ładowanie produktów…',
@@ -146,7 +139,7 @@ describe('Home', () => {
     })
 
     it('shows the newest available products, linking to their details', () => {
-      renderWithProviders(<Home />, { preloadedState: { listings: loaded } })
+      renderHome()
 
       const cards = within(featuredRegion()).getAllByRole('article')
       expect(cards).toHaveLength(FEATURED_COUNT)
@@ -160,40 +153,43 @@ describe('Home', () => {
       expect(within(featuredRegion()).queryByText('Sprzedane')).not.toBeInTheDocument()
     })
 
+    it('reads the newest listings only, never more (Issue #84)', () => {
+      const { catalog } = renderHome()
+
+      expect(catalog.first).toHaveBeenCalledOnce()
+      expect(catalog.first.mock.calls[0].slice(0, 2)).toEqual([DEFAULT_LISTING_FILTERS, FEATURED_COUNT])
+      expect(catalog.page).not.toHaveBeenCalled()
+    })
+
+    it('stops listening when the page is left', () => {
+      const { catalog, unmount } = renderHome()
+      expect(catalog.listeners.size).toBe(1)
+      unmount()
+      expect(catalog.listeners.size).toBe(0)
+    })
+
     it('shows a listener error with a retry that subscribes again and recovers', () => {
-      const listener = fakeListingsListener()
-      renderWithProviders(
-        <>
-          <ListingsListener />
-          <Home />
-        </>,
-      )
-      listener.fail()
+      const { catalog } = renderHome(null)
+      catalog.fail()
 
       const alert = within(featuredRegion()).getByRole('alert')
       expect(alert).toHaveTextContent('Usługa jest chwilowo niedostępna. Spróbuj ponownie.')
 
       fireEvent.click(within(alert).getByRole('button', { name: 'Spróbuj ponownie' }))
-      expect(listener.spy).toHaveBeenCalledTimes(2)
-      listener.emit(mockListings)
+      expect(catalog.first).toHaveBeenCalledTimes(2)
+      catalog.emit(mockListings)
 
       expect(within(featuredRegion()).getAllByRole('article')).toHaveLength(FEATURED_COUNT)
     })
 
     it('shows a listing added elsewhere without a reload', () => {
-      const listener = fakeListingsListener()
-      renderWithProviders(
-        <>
-          <ListingsListener />
-          <Home />
-        </>,
-      )
-      listener.emit([])
+      const { catalog } = renderHome(null)
+      catalog.emit([])
       expect(
         within(featuredRegion()).getByRole('heading', { name: 'Jeszcze nic tu nie ma' }),
       ).toBeInTheDocument()
 
-      listener.emit([newestAvailable[0]])
+      catalog.emit([newestAvailable[0]])
 
       expect(
         within(featuredRegion()).getByRole('link', { name: newestAvailable[0].title }),
@@ -201,9 +197,7 @@ describe('Home', () => {
     })
 
     it('says that cached listings may be out of date', () => {
-      renderWithProviders(<Home />, {
-        preloadedState: { listings: { ...loaded, isFromCache: true } },
-      })
+      renderHome(mockListings, true)
 
       expect(within(featuredRegion()).getByRole('status')).toHaveTextContent(
         STALE_DATA_MESSAGE,
@@ -212,9 +206,7 @@ describe('Home', () => {
     })
 
     it('shows a connection error instead of an empty catalogue for an empty cache', () => {
-      renderWithProviders(<Home />, {
-        preloadedState: { listings: { ...loaded, items: [], isFromCache: true } },
-      })
+      renderHome([], true)
 
       expect(within(featuredRegion()).getByRole('alert')).toHaveTextContent(
         LISTINGS_OFFLINE_ERROR,
@@ -225,9 +217,7 @@ describe('Home', () => {
     })
 
     it('shows an empty state with a call to action when there are no listings', () => {
-      renderWithProviders(<Home />, {
-        preloadedState: { listings: { ...loaded, items: [] } },
-      })
+      renderHome([])
 
       expect(
         within(featuredRegion()).getByRole('heading', { name: 'Jeszcze nic tu nie ma' }),
@@ -238,14 +228,7 @@ describe('Home', () => {
     })
 
     it('treats only-sold listings as empty', () => {
-      renderWithProviders(<Home />, {
-        preloadedState: {
-          listings: {
-            ...loaded,
-            items: mockListings.map((listing) => ({ ...listing, isSold: true })),
-          },
-        },
-      })
+      renderHome(mockListings.map((listing) => ({ ...listing, isSold: true })))
 
       expect(
         within(featuredRegion()).getByRole('heading', { name: 'Jeszcze nic tu nie ma' }),

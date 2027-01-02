@@ -269,12 +269,18 @@ export async function readFile(name: string): Promise<{ bytes: Buffer; contentTy
 export async function deleteUserData(uid: string): Promise<void> {
   assertSafeId(uid, 'uid')
 
-  for (const listingId of await listingIdsOf(uid)) {
-    assertSafeId(listingId, 'listing id')
+  // In one write: the emulator queues every write for the closed tabs of earlier tests too,
+  // so a hundred separate deletes late in a run took all its memory (Issue #84).
+  const listingIds = await listingIdsOf(uid)
+  listingIds.forEach((listingId) => assertSafeId(listingId, 'listing id'))
+  if (listingIds.length > 0) {
+    const documents = `projects/${PROJECT_ID}/databases/(default)/documents`
     await expectOk(
-      await adminFetch(`${firestoreBase()}/listings/${listingId}`, { method: 'DELETE' }),
-      `Delete listings/${listingId}`,
-      true,
+      await adminFetch(`${firestoreBase()}:commit`, {
+        method: 'POST',
+        body: JSON.stringify({ writes: listingIds.map((id) => ({ delete: `${documents}/listings/${id}` })) }),
+      }),
+      `Delete ${listingIds.length} listings of ${uid}`,
     )
   }
 

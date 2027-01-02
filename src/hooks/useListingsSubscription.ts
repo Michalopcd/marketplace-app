@@ -13,9 +13,8 @@ import { subscribeToListings } from '../services/listingsService'
 
 /**
  * The app's single real-time listener for listings (Issue #54), mounted once in
- * RootLayout. It starts when the first page that shows listings asks for it
- * (`useListingsRequest`), so pages like LOGIN open no Firestore connection,
- * and then keeps running across pages. Each subscription has its own id, so the store ignores whatever a
+ * RootLayout. It starts when FAVORITES asks for it (`useListingsRequest`): it downloads the
+ * whole collection, so no other page uses it since Issue #84. It then keeps running across pages. Each subscription has its own id, so the store ignores whatever a
  * stopped or replaced listener still delivers (StrictMode remounts, retries).
  * "Spróbuj ponownie" bumps `retryCount`, which subscribes again.
  */
@@ -25,7 +24,7 @@ export function useListingsSubscription(): void {
   const isNeeded = useAppSelector(selectIsListingsListenerNeeded)
 
   useEffect(() => {
-    // Not before a page shows listings; once started it stays for the whole visit.
+    // Not before FAVORITES is opened; once started it stays for the whole visit.
     if (!isNeeded) return
 
     const subscriptionId = `${retryCount}-${nanoid()}`

@@ -8,7 +8,7 @@ import { mockListings } from '../data/mockListings'
 import { mockUsers } from '../data/mockUsers'
 import { initialAuthState, type AuthState } from '../redux/slices/authSlice'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
-import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
+import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
 import {
   favoritesReceived,
   favoritesSubscriptionFailed,
@@ -17,20 +17,12 @@ import {
 import { setupStore, type AppStore } from '../redux/store'
 import { PRODUCT_DETAILS } from '../components/product-details/productDetailsContent'
 import * as favoritesService from '../services/favoritesService'
-import * as listingsService from '../services/listingsService'
 import * as usersService from '../services/usersService'
 import type { Listing } from '../types/listing'
-import { fakeListingsListener } from '../test/fakeListingsListener'
-import { ListingsListener } from '../test/ListingsListener'
+import { fakeCatalog } from '../test/fakeCatalog'
 import { toPublicUser } from '../utils/user'
 import { returnState, type ReturnState } from '../utils/returnLocation'
 import { ProductDetails } from './ProductDetails'
-
-const loaded: ListingsState = {
-  ...initialListingsState,
-  status: 'succeeded',
-  items: [...mockListings],
-}
 
 /** The live region right after the favorite button (the page has other status regions). */
 const favoriteStatus = () => {
@@ -52,13 +44,15 @@ function LocationProbe() {
 function renderDetails(
   id: string,
   {
-    listings = loaded,
+    listings = mockListings,
+    fromCache = false,
     state,
     extra,
     auth = initialAuthState,
-  }: { listings?: ListingsState; state?: ReturnState; extra?: ReactNode; auth?: AuthState } = {},
-): { store: AppStore } {
-  const store = setupStore({ listings, auth })
+  }: { /** The server's answer; `null` while it has not come yet. */ listings?: readonly Listing[] | null; fromCache?: boolean; state?: ReturnState; extra?: ReactNode; auth?: AuthState } = {},
+): { store: AppStore; catalog: ReturnType<typeof fakeCatalog> } {
+  const catalog = fakeCatalog(listings, fromCache)
+  const store = setupStore({ auth })
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[{ pathname: `/product/${id}`, state }]}>
@@ -71,7 +65,7 @@ function renderDetails(
       </MemoryRouter>
     </Provider>,
   )
-  return { store }
+  return { store, catalog }
 }
 
 const location = () => screen.getByTestId('location').textContent
@@ -363,43 +357,40 @@ describe('ProductDetails', () => {
 
   describe('request states', () => {
     it('shows a skeleton while the listings load', () => {
-      renderDetails('listing-1', { listings: initialListingsState })
+      renderDetails('listing-1', { listings: null })
 
       // (the LocationProbe <output> is a status too, so match the announcement by its text)
       expect(screen.getByText('Ładowanie ogłoszenia…')).toHaveAttribute('role', 'status')
       expect(screen.queryByRole('heading', { name: 'Nie znaleziono ogłoszenia' })).not.toBeInTheDocument()
     })
 
-    it('shows the listing from the first snapshot on a direct visit, without another read', () => {
-      const listener = fakeListingsListener()
-      const read = vi.spyOn(listingsService, 'getListing')
-      renderDetails('listing-5', { listings: initialListingsState, extra: <ListingsListener /> })
+    it('shows the listing from the first answer on a direct visit, reading only this listing', () => {
+      const { catalog } = renderDetails('listing-5', { listings: null })
       expect(screen.queryByRole('heading', { name: 'Nie znaleziono ogłoszenia' })).toBeNull()
 
-      listener.emit(mockListings)
+      catalog.emit(mockListings)
 
       expect(
         screen.getByRole('heading', { level: 1, name: 'Kurtka jeansowa vintage' }),
       ).toBeInTheDocument()
-      expect(read).not.toHaveBeenCalled()
+      expect(catalog.one).toHaveBeenCalledOnce()
+      expect(catalog.first).not.toHaveBeenCalled()
     })
 
     it('updates the open listing when it changes elsewhere', () => {
-      const listener = fakeListingsListener()
-      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
-      listener.emit(mockListings)
+      const { catalog } = renderDetails('listing-1', { listings: null })
+      catalog.emit(mockListings)
 
-      listener.emit(mockListings.map((l) => (l.id === coat.id ? { ...l, title: 'Nowy tytuł' } : l)))
+      catalog.emit(mockListings.map((l) => (l.id === coat.id ? { ...l, title: 'Nowy tytuł' } : l)))
 
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nowy tytuł')
     })
 
     it('says "Nie znaleziono" when the open listing is deleted elsewhere', () => {
-      const listener = fakeListingsListener()
-      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
-      listener.emit(mockListings)
+      const { catalog } = renderDetails('listing-1', { listings: null })
+      catalog.emit(mockListings)
 
-      listener.emit(mockListings.filter((l) => l.id !== coat.id))
+      catalog.emit(mockListings.filter((l) => l.id !== coat.id))
 
       expect(
         screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
@@ -407,16 +398,15 @@ describe('ProductDetails', () => {
     })
 
     it('says that a listing shown from the cache may be out of date', () => {
-      renderDetails('listing-1', { listings: { ...loaded, isFromCache: true } })
+      renderDetails('listing-1', { fromCache: true })
 
       expect(screen.getByText(STALE_DATA_MESSAGE)).toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title)
     })
 
     it('shows the error and retries', () => {
-      const listener = fakeListingsListener()
-      renderDetails('listing-1', { listings: initialListingsState, extra: <ListingsListener /> })
-      listener.fail()
+      const { catalog } = renderDetails('listing-1', { listings: null })
+      catalog.fail()
 
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Usługa jest chwilowo niedostępna. Spróbuj ponownie.',
@@ -426,22 +416,21 @@ describe('ProductDetails', () => {
         'Nie udało się wczytać ogłoszenia',
       )
       fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
-      expect(listener.spy).toHaveBeenCalledTimes(2)
-      listener.emit(mockListings)
+      expect(catalog.one).toHaveBeenCalledTimes(2)
+      catalog.emit(mockListings)
 
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(coat.title)
     })
 
     it('explains an unknown listing and links to the marketplace', () => {
-      const read = vi.spyOn(listingsService, 'getListing')
-
-      renderDetails('listing-404')
+      const { catalog } = renderDetails('listing-404')
 
       expect(
         screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
-      // The server snapshot already answered: no extra read of the document.
-      expect(read).not.toHaveBeenCalled()
+      // One document was asked for, not the whole collection.
+      expect(catalog.one).toHaveBeenCalledOnce()
+      expect(catalog.first).not.toHaveBeenCalled()
       expect(screen.getByRole('link', { name: 'Przejdź do Marketplace' })).toHaveAttribute(
         'href',
         '/marketplace',
@@ -464,10 +453,7 @@ describe('ProductDetails', () => {
       userId: 'uid-owner',
       images: coat.images,
     }
-    const withOwnListing: ListingsState = {
-      ...loaded,
-      items: [...mockListings, ownListing],
-    }
+    const withOwnListing = [...mockListings, ownListing]
     const signedInAs = (uid: string): AuthState => ({
       status: 'authenticated',
       user: { uid, email: `${uid}@example.com`, displayName: 'Anna' },
@@ -492,7 +478,7 @@ describe('ProductDetails', () => {
 
     it('keeps the "Sprzedane" label in the gallery for the owner', () => {
       renderDetails(ownListing.id, {
-        listings: { ...loaded, items: [...mockListings, { ...ownListing, isSold: true }] },
+        listings: [...mockListings, { ...ownListing, isSold: true }],
         auth: signedInAs('uid-owner'),
       })
 
@@ -515,26 +501,14 @@ describe('ProductDetails', () => {
 
   })
 
-  describe('a failed direct read (only the cache answered)', () => {
-    it('shows the error with a retry instead of "Nie znaleziono"', async () => {
-      const spy = vi
-        .spyOn(listingsService, 'getListing')
-        .mockRejectedValueOnce(new Error('Brak połączenia z bazą ogłoszeń.'))
-        .mockResolvedValueOnce(null)
+  it('without a connection shows an error, not "Nie znaleziono", until the server answers', () => {
+    const { catalog } = renderDetails('fs-unknown', { listings: [], fromCache: true })
 
-      renderDetails('fs-unknown', { listings: { ...loaded, isFromCache: true } })
+    expect(screen.getByRole('alert')).toHaveTextContent(LISTINGS_OFFLINE_ERROR)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nie udało się wczytać ogłoszenia')
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Brak połączenia z bazą ogłoszeń.')
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-        'Nie udało się wczytać ogłoszenia',
-      )
+    catalog.emit([])
 
-      fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
-
-      expect(
-        await screen.findByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
-      ).toBeInTheDocument()
-      expect(spy).toHaveBeenCalledTimes(2)
-    })
+    expect(screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' })).toBeInTheDocument()
   })
 })

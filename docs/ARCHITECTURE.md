@@ -65,12 +65,13 @@ TypeScript działa w trybie `strict`. Główny `tsconfig.json` łączy osobne ko
 
 ### Redux
 
-Store (`src/redux/store.ts`) ma trzy slices:
+Store (`src/redux/store.ts`) ma cztery slices:
 
 | Slice | Zawartość |
 |---|---|
 | `auth` | stan sesji (`checking`, `authenticated`, `unauthenticated`), użytkownik, błąd i stan profilu w Firestore |
-| `listings` | wszystkie ogłoszenia, stan nasłuchu i informacja, czy dane pochodzą z pamięci podręcznej |
+| `listingResults` | wyniki pobierane stronami (HOME, MARKETPLACE) i ogłoszenia otwarte po `id`, osobno dla każdego zestawu filtrów |
+| `listings` | wszystkie ogłoszenia i stan ich nasłuchu; od Issue #84 korzystają z niego tylko Ulubione (do etapu 3) |
 | `favorites` | identyfikatory ulubionych, trwające zapisy i stan nasłuchu |
 
 W komponentach używaj typowanych `useAppDispatch` i `useAppSelector` z `src/redux/hooks.ts`.
@@ -89,9 +90,9 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | Obszar | Hooki |
 |---|---|
 | Sesja | `useAuthListener`, `useAuth`, `useLogout`, `useUserProfile` |
-| Odczyt ogłoszeń | `useListingsSubscription`, `useListingsRequest`, `useMarketplaceListings`, `useFeaturedListings`, `useListing`, `useMyListings` |
+| Odczyt ogłoszeń | `useListingsSubscription`, `useListingsRequest`, `useListingResults`, `useMarketplaceListings`, `useFeaturedListings`, `useListing`, `useMyListings` |
 | Zmiany ogłoszeń | `useCreateListing`, `useUpdateListing`, `useDeleteListing`, `useToggleSold` |
-| Filtry i stronicowanie | `useListingFilters`, `useLoadMore` |
+| Filtry i stronicowanie | `useListingFilters`, `usePageParam`, `useLoadMore` |
 | Ulubione | `useFavoritesSync`, `useFavoriteToggle`, `useFavoriteListings` |
 | Profil | `useOwnProfile`, `useSeller`, `useEditProfile` |
 | Formularze | `useLoginForm`, `useRegisterForm`, `useListingForm` |
@@ -157,22 +158,35 @@ Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg
 
 ### Odczyt ogłoszeń
 
-1. Strona wywołuje `useListingsRequest`, zwykle przez hook taki jak `useMarketplaceListings`.
-2. `useListingsSubscription` w `RootLayout` uruchamia jeden nasłuch całej kolekcji i utrzymuje go podczas zmiany stron.
-3. Wynik trafia do slice `listings`, a strony wybierają z niego dane selektorami.
-4. Filtrowanie, wyszukiwanie, sortowanie i stronicowanie odbywają się w przeglądarce. Zapytania stronicowane przez Firestore są gotowe (niżej), ale widoki jeszcze z nich nie korzystają.
+Żaden widok poza Ulubionymi nie pobiera całej kolekcji (Issue #84, etap 2):
 
-**Zapytania po stronie (Issue #84, etap 1).** `getListingsPage(filters, { pageSize, cursor })` pobiera z Firestore jedną stronę dostępnych ogłoszeń zamiast całej kolekcji:
+| Widok | Zapytanie | Odczyty |
+|---|---|---|
+| HOME | 4 najnowsze ogłoszenia, na żywo | 4 |
+| MARKETPLACE, pierwsza strona | 20 ogłoszeń na żywo i jedno dodatkowe, które mówi, czy są następne | 21 |
+| MARKETPLACE, każda następna strona | jednorazowe pobranie po kursorze | ok. 20 |
+| Szczegóły i edycja | jeden dokument po `id`, na żywo | 1 |
+| Ulubione | cała kolekcja, do etapu 3 | tyle, ile ogłoszeń |
+
+Mniejszy wynik kosztuje tyle odczytów, ile ma ogłoszeń. Zmiana jednego ogłoszenia na widocznej stronie to jeden dodatkowy odczyt. Powrót do wcześniejszych wyników pokazuje je od razu, ale ponownie czyta pierwszą stronę.
+
+1. `useListingResults` uruchamia nasłuch pierwszej strony i dobiera następne, aż wyników wystarczy na `?page=N` (N × 20).
+2. Wyniki trafiają do slice `listingResults` pod kluczem z filtrów i sortowania. Spóźniona odpowiedź dla poprzednich filtrów nie może więc trafić do obecnych wyników. Store pamięta 5 ostatnich zestawów, dlatego Wstecz pokazuje je od razu. Nasłuch pierwszej strony otwiera się wtedy na nowo (21 odczytów), a kolejne strony nie są pobierane ponownie.
+3. **Nowe ogłoszenie podczas przeglądania** pojawia się na żywo, a ogłoszenie wypchnięte z pierwszej strony zostaje na liście. Następna strona zaczyna się od kursora, a listę łączy `id`, więc nic się nie powtarza ani nie znika.
+4. **Limit 100 odczytów:** gdy wyszukiwanie sprawdzi 100 dokumentów i nie zapełni strony, zatrzymuje się i pokazuje „Szukaj dalej”. „Brak wyników” pojawia się dopiero po sprawdzeniu wszystkiego. Tak samo zatrzymuje się adres z bardzo dużym `?page=`, po 10 pobraniach.
+5. **Liczba wyników** jest podawana dopiero, gdy wczytano wszystkie; wcześniej widać neutralny opis, np. „Pokazujemy najnowsze oferty”. HOME nie pokazuje liczby ofert w kategoriach.
+
+**Zapytania stronicowane (etap 1).** `getListingsPage(filters, { pageSize, cursor })` pobiera z Firestore jedną stronę dostępnych ogłoszeń zamiast całej kolekcji:
 
 - `listingsQuery.ts` zamienia filtry na zapytanie. Indeksy są w `firestore.indexes.json` (20, darmowy limit to 200). Emulator nie zgłasza braku indeksu, dlatego `listingsQuery.test.ts` porównuje indeksy ze wszystkimi kombinacjami filtrów i sortowania.
 - Strona z 20 ogłoszeniami kosztuje 21 odczytów; dodatkowy mówi, czy jest następna. Jedno wywołanie czyta najwyżej 100 dokumentów. Rzadkie wyszukiwanie może więc zwrócić niepełną stronę z kursorem do dalszej części.
-- Firestore nie ma wyszukiwania tekstu. Ogłoszenie przechowuje w `searchTokens` fragmenty słów (2, 3 i 5 znaków) i słowa bez końcówek (`src/utils/searchText.ts`). Serwer szuka jednego fragmentu najdłuższego słowa, a `matchesSearch` sprawdza całe zapytanie, tak samo jak w obecnych widokach. Zapytanie z samych pojedynczych znaków nie ma fragmentu, więc ogłoszenia są sprawdzane po kolei.
-- Przy identycznym czasie dodania (co do milisekundy) Firestore układa ogłoszenia według malejącego `id`, a obecne widoki według rosnącego. Kolejność takich ogłoszeń jest umowna; żadne nie znika ani się nie powtarza.
+- Firestore nie ma wyszukiwania tekstu. Ogłoszenie przechowuje w `searchTokens` fragmenty słów (2, 3 i 5 znaków) i słowa bez końcówek (`src/utils/searchText.ts`). Serwer szuka jednego fragmentu najdłuższego słowa, a `matchesSearch` sprawdza całe zapytanie, tak samo jak filtry aplikacji. Zapytanie z samych pojedynczych znaków nie ma fragmentu, więc ogłoszenia są sprawdzane po kolei.
+- Przy identycznym czasie dodania (co do milisekundy) Firestore układa ogłoszenia według malejącego `id`, a lista w aplikacji według rosnącego. Kolejność takich ogłoszeń jest umowna; żadne nie znika ani się nie powtarza.
 - Ogłoszenia zapisane przed tą zmianą nie mają `searchTokens`. Dostaną je przy edycji; do tego czasu serwer nie znajdzie ich po słowach.
 
 Każda subskrypcja ma identyfikator, więc store ignoruje spóźnione odpowiedzi zatrzymanego nasłuchu. „Moje ogłoszenia” mają osobny nasłuch z filtrem `userId`.
 
-> **Ograniczenie:** aplikacja pobiera wszystkie ogłoszenia naraz. „Załaduj więcej” odsłania po 20 już pobranych pozycji. To wystarcza dla MVP, ale przy dużej bazie będzie potrzebne stronicowanie w Firestore.
+> **Ograniczenia:** na żywo jest tylko pierwsza strona. Zmiana na dalszej stronie, zrobiona przez inną osobę, będzie widoczna po odświeżeniu albo otwarciu ogłoszenia. Przy sortowaniu po cenie nowe ogłoszenie, które wypada poza pierwszą stroną, też pojawi się dopiero po odświeżeniu.
 
 ### Dodawanie ogłoszenia
 
@@ -211,7 +225,7 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 
 - Kod strony głównej, `NotFound` i `RouteError` jest pobierany na starcie. Pozostałe strony są ładowane na żądanie.
 - `ProtectedRoute` czeka na sprawdzenie sesji, a gościa kieruje na logowanie z zapamiętanym adresem powrotu.
-- `RootLayout` zawiera nagłówek, stopkę, toasty i trzy globalne nasłuchy: sesji, ogłoszeń i ulubionych.
+- `RootLayout` zawiera nagłówek, stopkę, toasty i globalne nasłuchy sesji i ulubionych oraz nasłuch wszystkich ogłoszeń, który rusza dopiero po otwarciu Ulubionych.
 - Adresy buduj przez `PATHS` i funkcje z `src/utils/paths.ts`.
 
 ## Obsługa błędów

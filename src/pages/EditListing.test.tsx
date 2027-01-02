@@ -5,9 +5,9 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
 import type { AuthState } from '../redux/slices/authSlice'
-import { initialListingsState, type ListingsState } from '../redux/slices/listingsSlice'
 import { setupStore } from '../redux/store'
 import * as listingsService from '../services/listingsService'
+import { fakeCatalog } from '../test/fakeCatalog'
 import { LocationProbe } from '../test/LocationProbe'
 import type { Listing, ListingImage } from '../types/listing'
 import { EditListing } from './EditListing'
@@ -18,13 +18,11 @@ vi.mock('../services/listingsService', async (importOriginal) => {
     ...actual,
     updateListing: vi.fn(),
     setListingSold: vi.fn(),
-    getListing: vi.fn(),
   }
 })
 
 const mockedUpdate = vi.mocked(listingsService.updateListing)
 const mockedSetSold = vi.mocked(listingsService.setListingSold)
-const mockedGetListing = vi.mocked(listingsService.getListing)
 
 function image(id: string): ListingImage {
   return {
@@ -61,19 +59,15 @@ const signedInAs = (uid: string): AuthState => ({
   profileStatus: 'ready',
 })
 
-function withListing(listing: Listing | null): ListingsState {
-  return {
-    ...initialListingsState,
-    status: 'succeeded',
-    items: listing ? [...mockListings, listing] : [...mockListings],
-  }
-}
+const withListing = (listing: Listing | null): Listing[] =>
+  listing ? [...mockListings, listing] : [...mockListings]
 
 function renderEdit(
   id = 'fs-1',
-  { listings = withListing(LISTING), auth = signedInAs('uid-owner') }: { listings?: ListingsState; auth?: AuthState } = {},
+  { listings = withListing(LISTING), auth = signedInAs('uid-owner') }: { listings?: Listing[]; auth?: AuthState } = {},
 ) {
-  const store = setupStore({ listings, auth })
+  const catalog = fakeCatalog(listings)
+  const store = setupStore({ auth })
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[`/listing/${id}/edit`]}>
@@ -85,7 +79,7 @@ function renderEdit(
       </MemoryRouter>
     </Provider>,
   )
-  return { store }
+  return { store, catalog }
 }
 
 afterEach(() => {
@@ -289,17 +283,12 @@ describe('EditListing', () => {
       expect(
         screen.getByRole('heading', { level: 1, name: 'Nie znaleziono ogłoszenia' }),
       ).toBeInTheDocument()
-      // The server snapshot already answered: no extra read of the document.
-      expect(mockedGetListing).not.toHaveBeenCalled()
     })
   })
 
   it('shows a read error with a retry, not "Nie znaleziono"', async () => {
-    // Only the local cache answered, so the document is read on its own.
-    mockedGetListing
-      .mockRejectedValueOnce(new Error('Brak połączenia z bazą ogłoszeń.'))
-      .mockResolvedValueOnce(LISTING)
-    renderEdit('fs-1', { listings: { ...withListing(null), isFromCache: true } })
+    const { catalog } = renderEdit()
+    catalog.fail('Brak połączenia z bazą ogłoszeń.')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Brak połączenia z bazą ogłoszeń.')
     expect(notFound()).not.toBeInTheDocument()

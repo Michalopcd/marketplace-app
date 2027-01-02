@@ -1,7 +1,5 @@
 import { Link } from "react-router";
-import type { CategorySummary } from "../../redux/slices/listingsSlice";
-import { categoryImageSrcSet } from "../../utils/categories";
-import { formatOfferCount } from "../../utils/formatting";
+import { categoryImageSrcSet, type CategoryEntry } from "../../utils/categories";
 import { marketplacePath, PATHS } from "../../utils/paths";
 import { Container } from "../ui/Container";
 import { SectionHeading } from "../ui/SectionHeading";
@@ -13,16 +11,15 @@ const HEADING_ID = "categories-heading";
 const IMAGE_SIZES = "(min-width: 1024px) 173px, 158px";
 
 interface Props {
-  categories: readonly CategorySummary[];
-  /** Offer counts are shown only once listings have loaded successfully. */
-  showCounts: boolean;
+  categories: readonly CategoryEntry[];
 }
 
 /**
  * Category cards: a swipeable row (scroll-snap) below `lg`, a 7-column grid above.
- * Each category has its own representative cover photo (see `CATEGORY_ENTRIES`).
+ * Each category has its own representative cover photo (see `CATEGORY_ENTRIES`). No offer
+ * counts: they would mean reading the whole collection on every visit (Issue #84).
  */
-export function CategoryShowcase({ categories, showCounts }: Props) {
+export function CategoryShowcase({ categories }: Props) {
   return (
     <section aria-labelledby={HEADING_ID} className="py-[62px] md:py-[94px]">
       <Container>
@@ -39,7 +36,7 @@ export function CategoryShowcase({ categories, showCounts }: Props) {
           outgrow the gutter when users enlarge the browser text size.
         */}
         <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1.5 [scrollbar-width:none] max-md:-mr-[16px] max-md:pr-[16px] md:max-lg:-mr-[32px] md:max-lg:pr-[32px] lg:grid lg:grid-cols-7 lg:gap-[17px] lg:overflow-visible [&::-webkit-scrollbar]:hidden">
-          {categories.map(({ key, label, filter, count, image }) => (
+          {categories.map(({ key, label, filter, image }) => (
             <li key={key} className="w-[158px] flex-none snap-start lg:w-auto">
               {/*
                 The scroll container would clip an outset focus outline, so focus is shown
@@ -65,9 +62,6 @@ export function CategoryShowcase({ categories, showCounts }: Props) {
                 <h3 className="mt-2.5 font-display text-base underline-offset-4 transition-colors duration-200 group-hover:text-forest group-focus-visible:text-forest group-focus-visible:underline md:mt-[15px] md:text-lg">
                   {label}
                 </h3>
-                <p className="mt-0.5 min-h-4 text-xs text-muted">
-                  {showCounts ? formatOfferCount(count) : null}
-                </p>
               </Link>
             </li>
           ))}

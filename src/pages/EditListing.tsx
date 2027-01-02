@@ -177,8 +177,7 @@ function EditView({ listing }: { listing: Listing }) {
 export function EditListing() {
   const { id } = useParams()
   const { user } = useAuth()
-  const { listing, isLoading, error, firestoreError, retry } = useListing(id)
-  const loadError = error ?? firestoreError
+  const { listing, isLoading, error, retry } = useListing(id)
   const editable =
     listing !== null && user !== null && user.uid === listing.userId
 
@@ -199,10 +198,10 @@ export function EditListing() {
         <div className="mt-3 md:mt-4">
           {isLoading ? (
             <PageLoader label={C.loading} />
-          ) : loadError ? (
+          ) : error ? (
             <>
               <h1 className="sr-only">{C.loadErrorTitle}</h1>
-              <ErrorMessage message={loadError} onRetry={retry} />
+              <ErrorMessage message={error} onRetry={retry} />
             </>
           ) : editable ? (
             // Keyed by listing: the form takes its starting values once, so a

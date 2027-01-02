@@ -1,37 +1,57 @@
+import { formatOfferCount } from '../../utils/formatting'
 import { Button } from '../ui/Button'
 import { LOAD_MORE } from './marketplaceContent'
 
 interface LoadMoreProps {
   shownCount: number
-  totalCount: number
   hasMore: boolean
-  pageSize: number
+  isLoading: boolean
+  /** The search stopped at the reading limit: some listings have not been checked yet. */
+  isPaused: boolean
+  isSearch: boolean
+  error: string | null
   onLoadMore: () => void
 }
 
-/**
- * Footer under the results: "Wyświetlono X z Y ofert", a decorative progress bar
- * and the "Załaduj więcej" button. Hidden when the results fit on one page.
- */
-export function LoadMore({ shownCount, totalCount, hasMore, pageSize, onLoadMore }: LoadMoreProps) {
-  if (totalCount <= pageSize) return null
+function message({ shownCount, hasMore, isLoading, isPaused, isSearch }: LoadMoreProps): string {
+  if (isLoading) return LOAD_MORE.loading
+  if (isPaused && isSearch) {
+    return shownCount === 0
+      ? LOAD_MORE.nothingYet
+      : `Wyświetlono: ${formatOfferCount(shownCount)}. ${LOAD_MORE.notAllChecked}`
+  }
+  return hasMore
+    ? `Wyświetlono: ${formatOfferCount(shownCount)}`
+    : `Wyświetlono wszystkie: ${formatOfferCount(shownCount)}`
+}
 
-  const progress = Math.round((shownCount / totalCount) * 100)
+/**
+ * Footer under the results: how many offers are shown and the button for more. The total is
+ * not known: counting it would mean reading the whole collection (Issue #84).
+ */
+export function LoadMore(props: LoadMoreProps) {
+  const { hasMore, isLoading, isPaused, isSearch, error, onLoadMore } = props
 
   return (
     <div className="mt-9 flex flex-col items-center gap-3.5 text-center md:mt-12">
-      {/* Announced after each "load more"; the bar below only repeats it visually. */}
-      <p role="status" className="text-[13px] text-muted">
-        {/* Only shown for more than one page, so "z Y" always takes the genitive plural "ofert". */}
-        Wyświetlono <strong className="font-bold text-ink">{shownCount}</strong> z{' '}
-        <strong className="font-bold text-ink">{totalCount}</strong> ofert
+      {/* Always mounted, so each change is announced; an error speaks for itself. */}
+      <p role="status" className="max-w-md text-[13px] text-muted">
+        {error === null && message(props)}
       </p>
-      <div aria-hidden="true" className="h-0.5 w-full overflow-hidden bg-line sm:w-60">
-        <span className="block h-full bg-forest" style={{ width: `${progress}%` }} />
-      </div>
-      {hasMore && (
-        <Button variant="secondary" onClick={onLoadMore} className="mt-1.5 w-full sm:w-auto sm:min-w-55">
-          {LOAD_MORE.action}
+      {error !== null && (
+        <p role="alert" className="max-w-md text-[13px] text-danger">
+          {error}
+        </p>
+      )}
+      {(hasMore || error !== null) && (
+        <Button
+          variant="secondary"
+          onClick={onLoadMore}
+          // Not `disabled`: the button keeps the keyboard focus while the page loads.
+          aria-disabled={isLoading}
+          className="mt-1.5 w-full aria-disabled:cursor-wait aria-disabled:opacity-60 sm:w-auto sm:min-w-55"
+        >
+          {error !== null ? LOAD_MORE.retry : isPaused && isSearch ? LOAD_MORE.searchOn : LOAD_MORE.action}
         </Button>
       )}
     </div>

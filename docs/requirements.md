@@ -144,7 +144,8 @@ Zasady:
 
 ### 4.4 Strona główna
 
-- Wyświetlanie dostępnych produktów
+- Wyświetlanie czterech najnowszych dostępnych produktów
+- Kategorie bez liczby ofert, bo liczenie wymagałoby odczytu całej kolekcji (Issue #84)
 - Karty produktów ze zdjęciem, ceną i nazwą
 - Przejście do szczegółów produktu
 - Responsywny układ siatki produktów
@@ -161,6 +162,9 @@ Zasady:
 - Filtrowanie według przedziału cenowego
 - Filtrowanie według stanu produktu
 - Sortowanie produktów według ceny i daty dodania
+- Wyniki po 20 ogłoszeń z przyciskiem „Załaduj więcej”; aplikacja nie pobiera całej kolekcji (Issue #84)
+  - Dokładna liczba ofert jest podawana dopiero po wczytaniu wszystkich wyników; wcześniej widać neutralny opis, np. „Pokazujemy najnowsze oferty”
+  - Jedno wyszukiwanie sprawdza najwyżej 100 ogłoszeń. Jeśli to nie wystarczy, przycisk „Szukaj dalej” sprawdza następne; „Brak wyników” oznacza, że sprawdzono wszystkie
 
 ### 4.6 Szczegóły produktu
 
