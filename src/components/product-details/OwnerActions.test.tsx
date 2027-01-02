@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialListingsState, listingUpserted, selectFirestoreListing } from '../../redux/slices/listingsSlice'
+import { listingUpserted, selectKnownListing } from '../../redux/slices/listingResultsSlice'
 import { setupStore } from '../../redux/store'
 import { deleteListing, setListingSold } from '../../services/listingsService'
 import { LocationProbe } from '../../test/LocationProbe'
@@ -39,12 +39,12 @@ afterEach(() => {
 
 /** Reads the listing from the store, like PRODUCT DETAILS does. */
 function FromStore() {
-  const listing = useAppSelector((state) => selectFirestoreListing(state, 'fs-1'))
+  const listing = useAppSelector((state) => selectKnownListing(state, 'fs-1'))
   return listing ? <OwnerActions listing={listing} /> : <p>Brak ogłoszenia</p>
 }
 
 function renderActions(listing: Listing = LISTING) {
-  const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+  const store = setupStore()
   store.dispatch(listingUpserted(listing))
 
   render(
@@ -106,7 +106,7 @@ describe('OwnerActions', () => {
     })
 
     expect(mockedSetSold).toHaveBeenCalledWith('fs-1', true)
-    expect(selectFirestoreListing(store.getState(), 'fs-1')?.isSold).toBe(true)
+    expect(selectKnownListing(store.getState(), 'fs-1')?.isSold).toBe(true)
     expect(within(card()).getByRole('status')).toHaveTextContent(/Oznaczone jako sprzedane/)
     expect(screen.getByRole('button', { name: 'Przywróć do sprzedaży' })).toHaveFocus()
   })
@@ -120,7 +120,7 @@ describe('OwnerActions', () => {
     })
 
     expect(mockedSetSold).toHaveBeenCalledWith('fs-1', false)
-    expect(selectFirestoreListing(store.getState(), 'fs-1')?.isSold).toBe(false)
+    expect(selectKnownListing(store.getState(), 'fs-1')?.isSold).toBe(false)
     expect(screen.getByRole('button', { name: 'Oznacz jako sprzedane' })).toHaveFocus()
   })
 
@@ -138,7 +138,7 @@ describe('OwnerActions', () => {
     const toggle = screen.getByRole('button', { name: 'Oznacz jako sprzedane' })
     expect(toggle).toHaveAccessibleDescription(/Nie masz uprawnień/)
     expect(toggle).toHaveFocus()
-    expect(selectFirestoreListing(store.getState(), 'fs-1')?.isSold).toBe(false)
+    expect(selectKnownListing(store.getState(), 'fs-1')?.isSold).toBe(false)
   })
 
   it('goes to "Moje konto" after the deletion, replacing the listing page', async () => {

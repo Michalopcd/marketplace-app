@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialListingsState, listingUpserted, selectFirestoreListing } from '../../redux/slices/listingsSlice'
+import { listingUpserted, selectKnownListing } from '../../redux/slices/listingResultsSlice'
 import { setupStore } from '../../redux/store'
 import { deleteListing, ListingPartiallyDeletedError } from '../../services/listingsService'
 import type { Listing } from '../../types/listing'
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 function renderDialog(onDeleted = vi.fn()) {
-  const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+  const store = setupStore()
   store.dispatch(listingUpserted(LISTING))
 
   render(
@@ -135,7 +135,7 @@ describe('DeleteListingDialog', () => {
     const onDeleted = vi.fn()
     const { store } = renderDialog(onDeleted)
     onDeleted.mockImplementation(() => {
-      expect(selectFirestoreListing(store.getState(), 'fs-1')).not.toBeNull()
+      expect(selectKnownListing(store.getState(), 'fs-1')).not.toBeNull()
     })
     openDialog()
 
@@ -145,7 +145,7 @@ describe('DeleteListingDialog', () => {
 
     expect(mockedDelete).toHaveBeenCalledWith(LISTING)
     expect(onDeleted).toHaveBeenCalledWith({ filesLeft: false })
-    expect(selectFirestoreListing(store.getState(), 'fs-1')).toBeNull()
+    expect(selectKnownListing(store.getState(), 'fs-1')).toBeNull()
   })
 
   it('treats photos left in Storage as deleted: no error for the user', async () => {
@@ -177,7 +177,7 @@ describe('DeleteListingDialog', () => {
     )
     expect(dialog()).toHaveAccessibleDescription(/Brak połączenia z internetem\./)
     expect(onDeleted).not.toHaveBeenCalled()
-    expect(selectFirestoreListing(store.getState(), 'fs-1')).not.toBeNull()
+    expect(selectKnownListing(store.getState(), 'fs-1')).not.toBeNull()
 
     const retry = screen.getByRole('button', { name: 'Spróbuj ponownie' })
     expect(retry).toHaveFocus()

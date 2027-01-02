@@ -87,3 +87,17 @@ export const FASHION_SIZES: Record<(typeof FASHION_SUBCATEGORIES)[number], reado
   ],
 } as const
 
+/**
+ * The most documents one list query may ask for (Issue #84), also in `firestore.rules`: nobody
+ * can download the whole collection.
+ */
+export const MAX_LIST_READS = 60
+
+/** The newest favorites, kept live for the hearts; older ones are read when needed (Issue #84). */
+export const FAVORITES_WINDOW = 100
+
+/**
+ * The most favorites one query may ask for, also in `firestore.rules`: the window and one more,
+ * which tells that there are older ones.
+ */
+export const MAX_FAVORITES = FAVORITES_WINDOW + 1

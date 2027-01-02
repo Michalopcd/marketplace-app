@@ -10,15 +10,15 @@ import {
   firstPageRequested,
   firstPageStopped,
   initialListingResultsState,
-  listingGone,
+  listingRemoved,
   listingResultsReducer,
-  listingSeen,
+  listingSoldChanged,
+  listingUpserted,
   MAX_KEPT_RESULTS,
   MAX_UNATTENDED_BATCHES,
   resultsContinued,
   type ListingResultsState,
 } from './listingResultsSlice'
-import { listingRemoved, listingSoldChanged, listingUpserted } from './listingsSlice'
 
 /** Listing number `n`: the higher, the newer. */
 const at = (n: number, changes: Partial<Listing> = {}): Listing => ({
@@ -99,6 +99,11 @@ describe('listingResultsSlice – next pages', () => {
   it('has no duplicates when a page repeats a listing', () => {
     const state = run([requested, received(down(20, 16)), started(), batch(down(17, 13), null)])
     expect(sorted(state)).toEqual(down(20, 13).map(({ id }) => id).toSorted())
+  })
+
+  it('a status saved after the listing was removed does not bring it back', () => {
+    const state = run([listingUpserted(at(1)), listingRemoved('l1'), listingSoldChanged({ id: 'l1', isSold: true, updatedAt: '' })])
+    expect(state.known).toEqual({})
   })
 
   it('a new listing pushes one out of the live page, not out of the results', () => {
@@ -182,9 +187,9 @@ describe('listingResultsSlice – next pages', () => {
 
 describe('listingResultsSlice – copies of listings', () => {
   it('follows the user\'s own saves', () => {
-    const state = run([listingSeen(at(1)), listingUpserted(at(1, { title: 'Nowy' })), listingSoldChanged({ id: 'l1', isSold: true, updatedAt: 'x' })])
+    const state = run([listingUpserted(at(1)), listingUpserted(at(1, { title: 'Nowy' })), listingSoldChanged({ id: 'l1', isSold: true, updatedAt: 'x' })])
     expect(state.known.l1).toMatchObject({ title: 'Nowy', isSold: true, updatedAt: 'x' })
     expect(run([listingRemoved('l1')], state).known.l1).toBeUndefined()
-    expect(run([listingGone('l1')], state).known.l1).toBeUndefined()
+    expect(run([listingRemoved('l1')], state).known.l1).toBeUndefined()
   })
 })

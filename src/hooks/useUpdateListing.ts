@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAppDispatch } from '../redux/hooks'
-import { listingUpserted } from '../redux/slices/listingsSlice'
+import { listingUpserted } from '../redux/slices/listingResultsSlice'
 import {
   updateListing,
   type CreateListingInput,

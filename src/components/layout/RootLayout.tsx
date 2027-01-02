@@ -3,7 +3,6 @@ import { useAuthListener } from '../../hooks/useAuthListener'
 import { useFavoritesSync } from '../../hooks/useFavoritesSync'
 import { useFillsViewport } from '../../hooks/useFillsViewport'
 import { useFocusBelowHeader } from '../../hooks/useFocusBelowHeader'
-import { useListingsSubscription } from '../../hooks/useListingsSubscription'
 import { cn } from '../../utils/cn'
 import { ToastProvider } from '../ui/Toast'
 import { SiteFooter } from './SiteFooter'
@@ -15,8 +14,6 @@ const MAIN_CONTENT_ID = 'main-content'
 export function RootLayout() {
   // One Firebase session listener for the whole app (Issue #23).
   useAuthListener()
-  // The listener of all listings; runs only once FAVORITES has been opened (Issue #54, #84).
-  useListingsSubscription()
   // Favorites of the signed-in user, cleared on sign-out (Issue #58).
   useFavoritesSync()
   // Focused fields never stay behind the sticky phone header, also in Safari (Issue #83).

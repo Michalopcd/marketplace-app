@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authStateChanged } from '../redux/slices/authSlice'
-import { favoritesSyncRetried, initialFavoritesState } from '../redux/slices/favoritesSlice'
+import { favoriteCheckWanted, favoritesSyncRetried, initialFavoritesState } from '../redux/slices/favoritesSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import {
+  findFavorites,
   subscribeToFavorites,
   type FavoritesErrorHandler,
   type FavoritesSnapshotHandler,
@@ -17,6 +18,7 @@ vi.mock('../services/favoritesService', () => ({
   subscribeToFavorites: vi.fn(),
   addFavorite: vi.fn(),
   removeFavorite: vi.fn(),
+  findFavorites: vi.fn(async () => []),
 }))
 vi.mock('../services/authService', () => ({ login: vi.fn(), logout: vi.fn(), register: vi.fn() }))
 
@@ -160,5 +162,16 @@ describe('useFavoritesSync (Issue #58)', () => {
     expect(ids(store)).toEqual([])
     act(() => listeners[1].next({ ids: ['a'], fromCache: false }))
     expect(ids(store)).toEqual(['a'])
+  })
+
+  it('checks all hearts of a page that it cannot know in one query (Issue #84)', async () => {
+    const store = signedInStore()
+    renderSync(store)
+    const cursor = { id: 'a', createdAt: { seconds: 1, nanoseconds: 0 } }
+    act(() => listeners[0].next({ ids: ['a'], cursor, fromCache: false }))
+    await act(async () => {
+      for (const id of ['x', 'y', 'a']) store.dispatch(favoriteCheckWanted(id))
+    })
+    expect(findFavorites).toHaveBeenCalledExactlyOnceWith('alice', ['x', 'y'])
   })
 })

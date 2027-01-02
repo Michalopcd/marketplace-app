@@ -132,6 +132,7 @@ Automatycznych testów E2E **nie uruchamiamy na produkcji**. Użyj dwóch własn
 - [ ] Widzi ogłoszenie i publiczny profil konta A, bez adresu e-mail.
 - [ ] Nie ma przycisków edycji ani usuwania; wejście na adres edycji ogłoszenia A nie pozwala go zmienić.
 - [ ] Dodanie do ulubionych zostaje po odświeżeniu; usunięcie też.
+- [ ] HOME, MARKETPLACE, Ulubione i „Moje ogłoszenia” pokazują dane bez błędu uprawnień ani brakującego indeksu (limity list sprawdzono dotąd tylko w emulatorze).
 
 **Reguły w konsoli**
 

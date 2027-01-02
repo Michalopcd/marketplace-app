@@ -3,8 +3,9 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
 import { mockListings } from '../data/mockListings'
+import { KEEP_LISTENING_MS } from '../hooks/keptListeners'
 import { FEATURED_COUNT } from '../hooks/useFeaturedListings'
-import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingResultsSlice'
 import { fakeCatalog } from '../test/fakeCatalog'
 import { renderWithProviders } from '../test/renderWithProviders'
 import type { Listing } from '../types/listing'
@@ -161,11 +162,14 @@ describe('Home', () => {
       expect(catalog.page).not.toHaveBeenCalled()
     })
 
-    it('stops listening when the page is left', () => {
+    it('stops listening some time after the page is left', () => {
+      vi.useFakeTimers()
       const { catalog, unmount } = renderHome()
       expect(catalog.listeners.size).toBe(1)
       unmount()
+      vi.advanceTimersByTime(KEEP_LISTENING_MS)
       expect(catalog.listeners.size).toBe(0)
+      vi.useRealTimers()
     })
 
     it('shows a listener error with a retry that subscribes again and recovers', () => {

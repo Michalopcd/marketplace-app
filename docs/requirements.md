@@ -188,6 +188,7 @@ Stan po Sprincie 5 (#58, #59, audyt #60):
 - Serce jest na kartach HOME i MARKETPLACE oraz na stronie szczegółów; wszystkie widoki korzystają z jednego stanu Redux, a zmiana jest widoczna od razu i wycofywana przy błędzie zapisu.
 - Gość po kliknięciu serca trafia na logowanie i wraca na stronę, z której przyszedł.
 - Strona `/favorites` jest chroniona logowaniem, pokazuje ulubione od najnowszych, pomija usunięte ogłoszenia i oznacza sprzedane; komunikat o usunięciu z ulubionych pojawia się po potwierdzeniu zapisu.
+- Lista wczytuje się po 20 ogłoszeń z przyciskiem „Załaduj więcej”; liczba ulubionych nie ma limitu, a starsze niż 100 najnowszych są doczytywane w razie potrzeby (Issue #84).
 
 ## 5. Funkcjonalności przyszłych wersji
 

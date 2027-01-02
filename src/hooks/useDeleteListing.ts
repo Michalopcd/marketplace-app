@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAppDispatch } from '../redux/hooks'
-import { listingRemoved } from '../redux/slices/listingsSlice'
+import { listingRemoved } from '../redux/slices/listingResultsSlice'
 import {
   deleteListing,
   ListingPartiallyDeletedError,

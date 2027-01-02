@@ -11,6 +11,29 @@ const titles = (page: Page) => loc.productCards(page).getByRole('heading').allTe
 const searchOn = (page: Page) => page.getByRole('button', { name: 'Szukaj dalej' })
 
 test.describe('Results page by page (Issue #84)', () => {
+  test('Back from a listing shows the results without asking for them again', async ({ page, ownListing, consoleErrors }) => {
+    // Every list query the page sends to Firestore.
+    const queries: string[] = []
+    page.on('request', (request) => {
+      const body = decodeURIComponent((request.postData() ?? '').replaceAll('+', ' '))
+      if (request.url().includes('/Listen/channel')) queries.push(...(body.match(/"structuredQuery"/g) ?? []))
+    })
+    await page.goto(`/marketplace?query=${encodeURIComponent(ownListing.title)}`, { waitUntil: 'domcontentloaded' })
+    await expect(loc.productCards(page)).toHaveCount(1)
+    const asked = queries.length
+    expect(asked).toBeGreaterThan(0)
+
+    await loc.productCards(page).getByRole('link').first().click()
+    await expect(page.getByRole('heading', { level: 1, name: ownListing.title })).toBeVisible()
+    await page.goBack()
+    await expect(loc.productCards(page)).toHaveCount(1)
+    // A later answer proves that an earlier request would have been sent by now.
+    await page.getByRole('banner').getByRole('link', { name: 'NÓW' }).first().click()
+    await expect.poll(() => queries.length).toBeGreaterThan(asked)
+    expect(queries).toHaveLength(asked + 1)
+    expect(consoleErrors).toEqual([])
+  })
+
   test('a listing added while browsing neither repeats nor hides another; refresh and Back keep the pages', async ({
     page,
     registeredUser,

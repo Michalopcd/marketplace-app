@@ -8,19 +8,33 @@ import {
   firstPageFailed,
   firstPageReceived,
   firstPageRequested,
+  resultsReopened,
   firstPageStopped,
+  LISTINGS_OFFLINE_ERROR,
   resultsContinued,
   selectKnownListings,
   selectResults,
 } from '../redux/slices/listingResultsSlice'
-import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
 import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import { getListingsPage, subscribeToFirstListings } from '../services/listingsService'
 import type { Listing, ListingFilters } from '../types/listing'
 import { MARKETPLACE_PAGE_SIZE, MAX_PAGE_READS } from '../utils/constants'
 import { applyListingFilters } from '../utils/listingFilters'
 import { parseListingFilters, serializeListingFilters } from '../utils/listingFiltersParams'
-import type { ListingsRequest } from './useListingsRequest'
+import { keptListenersOf } from './keptListeners'
+
+/** State of a request for listings, the same for every view. */
+export interface ListingsRequest {
+  /** True until the first answer. */
+  isLoading: boolean
+  error: string | null
+  /**
+   * Listings are shown from the local cache (no server connection): they may be
+   * out of date and update by themselves once the connection is back.
+   */
+  isStale: boolean
+  retry: () => void
+}
 
 export interface ListingResultsOptions {
   /** Size of the live first page. */
@@ -44,7 +58,8 @@ export interface ListingResultsView extends ListingsRequest {
 
 /**
  * Listings matching `filters`, queried by Firestore page by page (Issue #84), so the app never
- * downloads the whole collection. The first page is live; later ones are read once. The results
+ * downloads the whole collection. The first page is live, also for a while after the page is left
+ * (`keptListeners`), so Back does not read it again; later ones are read once. The results
  * are kept in the store per set of filters: an answer that comes after the filters changed lands
  * in its own results, never in the ones on the screen.
  */
@@ -61,19 +76,26 @@ export function useListingResults(
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const subscriptionId = nanoid()
-    dispatch(firstPageRequested({ key, subscriptionId }))
-    const unsubscribe = subscribeToFirstListings(
-      stableFilters,
-      firstCount,
-      (page) => dispatch(firstPageReceived({ key, subscriptionId, sortBy: stableFilters.sortBy, ...page })),
-      ({ message }) => dispatch(firstPageFailed({ key, subscriptionId, error: message })),
-    )
-    return () => {
-      unsubscribe()
-      dispatch(firstPageStopped({ key, subscriptionId }))
-    }
-  }, [dispatch, key, stableFilters, firstCount, attempt])
+    const kept = keptListenersOf(store)
+    dispatch(resultsReopened(key))
+    return kept.use(key, (subscriptionId) => {
+      dispatch(firstPageRequested({ key, subscriptionId }))
+      const unsubscribe = subscribeToFirstListings(
+        stableFilters,
+        firstCount,
+        (page) => dispatch(firstPageReceived({ key, subscriptionId, sortBy: stableFilters.sortBy, ...page })),
+        ({ message }) => {
+          dispatch(firstPageFailed({ key, subscriptionId, error: message }))
+          // It has ended: the next visit starts a new one.
+          kept.drop(key)
+        },
+      )
+      return () => {
+        unsubscribe()
+        dispatch(firstPageStopped({ key, subscriptionId }))
+      }
+    })
+  }, [dispatch, store, key, stableFilters, firstCount, attempt])
 
   const results = useAppSelector((state) => selectResults(state, key))
   const known = useAppSelector(selectKnownListings)
@@ -108,8 +130,10 @@ export function useListingResults(
   }, [dispatch, store, key, stableFilters, cursor, needsMore, isDownloading, isFirstBatch, missing, firstCount])
 
   const retry = useCallback(() => {
-    if (!reloadAfterFailedDownload()) setAttempt((current) => current + 1)
-  }, [])
+    if (reloadAfterFailedDownload()) return
+    keptListenersOf(store).drop(key)
+    setAttempt((current) => current + 1)
+  }, [store, key])
   const continueLoading = useCallback(() => {
     dispatch(resultsContinued(key))
   }, [dispatch, key])

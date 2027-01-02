@@ -4,7 +4,7 @@
  *
  * The owner writes through the real listings service from one app instance;
  * a second, signed-out app instance (another visitor's browser) listens with
- * `subscribeToListings` / `subscribeToUserListings`. So every change has to
+ * `subscribeToListingsByIds` / `subscribeToUserListings`. So every change has to
  * travel through the emulator, not just the writer's local cache.
  *
  * Non-destructive: it never clears the emulators. The emulator may hold other
@@ -46,7 +46,7 @@ import {
   createListing,
   deleteListing,
   setListingSold,
-  subscribeToListings,
+  subscribeToListingsByIds,
   subscribeToUserListings,
   updateListing,
   type ImageToUpload,
@@ -217,14 +217,16 @@ afterAll(async () => {
   await deleteApp(viewerApp)
 })
 
-describe('subscribeToListings', () => {
-  it("delivers another user's create, edit, sold and delete without a reload", async () => {
+describe('subscribeToListingsByIds', () => {
+  it("delivers another user's edit, sold and delete without a reload, and only the listings asked for", async () => {
     const owner = await newUser('owner')
-    const viewer = listenAsViewer(subscribeToListings)
-    await viewer.until((s) => !s.fromCache, 'server data')
-
     const created = await ownListing(owner, `Rower ${RUN_ID}`)
+    await ownListing(owner, `Kask ${RUN_ID}`)
+    // Exactly as many ids as FAVORITES asks for at a time; all but one do not exist.
+    const ids = [created.id, ...Array.from({ length: 19 }, (_, i) => `missing-${RUN_ID}-${i}`)]
+    const viewer = listenAsViewer((next, error) => subscribeToListingsByIds(ids, next, error))
     const added = await viewer.until((s) => find(s, created.id) !== undefined, 'the new listing')
+    expect(added.listings).toHaveLength(1)
     expect(find(added, created.id)).toMatchObject({
       title: `Rower ${RUN_ID}`,
       userId: owner.uid,
@@ -265,7 +267,8 @@ describe('subscribeToListings', () => {
   it('stops delivering after unsubscribe', async () => {
     const owner = await newUser('owner')
     const created = await ownListing(owner, `Hantle ${RUN_ID}`)
-    const stopped = listenAsViewer(subscribeToListings)
+    const byId: Subscribe = (next, error) => subscribeToListingsByIds([created.id], next, error)
+    const stopped = listenAsViewer(byId)
     await stopped.until((s) => find(s, created.id) !== undefined, 'the listing')
 
     stopped.stop()
@@ -273,7 +276,7 @@ describe('subscribeToListings', () => {
 
     await setListingSold(created.id, true)
     // A fresh listener sees the change, so the server has it; the stopped one got nothing.
-    const fresh = listenAsViewer(subscribeToListings)
+    const fresh = listenAsViewer(byId)
     await fresh.until((s) => find(s, created.id)?.isSold === true, 'the sold status')
 
     expect(stopped.snapshots).toHaveLength(deliveredBeforeStop)

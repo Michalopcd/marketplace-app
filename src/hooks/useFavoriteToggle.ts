@@ -1,13 +1,16 @@
+import { useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router'
 import { PRODUCT_DETAILS } from '../components/product-details/productDetailsContent'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
 import { selectAuthStatus } from '../redux/slices/authSlice'
 import {
+  favoriteCheckWanted,
   favoritesSyncRetried,
   selectFavoriteFailedId,
   selectFavoritesStatus,
   selectIsFavorite,
   selectIsFavoritePending,
+  selectNeedsFavoriteCheck,
   toggleFavoriteRemote,
 } from '../redux/slices/favoritesSlice'
 import { reloadAfterFailedDownload } from '../services/firestoreLoader'
@@ -30,6 +33,12 @@ export function useFavoriteToggle(listingId: ListingId) {
   const isPending = useAppSelector((state) => selectIsFavoritePending(state, listingId))
   const saveFailed = useAppSelector(selectFavoriteFailedId) === listingId
   const loadFailed = useAppSelector(selectFavoritesStatus) === 'error'
+
+  // Maybe an older favorite than the store holds (Issue #84).
+  const isUnknown = useAppSelector((state) => selectNeedsFavoriteCheck(state, listingId))
+  useEffect(() => {
+    if (isUnknown) dispatch(favoriteCheckWanted(listingId))
+  }, [dispatch, isUnknown, listingId])
 
   const toggle = () => {
     if (authStatus === 'unauthenticated') {

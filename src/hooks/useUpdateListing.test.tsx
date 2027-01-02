@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialListingsState, selectFirestoreListing } from '../redux/slices/listingsSlice'
+import { selectKnownListing } from '../redux/slices/listingResultsSlice'
 import { setupStore } from '../redux/store'
 import type { Listing } from '../types/listing'
 import type { ImageChanges } from '../services/listingsService'
@@ -37,7 +37,7 @@ const UPDATED_LISTING: Listing = {
 afterEach(() => vi.clearAllMocks())
 
 function renderUpdate() {
-  const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+  const store = setupStore()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   )
@@ -55,7 +55,7 @@ describe('useUpdateListing', () => {
     })
 
     expect(result.current.error).toBeNull()
-    expect(selectFirestoreListing(store.getState(), 'listing-1')).toEqual(UPDATED_LISTING)
+    expect(selectKnownListing(store.getState(), 'listing-1')).toEqual(UPDATED_LISTING)
   })
 
   it('exposes error on failure', async () => {

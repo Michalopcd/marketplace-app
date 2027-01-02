@@ -93,7 +93,7 @@ describe('/listings/{listingId} access', () => {
 
   it.each(Object.entries(visitor))('%s can read one listing and the list', async (_, db) => {
     await assertSucceeds(db().collection('listings').doc(LISTING).get())
-    await assertSucceeds(db().collection('listings').where('userId', '==', OWNER).get())
+    await assertSucceeds(db().collection('listings').where('userId', '==', OWNER).limit(20).get())
   })
 
   it.each([['another user', () => as(OTHER)], ['guest', guest]] as const)(

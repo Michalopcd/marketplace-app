@@ -78,12 +78,13 @@ export function subscribeToListing(
   return subscribeWhenLoaded(({ listings }) => listings.subscribeToListing(id, onNext, onError), onError)
 }
 
-/** Listens to all listings (FAVORITES only); the returned function stops it, also while the code downloads. */
-export function subscribeToListings(
+/** Listens to the listings with the given ids; the returned function stops it, also while the code downloads. */
+export function subscribeToListingsByIds(
+  ids: readonly string[],
   onNext: ListingsSnapshotHandler,
   onError: ListingsErrorHandler,
 ): () => void {
-  return subscribeWhenLoaded(({ listings }) => listings.subscribeToListings(onNext, onError), onError)
+  return subscribeWhenLoaded(({ listings }) => listings.subscribeToListingsByIds(ids, onNext, onError), onError)
 }
 
 /**

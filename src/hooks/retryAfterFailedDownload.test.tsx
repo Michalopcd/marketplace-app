@@ -6,14 +6,12 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authReducer, initialAuthState } from '../redux/slices/authSlice'
-import { favoritesReducer, initialFavoritesState } from '../redux/slices/favoritesSlice'
+import { favoritesReducer, initialFavoritesState, type FavoritesState } from '../redux/slices/favoritesSlice'
 import { listingResultsReducer } from '../redux/slices/listingResultsSlice'
-import { listingsReducer } from '../redux/slices/listingsSlice'
 import { useFavoriteListings } from './useFavoriteListings'
 import { useFavoriteToggle } from './useFavoriteToggle'
 import { useFeaturedListings } from './useFeaturedListings'
 import { useListing } from './useListing'
-import { useListingsRequest } from './useListingsRequest'
 import { useMyListings } from './useMyListings'
 import { useOwnProfile } from './useOwnProfile'
 import { useUserProfile } from './useUserProfile'
@@ -26,17 +24,25 @@ import { useUserProfile } from './useUserProfile'
 const reloadAfterFailedDownload = vi.hoisted(() => vi.fn())
 const subscribeToUserListings = vi.hoisted(() => vi.fn(() => () => {}))
 const subscribeToFirstListings = vi.hoisted(() => vi.fn(() => () => {}))
+const subscribeToListingsByIds = vi.hoisted(() =>
+  vi.fn<(ids: readonly string[], onNext: unknown, onError: (error: Error) => void) => () => void>(() => () => {}),
+)
 const subscribeToListing = vi.hoisted(() => vi.fn(() => () => {}))
 const getPublicUser = vi.hoisted(() => vi.fn(() => new Promise(() => {})))
 const ensureUserProfile = vi.hoisted(() => vi.fn(async () => {}))
 
 vi.mock('../services/firestoreLoader', () => ({ reloadAfterFailedDownload }))
-vi.mock('../services/listingsService', () => ({ subscribeToFirstListings, subscribeToListing, subscribeToUserListings }))
+vi.mock('../services/listingsService', () => ({
+  subscribeToFirstListings,
+  subscribeToListing,
+  subscribeToListingsByIds,
+  subscribeToUserListings,
+}))
 vi.mock('../services/usersService', () => ({ getPublicUser, ensureUserProfile }))
 
-function setup<T>(useHook: () => T) {
+function setup<T>(useHook: () => T, favorites: Partial<FavoritesState> = { status: 'error' }) {
   const store = configureStore({
-    reducer: { auth: authReducer, favorites: favoritesReducer, listings: listingsReducer, listingResults: listingResultsReducer },
+    reducer: { auth: authReducer, favorites: favoritesReducer, listingResults: listingResultsReducer },
     preloadedState: {
       auth: {
         ...initialAuthState,
@@ -44,7 +50,7 @@ function setup<T>(useHook: () => T) {
         user: { uid: 'anna', email: 'anna@example.com', displayName: 'Anna' },
         profileStatus: 'error' as const,
       },
-      favorites: { ...initialFavoritesState, uid: 'anna', status: 'error' as const },
+      favorites: { ...initialFavoritesState, uid: 'anna', ...favorites },
     },
   })
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -67,10 +73,15 @@ const cases: [string, () => Promise<number>][] = [
     act(() => result.current.retry())
     return subscribeToListing.mock.calls.length - 1
   }],
-  ['all listings', async () => {
-    const { store, result } = setup(useListingsRequest)
+  ['the listings on FAVORITES', async () => {
+    const { result } = setup(useFavoriteListings, {
+      status: 'ready',
+      ids: ['listing-1'],
+      serverIds: ['listing-1'],
+    })
+    act(() => subscribeToListingsByIds.mock.calls[0][2](new Error('unavailable')))
     act(() => result.current.retry())
-    return store.getState().listings.retryCount
+    return subscribeToListingsByIds.mock.calls.length - 1
   }],
   ['the favorites on FAVORITES', async () => {
     const { store, result } = setup(useFavoriteListings)

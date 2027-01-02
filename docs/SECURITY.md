@@ -38,6 +38,7 @@ Aplikacja nie ma obecnie potwierdzania e-maila, resetowania hasła, usuwania kon
 | Pozostałe ścieżki | brak | brak | brak |
 
 - Profil można pobrać tylko po identyfikatorze; pobranie listy użytkowników jest zablokowane.
+- **Listy mają limit (Issue #84):** zapytanie o ogłoszenia może prosić najwyżej o 60 dokumentów, a o własne ulubione o 101. Lista bez limitu, z większym limitem lub z `offset` jest odrzucana, także w nasłuchu, zliczaniu i przez REST. Pojedynczy dokument można odczytać zawsze. To ogranicza koszt jednego zapytania, a nie ich liczbę: ktoś może nadal pobierać ogłoszenia stronami i zużyć dzienny limit odczytów.
 - Profilu nie można usunąć, a właściciela i daty utworzenia ogłoszenia nie można zmienić.
 - Aby dodać ogłoszenie, użytkownik musi mieć profil.
 - Plików w Storage nie można nadpisać; zmiana zdjęcia tworzy nowy plik.

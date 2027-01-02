@@ -4,9 +4,12 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -17,7 +20,7 @@ import {
   where,
 } from 'firebase/firestore'
 import type { Listing, ListingImage } from '../../types/listing'
-import { CATEGORIES, CONDITIONS, FASHION_SUBCATEGORIES } from '../../utils/constants'
+import { CATEGORIES, CONDITIONS, FASHION_SUBCATEGORIES, MAX_LIST_READS } from '../../utils/constants'
 import {
   ListingCreationCancelledError,
   ListingError,
@@ -28,6 +31,7 @@ import { requireId } from '../../utils/requireId'
 import { searchTokens } from '../../utils/searchText'
 import { isCanceled, StorageError, STORAGE_ERROR_MESSAGES } from '../../utils/storageErrors'
 import { getFirebaseDb } from './db'
+import { USER_LISTINGS_ORDER } from './listingsQuery'
 import type { UploadProgress } from '../storageService'
 import type { ProcessedImage } from '../imageService'
 
@@ -608,20 +612,25 @@ export async function getListing(
   }
 }
 
+/**
+ * One user's newest listings, at most as many as the rules let a list have (Issue #84). An
+ * account will be allowed fewer, so nothing is left out.
+ */
+const userListingsQuery = (userId: string) =>
+  query(
+    collection(getFirebaseDb(), LISTINGS_COLLECTION),
+    where('userId', '==', userId),
+    orderBy(...USER_LISTINGS_ORDER),
+    limit(MAX_LIST_READS),
+  )
+
 export async function getUserListings(
   userId: string,
 ): Promise<Listing[]> {
   requireId(userId, 'użytkownik')
 
   try {
-    const db = getFirebaseDb()
-
-    const q = query(
-      collection(db, LISTINGS_COLLECTION),
-      where('userId', '==', userId),
-    )
-
-    const snap = await getDocs(q)
+    const snap = await getDocs(userListingsQuery(userId))
 
     return snap.docs
       .map((item) => docToListing(item.id, item.data()))
@@ -698,24 +707,26 @@ function listenToListings(
 }
 
 /**
- * Listens to all listings. Only FAVORITES still uses it, until it reads its listings by id
- * (Issue #84, stage 3); every other view reads pages or single listings.
+ * Listens to the listings with the given ids (FAVORITES, Issue #84), in no particular order.
+ * Those that do not exist are missing from the answer. Firestore takes at most 30 ids.
  *
  * @returns A function that stops the listener.
  */
-export function subscribeToListings(
+export function subscribeToListingsByIds(
+  ids: readonly string[],
   onNext: ListingsSnapshotHandler,
   onError: ListingsErrorHandler,
 ): Unsubscribe {
   return listenToListings(
-    () => collection(getFirebaseDb(), LISTINGS_COLLECTION),
+    // The limit changes nothing here; the rules refuse a list without one.
+    () => query(collection(getFirebaseDb(), LISTINGS_COLLECTION), where(documentId(), 'in', ids), limit(ids.length)),
     onNext,
     onError,
   )
 }
 
 /**
- * Listens to one user's listings ("Moje ogłoszenia", used by the PROFILE page in #57).
+ * Listens to one user's newest listings ("Moje ogłoszenia", used by the PROFILE page in #57).
  *
  * @throws Error synchronously when `userId` is not a valid id.
  * @returns A function that stops the listener.
@@ -728,7 +739,7 @@ export function subscribeToUserListings(
   requireId(userId, 'użytkownik')
 
   return listenToListings(
-    () => query(collection(getFirebaseDb(), LISTINGS_COLLECTION), where('userId', '==', userId)),
+    () => userListingsQuery(userId),
     onNext,
     onError,
   )

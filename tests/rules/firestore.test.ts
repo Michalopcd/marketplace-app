@@ -1043,7 +1043,7 @@ describe('/users/{uid}/favorites/{listingId} (Issue #58)', () => {
       await seedFavorite('alice')
       await assertSucceeds(favorite('alice').get())
       const list = env.authenticatedContext('alice').firestore().collection('users/alice/favorites')
-      await assertSucceeds(list.orderBy('createdAt', 'desc').get())
+      await assertSucceeds(list.orderBy('createdAt', 'desc').limit(20).get())
     })
 
     it('removes a favorite', async () => {

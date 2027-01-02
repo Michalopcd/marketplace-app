@@ -86,6 +86,8 @@ describe('production rules: listing photos', () => {
   it("accept the owner's photos from the production bucket; a guest can read them", async () => {
     await assertSucceeds(save([image('img-1')]))
     await assertSucceeds(env.unauthenticatedContext().firestore().collection('listings').doc(LISTING).get())
+    await assertSucceeds(env.unauthenticatedContext().firestore().collection('listings').limit(20).get())
+    await assertFails(env.unauthenticatedContext().firestore().collection('listings').get())
   })
 
   it('accept the largest listing with 10 photos (limit of 1000 expressions)', async () => {

@@ -3,12 +3,14 @@ import { useEffect } from 'react'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
 import { selectCurrentUser } from '../redux/slices/authSlice'
 import {
+  checkFavorites,
   favoritesCleared,
   favoritesReceived,
   favoritesSubscriptionFailed,
   favoritesSubscriptionStarted,
   favoritesSubscriptionStopped,
   selectFavoritesRetryCount,
+  selectHasWantedChecks,
 } from '../redux/slices/favoritesSlice'
 import { subscribeToFavorites } from '../services/favoritesService'
 
@@ -35,8 +37,8 @@ export function useFavoritesSync(): void {
 
     const unsubscribe = subscribeToFavorites(
       uid,
-      ({ ids, fromCache }) => {
-        dispatch(favoritesReceived({ subscriptionId, ids, fromCache }))
+      (snapshot) => {
+        dispatch(favoritesReceived({ subscriptionId, ...snapshot }))
       },
       (error) => {
         dispatch(favoritesSubscriptionFailed({ subscriptionId, error: error.message }))
@@ -48,4 +50,10 @@ export function useFavoritesSync(): void {
       dispatch(favoritesSubscriptionStopped(subscriptionId))
     }
   }, [dispatch, uid, retryCount])
+
+  // The hearts of a page ask in the same commit, so this is one query for all of them (Issue #84).
+  const hasWantedChecks = useAppSelector(selectHasWantedChecks)
+  useEffect(() => {
+    if (hasWantedChecks) void dispatch(checkFavorites())
+  }, [dispatch, hasWantedChecks])
 }

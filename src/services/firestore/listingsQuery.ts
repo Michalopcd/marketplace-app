@@ -9,6 +9,9 @@ export interface ListingsQuerySpec {
   orderBy: Order[]
 }
 
+/** "Moje ogłoszenia", newest first; with `userId` it needs an index as well. */
+export const USER_LISTINGS_ORDER: Order = ['createdAt', 'desc']
+
 /**
  * The marketplace filters as a Firestore query of available listings (Issue #84), as plain data.
  * Each kind needs its indexes in `firestore.indexes.json`; the emulator never misses one, so

@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authStateChanged, logoutUser } from './authSlice'
+import type { FavoritesCursor, FavoritesPage } from '../../services/favoritesService'
 import { setupStore } from '../store'
 import {
   favoritesReducer,
   initialFavoritesState,
   selectFavoriteIds,
+  checkFavorites,
+  favoriteCheckWanted,
   favoritesReceived,
+  loadOlderFavorites,
+  selectHasOlderFavorites,
+  selectNeedsFavoriteCheck,
   favoritesSubscriptionFailed,
   favoritesSubscriptionStarted,
   favoritesSyncRetried,
@@ -19,9 +25,13 @@ import {
 
 const addFavorite = vi.fn<(uid: string, id: string) => Promise<void>>()
 const removeFavorite = vi.fn<(uid: string, id: string) => Promise<void>>()
+const getOlderFavorites = vi.fn<(uid: string, cursor: FavoritesCursor) => Promise<FavoritesPage>>()
+const findFavorites = vi.fn<(uid: string, ids: string[]) => Promise<string[]>>()
 vi.mock('../../services/favoritesService', () => ({
   addFavorite: (uid: string, id: string) => addFavorite(uid, id),
   removeFavorite: (uid: string, id: string) => removeFavorite(uid, id),
+  getOlderFavorites: (uid: string, cursor: FavoritesCursor) => getOlderFavorites(uid, cursor),
+  findFavorites: (uid: string, ids: string[]) => findFavorites(uid, ids),
 }))
 vi.mock('../../services/authService', () => ({ login: vi.fn(), logout: vi.fn(), register: vi.fn() }))
 
@@ -343,5 +353,152 @@ describe('Firestore sync (Issue #58)', () => {
       expect(selectFavoriteIds(guest.getState())).toEqual([])
       expect(selectFavoriteIds(notLoaded.getState())).toEqual([])
     })
+  })
+})
+
+describe('favorites older than the live window (Issue #84)', () => {
+  const at = (id: string): FavoritesCursor => ({ id, createdAt: { seconds: 1, nanoseconds: 0 } })
+  /** Alice's live window holds `ids`; the server has older ones. */
+  function storeWithOlder(ids = ['c', 'b', 'a']) {
+    const store = aliceStore()
+    receive(store, ids, at(ids[ids.length - 1]))
+    return store
+  }
+  const receive = (store: ReturnType<typeof aliceStore>, ids: string[], cursor?: FavoritesCursor) =>
+    store.dispatch(favoritesReceived({ subscriptionId: 's1', ids, cursor, fromCache: false }))
+  const ids = (store: ReturnType<typeof aliceStore>) => selectFavoriteIds(store.getState())
+  const isFavorite = (store: ReturnType<typeof aliceStore>, id: string) => selectIsFavorite(store.getState(), id)
+  const check = async (store: ReturnType<typeof aliceStore>, ...wanted: string[]) => {
+    for (const id of wanted) store.dispatch(favoriteCheckWanted(id))
+    await store.dispatch(checkFavorites())
+  }
+
+  it('loads the next ids after the window, up to the end', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockResolvedValueOnce({ ids: ['z', 'y'], cursor: at('y') }).mockResolvedValueOnce({ ids: ['x'] })
+
+    await store.dispatch(loadOlderFavorites())
+    expect(ids(store)).toEqual(['c', 'b', 'a', 'z', 'y'])
+    expect(selectHasOlderFavorites(store.getState())).toBe(true)
+    await store.dispatch(loadOlderFavorites())
+    expect(getOlderFavorites.mock.calls).toEqual([['alice', at('a')], ['alice', at('y')]])
+    expect(ids(store)).toEqual(['c', 'b', 'a', 'z', 'y', 'x'])
+    expect(selectHasOlderFavorites(store.getState())).toBe(false)
+  })
+
+  it('asks once at a time, and not when there is nothing older', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockResolvedValue({ ids: ['z'] })
+    await Promise.all([store.dispatch(loadOlderFavorites()), store.dispatch(loadOlderFavorites())])
+    await store.dispatch(loadOlderFavorites())
+    expect(getOlderFavorites).toHaveBeenCalledOnce()
+  })
+
+  it('a new favorite pushes the last one out of the window, not out of the favorites', () => {
+    const store = storeWithOlder()
+    receive(store, ['d', 'c', 'b'], at('b'))
+    expect(ids(store)).toEqual(['d', 'c', 'b', 'a'])
+    expect(store.getState().favorites.olderCursor).toEqual(at('a'))
+  })
+
+  it('a removal elsewhere pulls an older one into the window without a repeat', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockResolvedValue({ ids: ['z', 'y'] })
+    await store.dispatch(loadOlderFavorites())
+    receive(store, ['c', 'a', 'z'], at('z'))
+    expect(ids(store)).toEqual(['c', 'a', 'z', 'y'])
+    expect(isFavorite(store, 'b')).toBe(false)
+  })
+
+  it('starts again when the window has nothing in common with the last one', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockResolvedValue({ ids: ['z'] })
+    await store.dispatch(loadOlderFavorites())
+    receive(store, ['m', 'l', 'k'], at('k'))
+    expect(ids(store)).toEqual(['m', 'l', 'k'])
+    expect(store.getState().favorites.olderCursor).toEqual(at('k'))
+  })
+
+  it('removes an older favorite, and brings it back when that fails', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockResolvedValue({ ids: ['z'] })
+    await store.dispatch(loadOlderFavorites())
+    removeFavorite.mockRejectedValueOnce(new Error('offline'))
+    await store.dispatch(toggleFavoriteRemote('z'))
+    expect(isFavorite(store, 'z')).toBe(true)
+    await store.dispatch(toggleFavoriteRemote('z'))
+    expect(removeFavorite).toHaveBeenLastCalledWith('alice', 'z')
+    expect(ids(store)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('keeps the error of a failed page until the next try', async () => {
+    const store = storeWithOlder()
+    getOlderFavorites.mockRejectedValueOnce(new Error('Brak sieci.')).mockResolvedValueOnce({ ids: ['z'] })
+    await store.dispatch(loadOlderFavorites())
+    expect(store.getState().favorites.olderError).toBe('Brak sieci.')
+    await store.dispatch(loadOlderFavorites())
+    expect(store.getState().favorites.olderError).toBeNull()
+    expect(ids(store)).toContain('z')
+  })
+
+  it('checks the hearts it cannot know, together, and only those', async () => {
+    const store = storeWithOlder()
+    findFavorites.mockResolvedValue(['old'])
+    await check(store, 'a', 'old', 'never')
+    expect(findFavorites).toHaveBeenCalledExactlyOnceWith('alice', ['old', 'never'])
+    expect([isFavorite(store, 'old'), isFavorite(store, 'never')]).toEqual([true, false])
+    await check(store, 'old', 'never')
+    expect(findFavorites).toHaveBeenCalledOnce()
+  })
+
+  it('checks nothing when the window holds all favorites', async () => {
+    const store = aliceStore(['a'])
+    expect(selectNeedsFavoriteCheck(store.getState(), 'x')).toBe(false)
+    await check(store, 'x')
+    expect(findFavorites).not.toHaveBeenCalled()
+  })
+
+  it('a click on a checked heart removes the old favorite', async () => {
+    const store = storeWithOlder()
+    findFavorites.mockResolvedValue(['old'])
+    await check(store, 'old')
+    await store.dispatch(toggleFavoriteRemote('old'))
+    expect(removeFavorite).toHaveBeenCalledWith('alice', 'old')
+    expect(addFavorite).not.toHaveBeenCalled()
+    expect(isFavorite(store, 'old')).toBe(false)
+  })
+
+  it('a failed check is asked again once the server answers', async () => {
+    const store = storeWithOlder()
+    findFavorites.mockRejectedValueOnce(new Error('offline'))
+    await check(store, 'old')
+    expect(selectNeedsFavoriteCheck(store.getState(), 'old')).toBe(false)
+    receive(store, ['c', 'b', 'a'], at('a'))
+    expect(selectNeedsFavoriteCheck(store.getState(), 'old')).toBe(true)
+  })
+
+  it.each([
+    ['sign-out', null],
+    ['a change to another account', bob],
+  ])("answers that come after %s never reach the next session", async (_, next) => {
+    const store = storeWithOlder()
+    let older: (page: FavoritesPage) => void = () => {}
+    let found: (ids: string[]) => void = () => {}
+    getOlderFavorites.mockReturnValue(new Promise((resolve) => (older = resolve)))
+    findFavorites.mockReturnValue(new Promise((resolve) => (found = resolve)))
+    const loading = store.dispatch(loadOlderFavorites())
+    const checking = check(store, 'old')
+
+    store.dispatch(authStateChanged(next))
+    if (next) {
+      store.dispatch(favoritesSubscriptionStarted({ uid: next.uid, subscriptionId: 's2' }))
+      store.dispatch(favoritesReceived({ subscriptionId: 's2', ids: ['x'], cursor: at('x'), fromCache: false }))
+    }
+    const before = store.getState().favorites
+    older({ ids: ['secret'] })
+    found(['old'])
+    await Promise.all([loading, checking])
+    expect(store.getState().favorites).toEqual(before)
+    expect(isFavorite(store, 'old')).toBe(false)
   })
 })

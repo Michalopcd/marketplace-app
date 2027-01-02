@@ -5,10 +5,9 @@ import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  initialListingsState,
   listingUpserted,
-  selectFirestoreListing,
-} from '../redux/slices/listingsSlice'
+  selectKnownListing,
+} from '../redux/slices/listingResultsSlice'
 import { setupStore } from '../redux/store'
 import {
   ListingPartiallyDeletedError,
@@ -50,12 +49,7 @@ afterEach(() => {
 })
 
 function renderDelete() {
-  const store = setupStore({
-    listings: {
-      ...initialListingsState,
-      status: 'succeeded',
-    },
-  })
+  const store = setupStore()
 
   store.dispatch(listingUpserted(LISTING))
 
@@ -84,7 +78,7 @@ describe('useDeleteListing', () => {
     const { result, store } = renderDelete()
 
     expect(
-      selectFirestoreListing(store.getState(), 'del-1'),
+      selectKnownListing(store.getState(), 'del-1'),
     ).not.toBeNull()
 
     await act(async () => {
@@ -94,7 +88,7 @@ describe('useDeleteListing', () => {
     expect(result.current.error).toBeNull()
 
     expect(
-      selectFirestoreListing(store.getState(), 'del-1'),
+      selectKnownListing(store.getState(), 'del-1'),
     ).toBeNull()
   })
 
@@ -118,7 +112,7 @@ describe('useDeleteListing', () => {
     )
 
     expect(
-      selectFirestoreListing(store.getState(), 'del-1'),
+      selectKnownListing(store.getState(), 'del-1'),
     ).not.toBeNull()
   })
 
@@ -140,7 +134,7 @@ describe('useDeleteListing', () => {
     expect(onDeleted).toHaveBeenCalledWith({ filesLeft: true })
     // No "nie udało się usunąć" for a listing that no longer exists.
     expect(result.current.error).toBeNull()
-    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
+    expect(selectKnownListing(store.getState(), 'del-1')).toBeNull()
     expect(result.current.isLoading).toBe(false)
   })
 
@@ -168,13 +162,13 @@ describe('useDeleteListing', () => {
       await result.current.execute(LISTING, {
         onDeleted: async () => {
           presentDuringCallback =
-            selectFirestoreListing(store.getState(), 'del-1') !== null
+            selectKnownListing(store.getState(), 'del-1') !== null
         },
       })
     })
 
     expect(presentDuringCallback).toBe(true)
-    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
+    expect(selectKnownListing(store.getState(), 'del-1')).toBeNull()
   })
 
   it('does not call onDeleted when the document could not be deleted', async () => {
@@ -211,7 +205,7 @@ describe('useDeleteListing', () => {
 
     expect(result.current.error).toBeNull()
     expect(mockedDelete).toHaveBeenCalledTimes(2)
-    expect(selectFirestoreListing(store.getState(), 'del-1')).toBeNull()
+    expect(selectKnownListing(store.getState(), 'del-1')).toBeNull()
   })
 
   it('blocks concurrent calls', async () => {

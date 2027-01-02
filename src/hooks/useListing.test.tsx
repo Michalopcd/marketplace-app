@@ -4,8 +4,7 @@ import { StrictMode, type ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
-import { listingSeen } from '../redux/slices/listingResultsSlice'
-import { initialListingsState, LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { LISTINGS_OFFLINE_ERROR, listingUpserted } from '../redux/slices/listingResultsSlice'
 import { setupStore, type AppStore } from '../redux/store'
 import { fakeCatalog } from '../test/fakeCatalog'
 import { useListing } from './useListing'
@@ -44,17 +43,11 @@ describe('useListing (Issue #84: listens to one document)', () => {
   it('shows a listing opened from a list at once, then its current copy', () => {
     const catalog = fakeCatalog()
     const store = setupStore()
-    store.dispatch(listingSeen(first))
+    store.dispatch(listingUpserted(first))
     const { result } = renderListing(first.id, store)
     expect(result.current).toMatchObject({ isLoading: false, listing: first })
     catalog.emit([{ ...first, title: 'Nowy tytuł' }])
     expect(result.current.listing?.title).toBe('Nowy tytuł')
-  })
-
-  it('shows a listing opened from FAVORITES at once', () => {
-    fakeCatalog()
-    const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded', items: [first] } })
-    expect(renderListing(first.id, store).result.current).toMatchObject({ isLoading: false, listing: first })
   })
 
   it('says "not found" only when the server said so', () => {
@@ -65,9 +58,10 @@ describe('useListing (Issue #84: listens to one document)', () => {
     expect(result.current).toMatchObject({ isNotFound: true, error: null, isLoading: false })
   })
 
-  it('reports a listing deleted elsewhere, also when FAVORITES still has a copy', () => {
+  it('reports a listing deleted elsewhere, also when a list still had a copy', () => {
     const catalog = fakeCatalog(mockListings)
-    const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded', items: [first] } })
+    const store = setupStore()
+    store.dispatch(listingUpserted(first))
     const { result } = renderListing(first.id, store)
     catalog.emit([second])
     expect(result.current).toMatchObject({ isNotFound: true, listing: null })

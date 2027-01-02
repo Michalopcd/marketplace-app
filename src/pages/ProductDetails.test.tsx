@@ -8,7 +8,7 @@ import { mockListings } from '../data/mockListings'
 import { mockUsers } from '../data/mockUsers'
 import { initialAuthState, type AuthState } from '../redux/slices/authSlice'
 import { STALE_DATA_MESSAGE } from '../components/ui/StaleDataNotice'
-import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingResultsSlice'
 import {
   favoritesReceived,
   favoritesSubscriptionFailed,

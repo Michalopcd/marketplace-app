@@ -4,10 +4,9 @@ import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  initialListingsState,
   listingUpserted,
-  selectFirestoreListing,
-} from '../redux/slices/listingsSlice'
+  selectKnownListing,
+} from '../redux/slices/listingResultsSlice'
 import { setupStore } from '../redux/store'
 import type { Listing } from '../types/listing'
 import { useToggleSold } from './useToggleSold'
@@ -37,7 +36,7 @@ const LISTING: Listing = {
 afterEach(() => vi.clearAllMocks())
 
 function renderToggle() {
-  const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+  const store = setupStore()
   store.dispatch(listingUpserted(LISTING))
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -65,7 +64,7 @@ describe('useToggleSold', () => {
       await pending
     })
 
-    const stored = selectFirestoreListing(store.getState(), 'toggle-1')
+    const stored = selectKnownListing(store.getState(), 'toggle-1')
     expect(stored?.title).toBe('Tytuł zapisany w międzyczasie')
     expect(stored?.isSold).toBe(true)
   })
@@ -80,7 +79,7 @@ describe('useToggleSold', () => {
     })
 
     expect(result.current.error).toBeNull()
-    const updated = selectFirestoreListing(store.getState(), 'toggle-1')
+    const updated = selectKnownListing(store.getState(), 'toggle-1')
     expect(updated?.isSold).toBe(true)
   })
 
@@ -88,7 +87,7 @@ describe('useToggleSold', () => {
     mockedToggle.mockResolvedValueOnce(undefined)
 
     const soldListing = { ...LISTING, isSold: true }
-    const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+    const store = setupStore()
     store.dispatch(listingUpserted(soldListing))
     const wrapper = ({ children }: { children: ReactNode }) => (
       <Provider store={store}>{children}</Provider>
@@ -99,7 +98,7 @@ describe('useToggleSold', () => {
       await result.current.execute(soldListing)
     })
 
-    const updated = selectFirestoreListing(store.getState(), 'toggle-1')
+    const updated = selectKnownListing(store.getState(), 'toggle-1')
     expect(updated?.isSold).toBe(false)
   })
 
@@ -113,7 +112,7 @@ describe('useToggleSold', () => {
     })
 
     expect(result.current.error).toBe('Brak uprawnień')
-    expect(selectFirestoreListing(store.getState(), 'toggle-1')?.isSold).toBe(false)
+    expect(selectKnownListing(store.getState(), 'toggle-1')?.isSold).toBe(false)
   })
 
   it('blocks concurrent calls', async () => {
@@ -156,6 +155,6 @@ describe('useToggleSold', () => {
     })
 
     expect(result.current.error).toBeNull()
-    expect(selectFirestoreListing(store.getState(), 'toggle-1')?.isSold).toBe(true)
+    expect(selectKnownListing(store.getState(), 'toggle-1')?.isSold).toBe(true)
   })
 })

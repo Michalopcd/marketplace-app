@@ -15,7 +15,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import type { Listing, ListingFilters } from '../../types/listing'
-import { MARKETPLACE_PAGE_SIZE, MAX_PAGE_READS } from '../../utils/constants'
+import { MARKETPLACE_PAGE_SIZE, MAX_LIST_READS, MAX_PAGE_READS } from '../../utils/constants'
 import { toListingError } from '../../utils/listingErrors'
 import { matchesSearch } from '../../utils/searchText'
 import { getFirebaseDb } from './db'
@@ -138,7 +138,11 @@ export async function getListingsPage(
   let after = cursor
   let readsLeft = maxReads
   // A search leaves some documents out, so it reads whole portions, not two or three at a time.
-  const portion = Math.max(pageSize + 1, filters.query === '' ? 0 : MARKETPLACE_PAGE_SIZE + 1)
+  // The rules refuse a query for more than MAX_LIST_READS, so a bigger page takes several.
+  const portion = Math.min(
+    MAX_LIST_READS,
+    Math.max(pageSize + 1, filters.query === '' ? 0 : MARKETPLACE_PAGE_SIZE + 1),
+  )
 
   try {
     const { base, from } = listingsQuery(filters)

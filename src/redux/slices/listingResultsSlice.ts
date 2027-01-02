@@ -2,12 +2,12 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { ListingsCursor } from '../../services/listingsService'
 import type { Listing, ListingId, SortOption } from '../../types/listing'
 import { isPastCursor } from '../../utils/listingFilters'
-import {
-  FETCH_LISTINGS_ERROR,
-  listingRemoved,
-  listingSoldChanged,
-  listingUpserted,
-} from './listingsSlice'
+
+export const FETCH_LISTINGS_ERROR = 'Nie udało się pobrać ogłoszeń.'
+
+/** Shown instead of an empty catalogue when only the (empty) local cache answered. */
+export const LISTINGS_OFFLINE_ERROR =
+  'Brak połączenia z serwerem. Sprawdź połączenie z internetem i spróbuj ponownie.'
 
 /** How many results stay in memory, so Back shows them at once and at the same scroll position. */
 export const MAX_KEPT_RESULTS = 5
@@ -145,6 +145,11 @@ const listingResultsSlice = createSlice({
         delete state.results[old]
       }
     },
+    /** A page shows these results again while their listener still runs: they are the last to be forgotten. */
+    resultsReopened(state, { payload: key }: PayloadAction<string>) {
+      if (!state.results[key]) return
+      state.recentKeys = [...state.recentKeys.filter((other) => other !== key), key]
+    },
     firstPageReceived(state, action: PayloadAction<FirstPage>) {
       const page = action.payload
       const results = state.results[page.key]
@@ -205,29 +210,35 @@ const listingResultsSlice = createSlice({
       results.batchError = null
       results.unattendedBatches = 0
     },
-    /** The current copy of a listing opened on its own page. */
-    listingSeen(state, action: PayloadAction<Listing>) {
+    /** The current copy of a listing: opened on its own page, or saved by this user. */
+    listingUpserted(state, action: PayloadAction<Listing>) {
       remember(state, [action.payload])
     },
-    /** The server says the listing does not exist (any more). */
-    listingGone(state, action: PayloadAction<ListingId>) {
+    /** Current copies of several listings (FAVORITES). */
+    listingsReceived(state, action: PayloadAction<Listing[]>) {
+      remember(state, action.payload)
+    },
+    /** The listing was deleted here, or the server says it does not exist (any more). */
+    listingRemoved(state, action: PayloadAction<ListingId>) {
       delete state.known[action.payload]
     },
+    /**
+     * A status change on the copy in the store, whatever else changed there while the request
+     * ran (e.g. a saved edit). A listing removed meanwhile stays removed.
+     */
+    listingSoldChanged(
+      state,
+      action: PayloadAction<{ id: ListingId; isSold: boolean; updatedAt: string }>,
+    ) {
+      const { id, isSold, updatedAt } = action.payload
+      if (state.known[id]) Object.assign(state.known[id], { isSold, updatedAt })
+    },
   },
-  extraReducers: (builder) =>
-    builder
-      .addCase(listingUpserted, (state, action) => remember(state, [action.payload]))
-      .addCase(listingRemoved, (state, action) => {
-        delete state.known[action.payload]
-      })
-      .addCase(listingSoldChanged, (state, action) => {
-        const { id, isSold, updatedAt } = action.payload
-        if (state.known[id]) Object.assign(state.known[id], { isSold, updatedAt })
-      }),
 })
 
 export const {
   firstPageRequested,
+  resultsReopened,
   firstPageReceived,
   firstPageFailed,
   firstPageStopped,
@@ -235,8 +246,10 @@ export const {
   batchReceived,
   batchFailed,
   resultsContinued,
-  listingSeen,
-  listingGone,
+  listingUpserted,
+  listingsReceived,
+  listingRemoved,
+  listingSoldChanged,
 } = listingResultsSlice.actions
 export const listingResultsReducer = listingResultsSlice.reducer
 

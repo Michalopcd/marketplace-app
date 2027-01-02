@@ -98,7 +98,7 @@ Niezaliczone przebiegi E2E – wszystkie z obrazem przestoju z sekcji 4.1:
 
 ## 6. Dług techniczny
 
-1. **Pobieranie całej kolekcji `listings`.** *Rozwiązane w #84 dla HOME, MARKETPLACE i szczegółów; Ulubione w etapie 3 migracji. Opis poniżej dotyczy stanu ze Sprintu 5.* Listener (`subscribeToListings`) pobiera wszystkie ogłoszenia, a wyszukiwanie, filtry, sortowanie i paginacja działają po stronie klienta. Przy MVP i niewielkiej liczbie ogłoszeń to wystarcza, ale koszt odczytów, transfer i pamięć rosną liniowo z liczbą dokumentów, a każda zmiana dowolnego ogłoszenia wysyła snapshot do każdego otwartego klienta.
+1. **Pobieranie całej kolekcji `listings`.** *Rozwiązane w #84 dla wszystkich widoków. Opis poniżej dotyczy stanu ze Sprintu 5.* Listener (`subscribeToListings`) pobiera wszystkie ogłoszenia, a wyszukiwanie, filtry, sortowanie i paginacja działają po stronie klienta. Przy MVP i niewielkiej liczbie ogłoszeń to wystarcza, ale koszt odczytów, transfer i pamięć rosną liniowo z liczbą dokumentów, a każda zmiana dowolnego ogłoszenia wysyła snapshot do każdego otwartego klienta.
    - **Kiedy wrócić:** przy kilku tysiącach ogłoszeń albo gdy pierwszy snapshot zacznie wyraźnie opóźniać stronę.
    - **Kierunek:** zapytania z `where` i `orderBy` po stronie Firestore z indeksami złożonymi oraz paginacja kursorem (`startAfter`, `limit`); wyszukiwanie pełnotekstowe przez zewnętrzną usługę.
 2. **Normalizacja tekstu przy każdym filtrowaniu.** `normalizeSearchText` przetwarza tytuł i opis każdego ogłoszenia przy każdej zmianie danych lub kryteriów. Przy obecnej skali to pomijalne; przy dużej liście warto zapamiętywać znormalizowany tekst przy mapowaniu dokumentu.

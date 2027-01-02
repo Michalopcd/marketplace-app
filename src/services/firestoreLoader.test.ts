@@ -8,10 +8,11 @@ import { LISTING_ERROR_MESSAGES } from '../utils/listingErrors'
 const isFirestoreAvailable = vi.fn(() => true)
 const currentUserId = vi.fn<() => string | null>(() => 'anna')
 
+const IDS = ['listing-1', 'listing-2']
 const stop = vi.fn()
 const code = {
   listings: {
-    subscribeToListings: vi.fn(() => stop),
+    subscribeToListingsByIds: vi.fn(() => stop),
     subscribeToUserListings: vi.fn(() => stop),
     getListing: vi.fn(async () => null),
     createListing: vi.fn(async () => ({ id: 'new' })),
@@ -79,18 +80,18 @@ beforeEach(() => {
 
 describe('subscriptions while Firestore downloads', () => {
   it('returns the stop function at once and starts one listener after the download', async () => {
-    const { subscribeToListings } = await services()
+    const { subscribeToListingsByIds } = await services()
     const onNext = vi.fn()
     const onError = vi.fn()
 
-    const unsubscribe = subscribeToListings(onNext, onError)
+    const unsubscribe = subscribeToListingsByIds(IDS, onNext, onError)
     expect(unsubscribe).toBeTypeOf('function')
     await settle()
-    expect(code.listings.subscribeToListings).not.toHaveBeenCalled()
+    expect(code.listings.subscribeToListingsByIds).not.toHaveBeenCalled()
 
     finish()
     await settle()
-    expect(code.listings.subscribeToListings).toHaveBeenCalledExactlyOnceWith(onNext, onError)
+    expect(code.listings.subscribeToListingsByIds).toHaveBeenCalledExactlyOnceWith(IDS, onNext, onError)
 
     unsubscribe()
     unsubscribe()
@@ -98,14 +99,14 @@ describe('subscriptions while Firestore downloads', () => {
   })
 
   it('never starts a listener that was stopped before the download finished', async () => {
-    const { subscribeToListings, subscribeToFavorites, subscribeToUserListings } = await services()
-    subscribeToListings(vi.fn(), vi.fn())()
+    const { subscribeToListingsByIds, subscribeToFavorites, subscribeToUserListings } = await services()
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())()
     subscribeToFavorites('anna', vi.fn(), vi.fn())()
     subscribeToUserListings('anna', vi.fn(), vi.fn())()
 
     finish()
     await settle()
-    expect(code.listings.subscribeToListings).not.toHaveBeenCalled()
+    expect(code.listings.subscribeToListingsByIds).not.toHaveBeenCalled()
     expect(code.favorites.subscribeToFavorites).not.toHaveBeenCalled()
     expect(code.listings.subscribeToUserListings).not.toHaveBeenCalled()
   })
@@ -126,8 +127,8 @@ describe('subscriptions while Firestore downloads', () => {
   })
 
   it('downloads the code once for many callers', async () => {
-    const { subscribeToListings, subscribeToFavorites, checkAndRepairProfile } = await services()
-    subscribeToListings(vi.fn(), vi.fn())
+    const { subscribeToListingsByIds, subscribeToFavorites, checkAndRepairProfile } = await services()
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
     subscribeToFavorites('anna', vi.fn(), vi.fn())
     const check = checkAndRepairProfile('anna', 'Anna')
 
@@ -144,11 +145,11 @@ describe('subscriptions while Firestore downloads', () => {
 
 describe('a failed download', () => {
   it('is reported once, in Polish, and never after stopping', async () => {
-    const { subscribeToListings } = await services()
+    const { subscribeToListingsByIds } = await services()
     const onError = vi.fn()
     const onErrorStopped = vi.fn()
-    subscribeToListings(vi.fn(), onError)
-    subscribeToListings(vi.fn(), onErrorStopped)()
+    subscribeToListingsByIds(IDS, vi.fn(), onError)
+    subscribeToListingsByIds(IDS, vi.fn(), onErrorStopped)()
 
     fail()
     await settle()
@@ -176,17 +177,17 @@ describe('a failed download', () => {
   })
 
   it('is tried again by the next call', async () => {
-    const { subscribeToListings } = await services()
-    subscribeToListings(vi.fn(), vi.fn())
+    const { subscribeToListingsByIds } = await services()
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
     fail()
     await settle()
 
     holdDownload()
     finish()
     const onNext = vi.fn()
-    subscribeToListings(onNext, vi.fn())
+    subscribeToListingsByIds(IDS, onNext, vi.fn())
     await settle()
-    expect(code.listings.subscribeToListings).toHaveBeenCalledExactlyOnceWith(onNext, expect.any(Function))
+    expect(code.listings.subscribeToListingsByIds).toHaveBeenCalledExactlyOnceWith(IDS, onNext, expect.any(Function))
   })
 
   // Safari remembers a failed download, so there only a reload can fetch the code again.
@@ -194,10 +195,10 @@ describe('a failed download', () => {
     const reload = vi.fn()
     vi.stubGlobal('window', { location: { reload } })
     vi.stubGlobal('navigator', { onLine: true })
-    const { subscribeToListings, reloadAfterFailedDownload } = await services()
+    const { subscribeToListingsByIds, reloadAfterFailedDownload } = await services()
     expect(reloadAfterFailedDownload()).toBe(false)
 
-    subscribeToListings(vi.fn(), vi.fn())
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
     fail()
     await settle()
     vi.stubGlobal('navigator', { onLine: false })
@@ -215,9 +216,9 @@ describe('a failed download', () => {
     const page = new EventTarget()
     vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
     vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
-    const { subscribeToListings } = await services()
+    const { subscribeToListingsByIds } = await services()
     const onError = vi.fn()
-    subscribeToListings(vi.fn(), onError)
+    subscribeToListingsByIds(IDS, vi.fn(), onError)
     await settle()
 
     vi.useFakeTimers()
@@ -331,9 +332,9 @@ describe('writes while Firestore downloads', () => {
 describe('without a usable Firebase configuration', () => {
   it('downloads nothing and reports the usual error, not synchronously', async () => {
     isFirestoreAvailable.mockReturnValue(false)
-    const { subscribeToListings, getPublicUser, checkAndRepairProfile, preloadFirestore } = await services()
+    const { subscribeToListingsByIds, getPublicUser, checkAndRepairProfile, preloadFirestore } = await services()
     const onError = vi.fn()
-    subscribeToListings(vi.fn(), onError)
+    subscribeToListingsByIds(IDS, vi.fn(), onError)
     expect(onError).not.toHaveBeenCalled()
     preloadFirestore()
 

@@ -3,7 +3,7 @@ import indexesFile from '../../../firestore.indexes.json'
 import type { ListingFilters } from '../../types/listing'
 import { CATEGORIES, CONDITIONS, FASHION_SUBCATEGORIES, SORT_OPTIONS } from '../../utils/constants'
 import { DEFAULT_LISTING_FILTERS } from '../../utils/listingFilters'
-import { listingsQuerySpec, type ListingsQuerySpec } from './listingsQuery'
+import { listingsQuerySpec, USER_LISTINGS_ORDER, type ListingsQuerySpec } from './listingsQuery'
 
 const spec = (patch: Partial<ListingFilters> = {}) => listingsQuerySpec({ ...DEFAULT_LISTING_FILTERS, ...patch })
 
@@ -61,6 +61,7 @@ describe('firestore.indexes.json', () => {
     const order = JSON.stringify(orderBy.map(([field, dir]) => [field, dir === 'asc' ? 'ASCENDING' : 'DESCENDING']))
     return { equal, matching: indexes.filter((index) => index.order === order && index.equal.every((field) => equal.includes(field))) }
   }
+  const userListings: ListingsQuerySpec = { where: [['userId', '==', 'anna']], orderBy: [USER_LISTINGS_ORDER] }
   const all: ListingFilters[] = [null, ...CATEGORIES].flatMap((category) =>
     (category === 'fashion' ? [null, ...FASHION_SUBCATEGORIES] : [null]).flatMap((subcategory) =>
       [null, ...CONDITIONS].flatMap((condition) =>
@@ -80,8 +81,12 @@ describe('firestore.indexes.json', () => {
     }
   })
 
+  it('covers "Moje ogłoszenia"', () => {
+    expect(usable(userListings).matching.map(({ equal }) => equal)).toContainEqual(['userId'])
+  })
+
   it('has no unused index and stays within the free limit of 200', () => {
-    const used = new Set(all.flatMap((filters) => usable(listingsQuerySpec(filters)).matching))
+    const used = new Set([userListings, ...all.map(listingsQuerySpec)].flatMap((query) => usable(query).matching))
     expect(used.size).toBe(indexes.length)
     expect(indexes.length).toBeLessThanOrEqual(200)
     expect(file.indexes.every(({ collectionGroup, queryScope }) => collectionGroup === 'listings' && queryScope === 'COLLECTION')).toBe(true)

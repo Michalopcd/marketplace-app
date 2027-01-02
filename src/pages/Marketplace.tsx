@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { SearchIcon } from '../components/icons/icons'
 import { Filters } from '../components/marketplace/Filters'
 import { FiltersDrawer } from '../components/marketplace/FiltersDrawer'
@@ -17,6 +17,7 @@ import { Button } from '../components/ui/Button'
 import { ButtonLink } from '../components/ui/ButtonLink'
 import { Container } from '../components/ui/Container'
 import { EmptyState } from '../components/ui/EmptyState'
+import { useFocusFirstNewCard } from '../hooks/useFocusFirstNewCard'
 import { useMarketplaceListings } from '../hooks/useMarketplaceListings'
 import { MARKETPLACE_PAGE_SIZE } from '../utils/constants'
 import { DEFAULT_LISTING_FILTERS } from '../utils/listingFilters'
@@ -66,34 +67,19 @@ export function Marketplace() {
   }
 
   const resultsRef = useRef<HTMLElement>(null)
-  const criteria = serializeListingFilters(filters).toString()
-  // The first card "Załaduj więcej" will add to these results, until the focus has moved there.
-  const pendingFocus = useRef<{ index: number; criteria: string } | null>(null)
+  const focusFirstNewCard = useFocusFirstNewCard({
+    resultsRef,
+    criteria: serializeListingFilters(filters).toString(),
+    count: listings.length,
+    isLoadingMore,
+    hasMore,
+  })
 
   const showMore = () => {
     if (isLoadingMore) return
-    pendingFocus.current = { index: listings.length, criteria }
+    focusFirstNewCard()
     loadMore()
   }
-
-  // Keyboard and screen-reader users continue from the first new card. It also keeps
-  // focus off <body> when the button disappears after the last page.
-  useEffect(() => {
-    if (pendingFocus.current === null) return
-    const { index } = pendingFocus.current
-    if (pendingFocus.current.criteria !== criteria) {
-      // Other results since then: the focus stays on the filter that was changed.
-      pendingFocus.current = null
-    } else if (listings.length > index) {
-      pendingFocus.current = null
-      const firstNewCard = resultsRef.current?.querySelectorAll('ul > li').item(index)
-      firstNewCard?.querySelector<HTMLAnchorElement>('a[href]')?.focus()
-    } else if (!isLoadingMore) {
-      pendingFocus.current = null
-      // Nothing new: the button keeps the focus, unless this was the end and it is gone.
-      if (!hasMore) resultsRef.current?.focus()
-    }
-  }, [criteria, listings.length, isLoadingMore, hasMore])
 
   const isSettled = !isLoading && !error
   const isComplete = !hasMore && !isLoadingMore && loadMoreError === null

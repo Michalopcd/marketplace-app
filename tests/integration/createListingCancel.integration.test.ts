@@ -22,6 +22,7 @@ import {
   connectFirestoreEmulator,
   doc,
   getDocs,
+  limit,
   getFirestore,
   query,
   serverTimestamp,
@@ -70,7 +71,7 @@ function listUserFiles(): Promise<string[]> {
 
 async function userListingIds(): Promise<string[]> {
   const snap = await getDocs(
-    query(collection(db, 'listings'), where('userId', '==', uid)),
+    query(collection(db, 'listings'), where('userId', '==', uid), limit(20)),
   )
   return snap.docs.map((item) => item.id)
 }

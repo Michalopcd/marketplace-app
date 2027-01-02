@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../../data/mockListings'
 import type { AuthState } from '../../redux/slices/authSlice'
-import { favoritesReceived, favoritesSubscriptionStarted } from '../../redux/slices/favoritesSlice'
+import { checkFavorites, favoritesReceived, favoritesSubscriptionStarted } from '../../redux/slices/favoritesSlice'
 import { setupStore, type AppStore } from '../../redux/store'
 import * as favoritesService from '../../services/favoritesService'
 import type { Listing } from '../../types/listing'
@@ -53,6 +53,23 @@ afterEach(() => {
 })
 
 describe('FavoriteProductCard (Issue #59)', () => {
+  it('asks about a favorite older than the live ones; the heart then removes it (Issue #84)', async () => {
+    const find = vi.spyOn(favoritesService, 'findFavorites').mockResolvedValue([listing.id])
+    const remove = vi.spyOn(favoritesService, 'removeFavorite').mockResolvedValue()
+    const store = renderCard({ auth: alice })
+    await act(async () => {
+      const cursor = { id: 'newer', createdAt: { seconds: 1, nanoseconds: 0 } }
+      store.dispatch(favoritesReceived({ subscriptionId: 's1', ids: ['newer'], cursor, fromCache: false }))
+    })
+    await act(async () => void store.dispatch(checkFavorites()))
+    expect(find).toHaveBeenCalledExactlyOnceWith('alice', [listing.id])
+    expect(screen.getByRole('button', { name: heartName })).toHaveAttribute('aria-pressed', 'true')
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: heartName })))
+    expect(remove).toHaveBeenCalledWith('alice', listing.id)
+    expect(screen.getByRole('button', { name: heartName })).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('adds the listing to the favorites in Firestore and reports it', async () => {
     const add = vi.spyOn(favoritesService, 'addFavorite').mockResolvedValue()
     const onOutcome = vi.fn()

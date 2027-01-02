@@ -1,7 +1,6 @@
 import type { Listing } from '../types/listing'
 import { DEFAULT_LISTING_FILTERS } from '../utils/listingFilters'
-import { useListingResults } from './useListingResults'
-import type { ListingsRequest } from './useListingsRequest'
+import { useListingResults, type ListingsRequest } from './useListingResults'
 
 /** Four fill one row on desktop and two full rows on phones/tablets (2 → 4 columns). */
 export const FEATURED_COUNT = 4

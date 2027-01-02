@@ -21,7 +21,7 @@ export function cursorAt(listing: Listing): listingsService.ListingsCursor {
 
 /**
  * Stands in for Firestore in tests of pages that show listings (Issue #84): the live first
- * page, the next pages and one listing by id, all from the same list. `null` means the server
+ * page, the next pages, one listing and several by id, all from the same list. `null` means the server
  * has not answered yet. Restore with `vi.restoreAllMocks()`.
  */
 export function fakeCatalog(initial: readonly Listing[] | null = null, initialFromCache = false) {
@@ -70,10 +70,20 @@ export function fakeCatalog(initial: readonly Listing[] | null = null, initialFr
       }),
     )
 
+  const byIds = vi
+    .spyOn(listingsService, 'subscribeToListingsByIds')
+    .mockImplementation((ids, onNext, onError) =>
+      listen({
+        deliver: () => onNext({ listings: (current ?? []).filter(({ id }) => ids.includes(id)), fromCache }),
+        fail: onError,
+      }),
+    )
+
   return {
     first,
     page,
     one,
+    byIds,
     listeners,
     /** The server's list changed: every open listener hears about it. */
     emit(listings: readonly Listing[], isFromCache = false) {

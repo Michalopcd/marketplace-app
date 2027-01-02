@@ -37,12 +37,15 @@ import {
   getListingsPage,
   subscribeToFirstListings,
   subscribeToListing,
+  subscribeToListingsByIds,
+  subscribeToUserListings,
   type FirstListings,
   type ListingsCursor,
   type ListingSnapshot,
+  type ListingsSnapshot,
 } from '../../src/services/listingsService'
 import type { Listing, ListingFilters } from '../../src/types/listing'
-import { CATEGORIES, CONDITIONS, SORT_OPTIONS } from '../../src/utils/constants'
+import { CATEGORIES, CONDITIONS, MAX_LIST_READS, SORT_OPTIONS } from '../../src/utils/constants'
 import { applyListingFilters, DEFAULT_LISTING_FILTERS } from '../../src/utils/listingFilters'
 import { searchTokens } from '../../src/utils/searchText'
 
@@ -236,6 +239,48 @@ describe('the live first page and one listing', () => {
     } finally {
       first.stop()
       await deleteDoc(doc(ownerDb, 'listings', added.id))
+    }
+  })
+
+  it('FAVORITES: 20 ids cost at most 20 reads, sold ones included; a change costs one more', async () => {
+    const wanted = [...samples.slice(0, 19).map(({ id }) => id), 'page-deleted']
+    const answers: ListingsSnapshot[] = []
+    const stop = subscribeToListingsByIds(wanted, (answer) => answers.push(answer), (error) => { throw error })
+    const last = () => answers.findLast(({ fromCache }) => !fromCache)?.listings
+    await vi.waitFor(() => expect(last()).toBeDefined(), 5000)
+    expect(ids(last()!).toSorted()).toEqual(wanted.slice(0, 19).toSorted())
+    expect(samples.slice(0, 19).some(({ isSold }) => isSold)).toBe(true)
+    expect(reads.documents).toBe(19)
+
+    await updateDoc(doc(ownerDb, 'listings', wanted[0]), { price: 7 })
+    await vi.waitFor(() => expect(last()!.find(({ id }) => id === wanted[0])?.price).toBe(7), 5000)
+    await updateDoc(doc(ownerDb, 'listings', wanted[0]), { price: samples[0].price })
+    stop()
+    expect(reads.documents).toBeLessThanOrEqual(21)
+  })
+
+  it('"Moje ogłoszenia": only the newest ones, up to the limit', async () => {
+    const own = Array.from({ length: MAX_LIST_READS + 5 }, (_, i): Listing => ({
+      ...samples[0],
+      id: `mine-${i}`,
+      userId: 'busy-owner',
+      isSold: true,
+      createdAt: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(),
+    }))
+    const save = writeBatch(ownerDb)
+    for (const listing of own) save.set(doc(ownerDb, 'listings', listing.id), stored(listing))
+    await save.commit()
+    const answers: ListingsSnapshot[] = []
+    const stop = subscribeToUserListings('busy-owner', (answer) => answers.push(answer), (error) => { throw error })
+    try {
+      await vi.waitFor(() => expect(answers.at(-1)?.fromCache).toBe(false), 5000)
+      expect(ids(answers.at(-1)!.listings)).toEqual(ids(own).toReversed().slice(0, MAX_LIST_READS))
+      expect(reads.documents).toBe(MAX_LIST_READS)
+    } finally {
+      stop()
+      const remove = writeBatch(ownerDb)
+      for (const { id } of own) remove.delete(doc(ownerDb, 'listings', id))
+      await remove.commit()
     }
   })
 

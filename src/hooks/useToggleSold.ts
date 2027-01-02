@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAppDispatch } from '../redux/hooks'
-import { listingSoldChanged } from '../redux/slices/listingsSlice'
+import { listingSoldChanged } from '../redux/slices/listingResultsSlice'
 import { setListingSold } from '../services/listingsService'
 import type { Listing } from '../types/listing'
 import { useMountedRef } from './useMountedRef'

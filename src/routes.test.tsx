@@ -10,7 +10,7 @@ import { login, logout, register, subscribeToAuthChanges } from './services/auth
 import {
   subscribeToFirstListings,
   subscribeToListing,
-  subscribeToListings,
+  subscribeToListingsByIds,
   type FirstListings,
   type ListingSnapshot,
 } from './services/listingsService'
@@ -32,7 +32,7 @@ vi.mock('./services/authService', () => ({
 // ones (test fixtures only – D3) come at once, so these tests stay off Firestore.
 vi.mock('./services/listingsService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./services/listingsService')>()),
-  subscribeToListings: vi.fn(() => () => {}),
+  subscribeToListingsByIds: vi.fn(() => () => {}),
   subscribeToFirstListings: vi.fn((_filters: unknown, count: number, next: (page: FirstListings) => void) => {
     next({ listings: structuredClone(mockListings.filter((l) => !l.isSold).slice(0, count)), readIds: [], cursor: null, fromCache: false })
     return () => {}
@@ -204,7 +204,7 @@ describe('routes', () => {
 
     expect(vi.mocked(subscribeToFirstListings).mock.calls.map(([, count]) => count)).toEqual([4, 21])
     expect(vi.mocked(subscribeToListing).mock.calls.map(([id]) => id)).toEqual(['listing-1'])
-    expect(subscribeToListings).not.toHaveBeenCalled()
+    expect(subscribeToListingsByIds).not.toHaveBeenCalled()
   })
 
   it('opens no listings listener on pages without listings', async () => {
@@ -215,7 +215,7 @@ describe('routes', () => {
       await screen.findByRole('heading', { level: 1, name: 'Zaloguj się' }, { timeout: 5000 }),
     ).toBeInTheDocument()
     expect(subscribeToFirstListings).not.toHaveBeenCalled()
-    expect(subscribeToListings).not.toHaveBeenCalled()
+    expect(subscribeToListingsByIds).not.toHaveBeenCalled()
   })
 
   it('renders the HOME page inside the main landmark', () => {

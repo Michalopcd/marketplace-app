@@ -19,7 +19,14 @@ import {
   signOut,
   type Auth,
 } from 'firebase/auth'
-import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
+import {
+  connectFirestoreEmulator,
+  doc,
+  getFirestore,
+  serverTimestamp,
+  writeBatch,
+  type Firestore,
+} from 'firebase/firestore'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/services/firebase', () => ({
@@ -31,11 +38,14 @@ vi.mock('../../src/services/firestore/db', () => ({ getFirebaseDb: vi.fn() }))
 import { getFirebaseDb } from '../../src/services/firestore/db'
 import {
   addFavorite,
+  findFavorites,
   getFavorites,
+  getOlderFavorites,
   removeFavorite,
   subscribeToFavorites,
   type FavoritesSnapshot,
 } from '../../src/services/favoritesService'
+import { FAVORITES_WINDOW } from '../../src/utils/constants'
 import { deleteTestUsersData, favoriteIdsOf, PROJECT_ID } from './emulatorAdmin'
 
 const RUN_ID = crypto.randomUUID().slice(0, 8)
@@ -129,6 +139,35 @@ describe('favorites flow (Issue #58)', () => {
     expect((await afterRemove).ids).toEqual(['listing-old'])
     expect(await favoriteIdsOf(uid)).toEqual(['listing-old'])
   })
+
+  it('pages through more favorites than the live window, also with equal times, and finds single ones (Issue #84)', async () => {
+    const { uid } = await newUser()
+    await addFavorite(uid, 'oldest')
+    // One write, so one server time for all: the order then comes from the id.
+    const batch = writeBatch(db)
+    for (let i = 0; i < FAVORITES_WINDOW + 24; i += 1) {
+      batch.set(doc(db, 'users', uid, 'favorites', `f${String(i).padStart(3, '0')}`), { createdAt: serverTimestamp() })
+    }
+    await batch.commit()
+
+    const live = await nextServerSnapshot(uid, (ids) => ids.length === FAVORITES_WINDOW)
+    const second = await getOlderFavorites(uid, live.cursor!)
+    const third = await getOlderFavorites(uid, second.cursor!)
+    expect([second.ids.length, third.ids.length]).toEqual([20, 5])
+    expect(third).toEqual({ ids: [expect.anything(), expect.anything(), expect.anything(), expect.anything(), 'oldest'] })
+    expect(new Set([...live.ids, ...second.ids, ...third.ids]).size).toBe(FAVORITES_WINDOW + 25)
+
+    expect((await findFavorites(uid, ['oldest', 'f000', 'never'])).toSorted()).toEqual(['f000', 'oldest'])
+    // Adding an old favorite again changes nothing, so a click before the check is safe.
+    await addFavorite(uid, 'oldest')
+    expect((await getOlderFavorites(uid, second.cursor!)).ids.at(-1)).toBe('oldest')
+    await removeFavorite(uid, 'oldest')
+    expect(await findFavorites(uid, ['oldest'])).toEqual([])
+
+    await signOut(auth)
+    await expect(getOlderFavorites(uid, live.cursor!)).rejects.toThrow('Brak uprawnień do tej operacji.')
+    await expect(findFavorites(uid, ['f000'])).rejects.toThrow('Brak uprawnień do tej operacji.')
+  }, 30_000)
 
   it("refuses to read or change another user's favorites", async () => {
     const alice = await newUser()

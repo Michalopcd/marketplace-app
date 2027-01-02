@@ -65,13 +65,12 @@ TypeScript działa w trybie `strict`. Główny `tsconfig.json` łączy osobne ko
 
 ### Redux
 
-Store (`src/redux/store.ts`) ma cztery slices:
+Store (`src/redux/store.ts`) ma trzy slices:
 
 | Slice | Zawartość |
 |---|---|
 | `auth` | stan sesji (`checking`, `authenticated`, `unauthenticated`), użytkownik, błąd i stan profilu w Firestore |
-| `listingResults` | wyniki pobierane stronami (HOME, MARKETPLACE) i ogłoszenia otwarte po `id`, osobno dla każdego zestawu filtrów |
-| `listings` | wszystkie ogłoszenia i stan ich nasłuchu; od Issue #84 korzystają z niego tylko Ulubione (do etapu 3) |
+| `listingResults` | wyniki pobierane stronami (HOME, MARKETPLACE), osobno dla każdego zestawu filtrów, oraz jedna wspólna kopia każdego ogłoszenia widzianego w dowolnym widoku |
 | `favorites` | identyfikatory ulubionych, trwające zapisy i stan nasłuchu |
 
 W komponentach używaj typowanych `useAppDispatch` i `useAppSelector` z `src/redux/hooks.ts`.
@@ -82,7 +81,7 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 
 ### Stan w adresie i stan lokalny
 
-- **Adres URL:** filtry, sortowanie i liczba wczytanych stron na Marketplace. Dzięki temu link i przycisk Wstecz zachowują wynik.
+- **Adres URL:** filtry, sortowanie i liczba wczytanych stron na Marketplace oraz liczba stron w Ulubionych. Dzięki temu link i przycisk Wstecz zachowują wynik.
 - **Stan lokalny:** formularze oraz dane jednej strony, na przykład własny profil i „Moje ogłoszenia”.
 
 ### Najważniejsze hooki
@@ -90,7 +89,7 @@ Jedyny własny kontekst to `ToastContext`. `ToastProvider` otacza układ strony,
 | Obszar | Hooki |
 |---|---|
 | Sesja | `useAuthListener`, `useAuth`, `useLogout`, `useUserProfile` |
-| Odczyt ogłoszeń | `useListingsSubscription`, `useListingsRequest`, `useListingResults`, `useMarketplaceListings`, `useFeaturedListings`, `useListing`, `useMyListings` |
+| Odczyt ogłoszeń | `useListingResults`, `useListingsByIds`, `useMarketplaceListings`, `useFeaturedListings`, `useListing`, `useMyListings` |
 | Zmiany ogłoszeń | `useCreateListing`, `useUpdateListing`, `useDeleteListing`, `useToggleSold` |
 | Filtry i stronicowanie | `useListingFilters`, `usePageParam`, `useLoadMore` |
 | Ulubione | `useFavoritesSync`, `useFavoriteToggle`, `useFavoriteListings` |
@@ -158,7 +157,7 @@ Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg
 
 ### Odczyt ogłoszeń
 
-Żaden widok poza Ulubionymi nie pobiera całej kolekcji (Issue #84, etap 2):
+Żaden widok nie pobiera całej kolekcji (Issue #84), a reguły odrzucają listę bez limitu:
 
 | Widok | Zapytanie | Odczyty |
 |---|---|---|
@@ -166,25 +165,30 @@ Gdy przeglądarka nie zapisze WebP, pliki mają format JPEG i rozszerzenie `.jpg
 | MARKETPLACE, pierwsza strona | 20 ogłoszeń na żywo i jedno dodatkowe, które mówi, czy są następne | 21 |
 | MARKETPLACE, każda następna strona | jednorazowe pobranie po kursorze | ok. 20 |
 | Szczegóły i edycja | jeden dokument po `id`, na żywo | 1 |
-| Ulubione | cała kolekcja, do etapu 3 | tyle, ile ogłoszeń |
+| Ulubione, każda strona | 20 ogłoszeń po `id`, na żywo | najwyżej 20 |
+| „Moje ogłoszenia” | 60 najnowszych ogłoszeń właściciela, na żywo | tyle, ile ma ogłoszeń, najwyżej 60 |
+| Identyfikatory ulubionych | 100 najnowszych po zalogowaniu, na żywo; potrzebne do serc na kartach | tyle, ile ma ulubionych, najwyżej 101 |
+| Starsze identyfikatory | po 20, gdy Ulubione ich potrzebują | najwyżej 21 na stronę |
+| Serca kart przy ponad 100 ulubionych | jedno zapytanie o ogłoszenia widoczne na stronie | tyle, ile z nich jest ulubionych, co najmniej 1 |
 
-Mniejszy wynik kosztuje tyle odczytów, ile ma ogłoszeń. Zmiana jednego ogłoszenia na widocznej stronie to jeden dodatkowy odczyt. Powrót do wcześniejszych wyników pokazuje je od razu, ale ponownie czyta pierwszą stronę.
+Mniejszy wynik kosztuje tyle odczytów, ile ma ogłoszeń. Zmiana jednego ogłoszenia na widocznej stronie to jeden dodatkowy odczyt. Powrót na HOME lub MARKETPLACE w ciągu 5 minut nie kosztuje nic.
 
 1. `useListingResults` uruchamia nasłuch pierwszej strony i dobiera następne, aż wyników wystarczy na `?page=N` (N × 20).
-2. Wyniki trafiają do slice `listingResults` pod kluczem z filtrów i sortowania. Spóźniona odpowiedź dla poprzednich filtrów nie może więc trafić do obecnych wyników. Store pamięta 5 ostatnich zestawów, dlatego Wstecz pokazuje je od razu. Nasłuch pierwszej strony otwiera się wtedy na nowo (21 odczytów), a kolejne strony nie są pobierane ponownie.
+2. Wyniki trafiają do slice `listingResults` pod kluczem z filtrów i sortowania. Spóźniona odpowiedź dla poprzednich filtrów nie może więc trafić do obecnych wyników. Store pamięta 5 ostatnich zestawów, dlatego Wstecz pokazuje je od razu. Kolejne strony nie są pobierane ponownie.
+   Nasłuch pierwszej strony działa jeszcze 5 minut po wyjściu z widoku (`keptListeners.ts`, najwyżej 2 nieużywane). To nie jest pamięć podręczna: wyniki cały czas się aktualizują, a nowe lub edytowane ogłoszenie na liście kosztuje jeden odczyt, sprzedane lub usunięte najwyżej dwa. Oszczędność znika dopiero przy ok. 10–20 zmianach na pierwszej stronie MARKETPLACE w ciągu 5 minut (na HOME przy 2–4). Później powrót czyta pierwszą stronę od nowa (21 odczytów).
 3. **Nowe ogłoszenie podczas przeglądania** pojawia się na żywo, a ogłoszenie wypchnięte z pierwszej strony zostaje na liście. Następna strona zaczyna się od kursora, a listę łączy `id`, więc nic się nie powtarza ani nie znika.
 4. **Limit 100 odczytów:** gdy wyszukiwanie sprawdzi 100 dokumentów i nie zapełni strony, zatrzymuje się i pokazuje „Szukaj dalej”. „Brak wyników” pojawia się dopiero po sprawdzeniu wszystkiego. Tak samo zatrzymuje się adres z bardzo dużym `?page=`, po 10 pobraniach.
 5. **Liczba wyników** jest podawana dopiero, gdy wczytano wszystkie; wcześniej widać neutralny opis, np. „Pokazujemy najnowsze oferty”. HOME nie pokazuje liczby ofert w kategoriach.
 
 **Zapytania stronicowane (etap 1).** `getListingsPage(filters, { pageSize, cursor })` pobiera z Firestore jedną stronę dostępnych ogłoszeń zamiast całej kolekcji:
 
-- `listingsQuery.ts` zamienia filtry na zapytanie. Indeksy są w `firestore.indexes.json` (20, darmowy limit to 200). Emulator nie zgłasza braku indeksu, dlatego `listingsQuery.test.ts` porównuje indeksy ze wszystkimi kombinacjami filtrów i sortowania.
+- `listingsQuery.ts` zamienia filtry na zapytanie. Indeksy są w `firestore.indexes.json` (21, darmowy limit to 200). Emulator nie zgłasza braku indeksu, dlatego `listingsQuery.test.ts` porównuje indeksy ze wszystkimi kombinacjami filtrów i sortowania oraz z „Moimi ogłoszeniami”.
 - Strona z 20 ogłoszeniami kosztuje 21 odczytów; dodatkowy mówi, czy jest następna. Jedno wywołanie czyta najwyżej 100 dokumentów. Rzadkie wyszukiwanie może więc zwrócić niepełną stronę z kursorem do dalszej części.
 - Firestore nie ma wyszukiwania tekstu. Ogłoszenie przechowuje w `searchTokens` fragmenty słów (2, 3 i 5 znaków) i słowa bez końcówek (`src/utils/searchText.ts`). Serwer szuka jednego fragmentu najdłuższego słowa, a `matchesSearch` sprawdza całe zapytanie, tak samo jak filtry aplikacji. Zapytanie z samych pojedynczych znaków nie ma fragmentu, więc ogłoszenia są sprawdzane po kolei.
 - Przy identycznym czasie dodania (co do milisekundy) Firestore układa ogłoszenia według malejącego `id`, a lista w aplikacji według rosnącego. Kolejność takich ogłoszeń jest umowna; żadne nie znika ani się nie powtarza.
 - Ogłoszenia zapisane przed tą zmianą nie mają `searchTokens`. Dostaną je przy edycji; do tego czasu serwer nie znajdzie ich po słowach.
 
-Każda subskrypcja ma identyfikator, więc store ignoruje spóźnione odpowiedzi zatrzymanego nasłuchu. „Moje ogłoszenia” mają osobny nasłuch z filtrem `userId`.
+Każda subskrypcja ma identyfikator, więc store ignoruje spóźnione odpowiedzi zatrzymanego nasłuchu. „Moje ogłoszenia” mają osobny nasłuch z filtrem `userId`. Limit 60 wynika z reguł; planowany limit konta to 5 aktywnych i 10 wszystkich ogłoszeń, więc lista będzie pełna.
 
 > **Ograniczenia:** na żywo jest tylko pierwsza strona. Zmiana na dalszej stronie, zrobiona przez inną osobę, będzie widoczna po odświeżeniu albo otwarciu ogłoszenia. Przy sortowaniu po cenie nowe ogłoszenie, które wypada poza pierwszą stroną, też pojawi się dopiero po odświeżeniu.
 
@@ -202,6 +206,16 @@ Przy usuwaniu kolejność jest odwrotna: najpierw dokument, potem pliki. Nieudan
 ### Ulubione
 
 Kliknięcie serca zmienia widok od razu, a zapis trwa w tle. Przy błędzie zmiana jest wycofywana i pojawia się komunikat. Gość trafia na logowanie, a potem wraca na poprzednią stronę.
+
+Strona Ulubione (`useListingsByIds`) pobiera ogłoszenia po 20, na żywo:
+
+- Każde `id` jest pobierane raz. Po usunięciu z ulubionych doczytywane jest tylko ogłoszenie, które wskakuje na wolne miejsce.
+- Ogłoszenie sprzedane zostaje na liście z oznaczeniem. Usunięte jest pomijane, a stronę uzupełniają następne ulubione.
+- Gdy następna strona się nie wczyta, wcześniejsze karty zostają, a „Spróbuj ponownie” pobiera tylko brakujące.
+- Liczba ulubionych nie ma limitu. Na żywo jest 100 najnowszych identyfikatorów, a starsze są pobierane stronami po kursorze (`loadOlderFavorites`). Ulubione wypchnięte z setki przez nowsze zostaje na liście.
+- Przy ponad 100 ulubionych serce nieznanego ogłoszenia jest sprawdzane na serwerze (`checkFavorites`), jednym zapytaniem dla całej strony. Do odpowiedzi wygląda na puste; kliknięcie w tym czasie może tylko dodać, więc niczego nie usunie.
+- Zmiana starszego ulubionego zrobiona na innym urządzeniu będzie widoczna po odświeżeniu.
+- Odpowiedź, która przyjdzie po wylogowaniu lub zmianie konta, jest pomijana.
 
 ### Sesja i profil
 
@@ -225,7 +239,7 @@ Zapis profilu przebiega kolejno: dane tekstowe w Firestore, zdjęcie w Storage, 
 
 - Kod strony głównej, `NotFound` i `RouteError` jest pobierany na starcie. Pozostałe strony są ładowane na żądanie.
 - `ProtectedRoute` czeka na sprawdzenie sesji, a gościa kieruje na logowanie z zapamiętanym adresem powrotu.
-- `RootLayout` zawiera nagłówek, stopkę, toasty i globalne nasłuchy sesji i ulubionych oraz nasłuch wszystkich ogłoszeń, który rusza dopiero po otwarciu Ulubionych.
+- `RootLayout` zawiera nagłówek, stopkę, toasty i globalne nasłuchy sesji i ulubionych.
 - Adresy buduj przez `PATHS` i funkcje z `src/utils/paths.ts`.
 
 ## Obsługa błędów

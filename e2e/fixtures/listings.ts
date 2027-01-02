@@ -146,12 +146,23 @@ export async function createListingsAs(
 export async function createListingsAtOnceAs(
   owner: EmulatorAccount,
   listings: readonly { title: string; fields?: ListingFields }[],
-): Promise<void> {
-  await asOwner(owner, async (client) => {
+): Promise<OwnListing[]> {
+  return asOwner(owner, async (client) => {
     const batch = writeBatch(client.db)
+    const created: OwnListing[] = []
     for (const { title, fields = {} } of listings) {
-      await writeListing(client, owner, title, fields, (listing, data) => batch.set(listing, data))
+      created.push(await writeListing(client, owner, title, fields, (listing, data) => batch.set(listing, data)))
     }
+    await batch.commit()
+    return created
+  })
+}
+
+/** Saves favorites of `user`, as their hearts do, in one write. */
+export async function addFavoritesAs(user: EmulatorAccount, listingIds: readonly string[]): Promise<void> {
+  await asOwner(user, async ({ uid, db }) => {
+    const batch = writeBatch(db)
+    for (const id of listingIds) batch.set(doc(db, 'users', uid, 'favorites', id), { createdAt: serverTimestamp() })
     await batch.commit()
   })
 }

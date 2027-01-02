@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppDispatch, useAppSelector } from '../redux/hooks'
-import { listingGone, listingSeen, selectKnownListing } from '../redux/slices/listingResultsSlice'
-import { LISTINGS_OFFLINE_ERROR, selectListingById } from '../redux/slices/listingsSlice'
+import {
+  listingRemoved,
+  LISTINGS_OFFLINE_ERROR,
+  listingUpserted,
+  selectKnownListing,
+} from '../redux/slices/listingResultsSlice'
 import { reloadAfterFailedDownload } from '../services/firestoreLoader'
 import { subscribeToListing } from '../services/listingsService'
 import type { Listing, ListingId } from '../types/listing'
 import { isValidId } from '../utils/requireId'
-import type { ListingsRequest } from './useListingsRequest'
+import type { ListingsRequest } from './useListingResults'
 
 /** The last answer of the listener, with the request it belongs to. */
 interface Answer {
@@ -37,9 +41,9 @@ export function useListing(id: ListingId | undefined): ListingDetails {
     return subscribeToListing(
       validId,
       ({ listing, fromCache }) => {
-        if (listing) dispatch(listingSeen(listing))
+        if (listing) dispatch(listingUpserted(listing))
         // An empty cache says nothing about the listing; the server does.
-        else if (!fromCache) dispatch(listingGone(validId))
+        else if (!fromCache) dispatch(listingRemoved(validId))
         setLastAnswer({ request, exists: listing !== null, fromCache, error: null })
       },
       (error) => setLastAnswer({ request, exists: false, fromCache: false, error: error.message }),
@@ -48,9 +52,7 @@ export function useListing(id: ListingId | undefined): ListingDetails {
 
   const answer = lastAnswer?.request === request ? lastAnswer : null
   const known = useAppSelector((state) => (validId === null ? null : selectKnownListing(state, validId)))
-  // Opened from FAVORITES: its list has a copy to show until the first answer.
-  const favorite = useAppSelector((state) => (validId === null ? null : selectListingById(state, validId)))
-  const listing = answer?.error ? null : (known ?? (answer === null ? favorite : null))
+  const listing = answer?.error ? null : known
 
   const retry = useCallback(() => {
     if (!reloadAfterFailedDownload()) setAttempt((current) => current + 1)

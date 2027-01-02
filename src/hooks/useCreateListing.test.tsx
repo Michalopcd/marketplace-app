@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialListingsState, selectFirestoreListing } from '../redux/slices/listingsSlice'
+import { selectKnownListing } from '../redux/slices/listingResultsSlice'
 import { setupStore } from '../redux/store'
 import type { Listing } from '../types/listing'
 import { useCreateListing } from './useCreateListing'
@@ -44,7 +44,7 @@ const CREATED_LISTING: Listing = {
 afterEach(() => vi.clearAllMocks())
 
 function renderCreate() {
-  const store = setupStore({ listings: { ...initialListingsState, status: 'succeeded' } })
+  const store = setupStore()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   )
@@ -82,7 +82,7 @@ describe('useCreateListing', () => {
 
     expect(result.current.isLoading).toBe(false)
     expect(result.current.error).toBeNull()
-    expect(selectFirestoreListing(store.getState(), 'new-1')).toEqual(CREATED_LISTING)
+    expect(selectKnownListing(store.getState(), 'new-1')).toEqual(CREATED_LISTING)
   })
 
   it('exposes error on failure', async () => {
@@ -160,7 +160,7 @@ describe('useCreateListing', () => {
     expect(listing).toEqual(CREATED_LISTING)
     expect(result.current.error).toBeNull()
     expect(mockedCreate).toHaveBeenCalledTimes(2)
-    expect(selectFirestoreListing(store.getState(), 'new-1')).toEqual(CREATED_LISTING)
+    expect(selectKnownListing(store.getState(), 'new-1')).toEqual(CREATED_LISTING)
   })
 })
 
@@ -215,7 +215,7 @@ describe('useCreateListing – cancellation', () => {
     expect(result.current.isLoading).toBe(false)
     expect(result.current.isCancelling).toBe(false)
     expect(result.current.stage).toBe('idle')
-    expect(selectFirestoreListing(store.getState(), 'new-1')).toBeNull()
+    expect(selectKnownListing(store.getState(), 'new-1')).toBeNull()
   })
 
   it('shows the cancelling state until the cleanup finishes', async () => {

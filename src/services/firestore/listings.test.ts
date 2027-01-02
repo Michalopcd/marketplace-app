@@ -8,7 +8,7 @@ import {
   getUserListings,
   MAX_UPLOAD_RETRIES,
   setListingSold,
-  subscribeToListings,
+  subscribeToListingsByIds,
   subscribeToUserListings,
   UPLOAD_RETRY_DELAY_MS,
   updateListing,
@@ -16,6 +16,7 @@ import {
   type ImageChanges,
 } from './listings'
 import { isListingCreationCancelled, ListingCreationCancelledError } from '../../utils/listingErrors'
+import { MAX_LIST_READS } from '../../utils/constants'
 import { searchTokens } from '../../utils/searchText'
 import { StorageError } from '../../utils/storageErrors'
 
@@ -54,7 +55,10 @@ vi.mock('firebase/firestore', () => {
     deleteDoc: vi.fn(),
 
     query: vi.fn((...args: unknown[]) => args),
-    where: vi.fn(),
+    where: vi.fn((...args: unknown[]) => ({ where: args })),
+    orderBy: vi.fn((...args: unknown[]) => ({ orderBy: args })),
+    limit: vi.fn((count: number) => ({ limit: count })),
+    documentId: vi.fn(() => '__name__'),
 
     serverTimestamp,
     deleteField,
@@ -152,7 +156,15 @@ const VALID_DATA: Record<string, unknown> = {
   updatedAt: mockTimestamp,
 }
 
-// ── subscribeToListings / subscribeToUserListings ──────────────
+// ── subscribeToListingsByIds / subscribeToUserListings ──────────────
+
+const IDS = ['l1', 'l2']
+const NEWEST_OF_USER = [
+  { path: 'listings' },
+  { where: ['userId', '==', 'user-1'] },
+  { orderBy: ['createdAt', 'desc'] },
+  { limit: MAX_LIST_READS },
+]
 
 /** A query snapshot as `onSnapshot` delivers it; `data()` records the options it got. */
 function querySnapshot(
@@ -186,16 +198,28 @@ function captureListener() {
   return { captured, unsubscribe }
 }
 
-describe('subscribeToListings', () => {
+describe('subscribeToListingsByIds', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedOnSnapshot.mockReset()
   })
 
+  it('asks only for the given listings, at most as many as there are ids (Issue #84)', () => {
+    captureListener()
+
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
+
+    expect(firestore.query).toHaveBeenCalledWith(
+      { path: 'listings' },
+      { where: ['__name__', 'in', IDS] },
+      { limit: IDS.length },
+    )
+  })
+
   it('listens to the listings collection, metadata changes included', () => {
     const { captured } = captureListener()
 
-    subscribeToListings(vi.fn(), vi.fn())
+    subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
 
     expect(firestore.collection).toHaveBeenCalledWith(expect.anything(), 'listings')
     expect(captured.options).toEqual({ includeMetadataChanges: true })
@@ -205,7 +229,7 @@ describe('subscribeToListings', () => {
     const { captured } = captureListener()
     const onNext = vi.fn()
 
-    subscribeToListings(onNext, vi.fn())
+    subscribeToListingsByIds(IDS, onNext, vi.fn())
     const snapshot = querySnapshot(
       [
         { id: 'l1', data: VALID_DATA },
@@ -228,7 +252,7 @@ describe('subscribeToListings', () => {
     const onNext = vi.fn()
     const onError = vi.fn()
 
-    subscribeToListings(onNext, onError)
+    subscribeToListingsByIds(IDS, onNext, onError)
     captured.next?.(
       querySnapshot([
         { id: 'ok', data: VALID_DATA },
@@ -257,7 +281,7 @@ describe('subscribeToListings', () => {
     const { captured } = captureListener()
     const onNext = vi.fn()
 
-    subscribeToListings(onNext, vi.fn())
+    subscribeToListingsByIds(IDS, onNext, vi.fn())
     captured.next?.(querySnapshot([]))
 
     expect(onNext).toHaveBeenCalledWith({ listings: [], fromCache: false })
@@ -267,7 +291,7 @@ describe('subscribeToListings', () => {
     const { captured } = captureListener()
     const onError = vi.fn()
 
-    subscribeToListings(vi.fn(), onError)
+    subscribeToListingsByIds(IDS, vi.fn(), onError)
     captured.error?.({ code: 'unavailable' })
 
     expect(onError).toHaveBeenCalledWith(
@@ -282,7 +306,7 @@ describe('subscribeToListings', () => {
   it('returns the Firestore unsubscribe function', () => {
     const { unsubscribe } = captureListener()
 
-    const stop = subscribeToListings(vi.fn(), vi.fn())
+    const stop = subscribeToListingsByIds(IDS, vi.fn(), vi.fn())
     stop()
 
     expect(unsubscribe).toHaveBeenCalledTimes(1)
@@ -294,7 +318,7 @@ describe('subscribeToListings', () => {
     })
     const onError = vi.fn()
 
-    subscribeToListings(vi.fn(), onError)
+    subscribeToListingsByIds(IDS, vi.fn(), onError)
 
     expect(onError).not.toHaveBeenCalled()
     await Promise.resolve()
@@ -308,7 +332,7 @@ describe('subscribeToListings', () => {
     })
     const onError = vi.fn()
 
-    const stop = subscribeToListings(vi.fn(), onError)
+    const stop = subscribeToListingsByIds(IDS, vi.fn(), onError)
     stop()
     await Promise.resolve()
 
@@ -320,6 +344,14 @@ describe('subscribeToUserListings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedOnSnapshot.mockReset()
+  })
+
+  it('asks for the newest ones only, up to the limit of the rules (Issue #84)', () => {
+    captureListener()
+
+    subscribeToUserListings('user-1', vi.fn(), vi.fn())
+
+    expect(firestore.query).toHaveBeenCalledWith(...NEWEST_OF_USER)
   })
 
   it("queries only the user's listings and maps them", () => {
@@ -446,6 +478,7 @@ describe('getUserListings', () => {
     const listings = await getUserListings('user-1')
 
     expect(listings).toHaveLength(2)
+    expect(firestore.query).toHaveBeenCalledWith(...NEWEST_OF_USER)
   })
 
   it('skips invalid documents', async () => {

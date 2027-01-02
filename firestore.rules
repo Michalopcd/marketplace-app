@@ -12,6 +12,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // A list query must carry a limit of at most `max` (Issue #84), so nobody can download a
+    // whole collection: each document is a read of the free daily quota. Without a limit the
+    // comparison fails, which refuses the query. An offset is refused too: the skipped
+    // documents are reads as well. Also covers counting and live listeners.
+    function isLimitedTo(max) {
+      return request.query.limit <= max
+        && (request.query.offset == null || request.query.offset == 0);
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -184,7 +193,9 @@ service cloud.firestore {
       // (`serverTimestamp()`); no copied listing data. Never updated: a
       // favorite is added or removed, so `createdAt` cannot be rewritten.
       match /favorites/{listingId} {
-        allow read, delete: if isOwner(uid);
+        allow get, delete: if isOwner(uid);
+        // MAX_FAVORITES in src/utils/constants.ts.
+        allow list: if isOwner(uid) && isLimitedTo(101);
 
         allow create: if isOwner(uid)
           && incoming().keys().hasOnly(['createdAt'])
@@ -196,7 +207,9 @@ service cloud.firestore {
 
     // ── /listings/{listingId} ───────────────────────────────────────
     match /listings/{listingId} {
-      allow read: if true;
+      allow get: if true;
+      // MAX_LIST_READS in src/utils/constants.ts.
+      allow list: if isLimitedTo(60);
 
       // Required (10): userId, title, description, price, category,
       // condition, images, isSold, createdAt, updatedAt.

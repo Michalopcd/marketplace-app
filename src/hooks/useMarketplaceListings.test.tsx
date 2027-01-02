@@ -3,18 +3,18 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { StrictMode, type ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockListings } from '../data/mockListings'
-import { listingSoldChanged, LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingsSlice'
+import { listingSoldChanged, LISTINGS_OFFLINE_ERROR } from '../redux/slices/listingResultsSlice'
 import { setupStore } from '../redux/store'
 import { cursorAt, fakeCatalog } from '../test/fakeCatalog'
 import type { Listing } from '../types/listing'
 import { MARKETPLACE_PAGE_SIZE, MAX_PAGE_READS } from '../utils/constants'
 import { ListingError } from '../utils/listingErrors'
+import { KEEP_LISTENING_MS, MAX_UNUSED_LISTENERS } from './keptListeners'
 import { useMarketplaceListings } from './useMarketplaceListings'
 
-function renderMarketplace(route = '/marketplace', { strict = false } = {}) {
-  const store = setupStore()
+function renderMarketplace(route = '/marketplace', { strict = false, store = setupStore() } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => {
     const app = (
       <Provider store={store}>
@@ -52,6 +52,7 @@ const settled = (result: { current: { isLoading: boolean; isLoadingMore: boolean
   waitFor(() => expect(result.current.isLoading || result.current.isLoadingMore).toBe(false))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -120,12 +121,113 @@ describe('useMarketplaceListings – first page', () => {
     expect(renderMarketplace().result.current).toMatchObject({ isStale: false, error: LISTINGS_OFFLINE_ERROR })
   })
 
-  it('has one listener, also in StrictMode, and none after leaving the page', () => {
+  it('has one listener, also in StrictMode, and none some time after leaving the page', () => {
+    vi.useFakeTimers()
     const catalog = fakeCatalog(range(3))
     const { unmount } = renderMarketplace('/marketplace', { strict: true })
     expect(catalog.listeners.size).toBe(1)
     unmount()
+    act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS))
     expect(catalog.listeners.size).toBe(0)
+  })
+})
+
+describe('useMarketplaceListings – coming back (Issue #84)', () => {
+  beforeEach(() => void vi.useFakeTimers())
+
+  it('reads nothing again within the time limit and shows what changed meanwhile', () => {
+    const catalog = fakeCatalog(range(3))
+    const { store, unmount } = renderMarketplace()
+    unmount()
+    act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS - 1))
+    catalog.emit([at(4), at(3), at(2, { title: 'Nowa nazwa' })])
+
+    const back = renderMarketplace('/marketplace', { store })
+    expect(back.result.current).toMatchObject({ isLoading: false, isStale: false })
+    expect(back.result.current.listings.map(({ title }) => title)).toEqual(['Rower 4', 'Rower 3', 'Nowa nazwa'])
+    expect(catalog.first).toHaveBeenCalledOnce()
+
+    // In use again: the old time limit no longer counts.
+    act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS))
+    catalog.emit(range(5))
+    expect(back.ids()).toHaveLength(5)
+  })
+
+  it.each([false, true])('entering and leaving many times needs one listener, and it always ends (StrictMode: %s)', (strict) => {
+    const catalog = fakeCatalog(range(3))
+    const store = setupStore()
+    for (let visit = 0; visit < 10; visit += 1) {
+      const { unmount } = renderMarketplace('/marketplace', { store, strict })
+      unmount()
+      act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS / 2))
+      expect(catalog.listeners.size).toBe(1)
+    }
+    expect(catalog.first).toHaveBeenCalledOnce()
+    act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS / 2))
+    expect(catalog.listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reads the first page again after the time limit', () => {
+    const catalog = fakeCatalog(range(3))
+    const { store, unmount } = renderMarketplace()
+    unmount()
+    act(() => vi.advanceTimersByTime(KEEP_LISTENING_MS))
+    catalog.emit(range(4))
+
+    expect(renderMarketplace('/marketplace', { store }).ids()).toHaveLength(4)
+    expect(catalog.first).toHaveBeenCalledTimes(2)
+  })
+
+  it('going back step by step through the last lists reads none of them again', async () => {
+    const catalog = fakeCatalog(range(3))
+    const { result } = renderMarketplace()
+    for (const query of ['a', 'b']) await act(async () => result.current.setFilters({ query }))
+    expect(catalog.first).toHaveBeenCalledTimes(3)
+    for (const query of ['a', '']) await act(async () => result.current.setFilters({ query }))
+    expect(catalog.first).toHaveBeenCalledTimes(3)
+    expect(catalog.listeners.size).toBe(1 + MAX_UNUSED_LISTENERS)
+  })
+
+  it('keeps no more than the last few lists listening', async () => {
+    const catalog = fakeCatalog(range(3))
+    const { result, unmount } = renderMarketplace()
+    for (const query of ['a', 'b', 'c', 'd', 'e', 'f']) await act(async () => result.current.setFilters({ query }))
+    expect(catalog.listeners.size).toBe(1 + MAX_UNUSED_LISTENERS)
+    unmount()
+    await Promise.resolve()
+    expect(catalog.listeners.size).toBe(MAX_UNUSED_LISTENERS)
+  })
+
+  it('a list used again and again keeps its results, however many others were opened between', () => {
+    fakeCatalog(range(3))
+    const { result, ids } = renderMarketplace()
+    for (const query of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+      act(() => result.current.setFilters({ query }))
+      act(() => result.current.setFilters({ query: '' }))
+      expect(result.current.isLoading).toBe(false)
+      expect(ids()).toHaveLength(3)
+    }
+  })
+
+  it('listens again when the connection failed while the page was closed', () => {
+    const catalog = fakeCatalog(range(3))
+    const { store, unmount } = renderMarketplace()
+    unmount()
+    catalog.fail('Błąd serwera.')
+
+    const back = renderMarketplace('/marketplace', { store })
+    expect(catalog.first).toHaveBeenCalledTimes(2)
+    expect(back.result.current).toMatchObject({ error: null })
+    expect(back.ids()).toHaveLength(3)
+  })
+
+  it('"Spróbuj ponownie" without a connection really asks again', () => {
+    const catalog = fakeCatalog([], true)
+    const { result } = renderMarketplace()
+    act(() => result.current.retry())
+    expect(catalog.first).toHaveBeenCalledTimes(2)
+    expect(catalog.listeners.size).toBe(1)
   })
 })
 
@@ -239,7 +341,8 @@ describe('useMarketplaceListings – changing filters', () => {
     act(() => result.current.setFilters({ query: 'lampa' }))
     act(() => lateAnswer({ listings: range(3), readIds: [], cursor: null, fromCache: false }))
     expect(result.current.listings).toEqual([])
-    expect(catalog.listeners.size).toBe(1)
+    // The list on the screen and the previous one, kept for Back.
+    expect(catalog.listeners.size).toBe(2)
   })
 
   it('starts from the first page again', async () => {
